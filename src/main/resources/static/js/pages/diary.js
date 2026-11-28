@@ -10,6 +10,8 @@ const user = await initPage({ roles: ['MANAGER', 'ADMIN'], active: activeNav });
 
 const app = document.getElementById('app');
 const recruitId = Number(queryParam('recruitId'));
+const urlFilters = Object.fromEntries(['from', 'to', 'q', 'tag', 'status'].map((n) => [n, queryParam(n)]).filter(([, v]) => v));
+let pendingFilters = Object.keys(urlFilters).length ? urlFilters : null;
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['issues', 'Issues'], ['feedback', 'Feedback'], ['notes', 'Notes']];
 
 async function init() {
@@ -48,8 +50,10 @@ async function init() {
       return;
     }
     clear(panel, spinner());
+    const initialFilters = pendingFilters;
+    pendingFilters = null;
     mountEntryList(panel, {
-      type: key, user, recruitId, syncUrl: false,
+      type: key, user, recruitId, syncUrl: false, initialFilters,
       readOnly: key !== 'feedback',
       canCreate: key === 'feedback' && user.role === 'MANAGER',
     });

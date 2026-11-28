@@ -3,9 +3,11 @@ import { initPage, pageHeader } from '../layout.js';
 import { el, clear, button, alertBox } from '../ui.js';
 import { stat } from '../widgets.js';
 import { openExportModal } from '../export.js';
+import { mountAnalytics, periodQuery, withQuery } from '../charts.js';
 
 await initPage({ roles: ['ADMIN'], active: 'dashboard' });
 const app = document.getElementById('app');
+const analyticsHost = el('div');
 
 async function exportTeam(manager) {
   const page = await api('/api/admin/users', { query: { role: 'NEW_RECRUIT', size: 100 } });
@@ -31,7 +33,17 @@ try {
         el('tbody', {}, d.managerLoad.map((m) => el('tr', {},
           el('td', { 'data-label': 'Manager', text: m.fullName }),
           el('td', { 'data-label': 'Assigned recruits', text: String(m.recruitCount) }),
-          el('td', {}, el('div', { class: 'row-actions' }, button('Export team report', { small: true, disabled: !m.recruitCount, onClick: () => exportTeam(m) }))))))) : el('p', { class: 'empty-state', text: 'No managers yet.' })));
+          el('td', {}, el('div', { class: 'row-actions' }, button('Export team report', { small: true, disabled: !m.recruitCount, onClick: () => exportTeam(m) }))))))) : el('p', { class: 'empty-state', text: 'No managers yet.' })),
+    analyticsHost);
+  const SERIES_TYPES = { tasksLogged: 'TASK', issuesOpened: 'ISSUE', feedbackLogged: 'FEEDBACK', notesLogged: 'NOTE' };
+  mountAnalytics(analyticsHost, {
+    title: 'Organisation trends',
+    endpoint: () => '/api/analytics/team',
+    charts: [
+      { title: 'Entries logged per period', kind: 'bar', stacked: true, series: Object.keys(SERIES_TYPES), note: 'All recruits. Click a segment to search those entries.', link: (p, key) => withQuery('/search.html', { types: SERIES_TYPES[key], ...periodQuery(p) }) },
+      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], link: (p) => withQuery('/search.html', { types: 'ISSUE', ...periodQuery(p) }) },
+    ],
+  });
 } catch (err) {
   clear(app, alertBox(err.message));
 }

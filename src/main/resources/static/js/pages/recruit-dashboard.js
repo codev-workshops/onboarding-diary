@@ -3,9 +3,11 @@ import { initPage, pageHeader } from '../layout.js';
 import { el, clear, button, alertBox } from '../ui.js';
 import { stat, activityList, recruitLink } from '../widgets.js';
 import { openExportModal } from '../export.js';
+import { mountAnalytics, periodQuery, withQuery } from '../charts.js';
 
 const user = await initPage({ roles: ['NEW_RECRUIT'], active: 'dashboard' });
 const app = document.getElementById('app');
+const analyticsHost = el('div');
 try {
   const d = await api('/api/dashboard');
   const subtitle = [d.onboardingDay ? `Day ${d.onboardingDay} of onboarding` : null, `Manager: ${d.manager ? d.manager.fullName : 'Not yet assigned'}`].filter(Boolean).join(' · ');
@@ -27,7 +29,17 @@ try {
         quickLink('Note', '/recruit/notes.html?new=1'))),
     el('section', { class: 'card-ds', 'aria-labelledby': 'ra-title' },
       el('h2', { id: 'ra-title', text: 'Recent activity' }),
-      activityList(d.recentActivity, { linkFor: recruitLink })));
+      activityList(d.recentActivity, { linkFor: recruitLink })),
+    analyticsHost);
+  mountAnalytics(analyticsHost, {
+    title: 'My progress',
+    endpoint: () => `/api/analytics/recruits/${user.id}`,
+    charts: [
+      { title: 'Tasks completed', kind: 'bar', series: ['tasksCompleted'], note: 'Click a bar to see those tasks.', link: (p) => withQuery('/recruit/tasks.html', { status: 'COMPLETED', ...periodQuery(p) }) },
+      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], link: (p, key) => withQuery('/recruit/issues.html', key === 'issuesResolved' ? { status: 'RESOLVED' } : { ...periodQuery(p), openFirst: 'false' }) },
+      { title: 'Time spent per tag', kind: 'hbar', series: 'timeByTag', note: 'Based on logged task time.', link: (t) => (t.x.startsWith('(') ? null : withQuery('/recruit/tasks.html', { tag: t.x })) },
+    ],
+  });
 } catch (err) {
   clear(app, alertBox(err.message));
 }

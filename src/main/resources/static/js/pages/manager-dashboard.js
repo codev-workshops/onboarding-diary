@@ -1,10 +1,12 @@
 import { api } from '../api.js';
 import { initPage, pageHeader } from '../layout.js';
-import { el, clear, alertBox } from '../ui.js';
+import { el, clear, alertBox, field } from '../ui.js';
 import { stat, activityList, diaryLink } from '../widgets.js';
+import { mountAnalytics, periodQuery, withQuery } from '../charts.js';
 
 await initPage({ roles: ['MANAGER'], active: 'dashboard' });
 const app = document.getElementById('app');
+const analyticsHost = el('div');
 try {
   const d = await api('/api/dashboard');
   clear(app,
@@ -23,7 +25,32 @@ try {
           : el('p', { class: 'empty-state', text: d.recruitCount ? 'Everyone is on track.' : 'No recruits are assigned to you yet. An admin assigns recruits.' }))),
       el('div', { class: 'col-lg-7' }, el('section', { class: 'card-ds h-100', 'aria-labelledby': 'rt-title' },
         el('h2', { id: 'rt-title', text: 'Recent team activity' }),
-        activityList(d.recentActivity, { showRecruit: true, linkFor: diaryLink })))));
+        activityList(d.recentActivity, { showRecruit: true, linkFor: diaryLink })))),
+    analyticsHost);
+  if (d.recruitCount) mountTeamAnalytics();
 } catch (err) {
+  analyticsHost.remove();
   clear(app, alertBox(err.message));
+}
+
+async function mountTeamAnalytics() {
+  const team = await api('/api/manager/recruits').catch(() => []);
+  const picker = field({ name: 'analyticsRecruit', label: 'Show', type: 'select', options: [{ value: '', label: 'Whole team' }, ...team.map((r) => ({ value: String(r.recruitId), label: r.fullName }))] });
+  const select = picker.querySelector('select');
+  const selected = () => select.value;
+  const entries = (type, tab, extra = {}) => (p) => (selected()
+    ? withQuery('/diary.html', { recruitId: selected(), ...periodQuery(p), ...extra }, `#${tab}`)
+    : withQuery('/search.html', { types: type, ...periodQuery(p) }));
+  const charts = mountAnalytics(analyticsHost, {
+    title: 'Team trends',
+    endpoint: () => (selected() ? `/api/analytics/recruits/${selected()}` : '/api/analytics/team'),
+    extraControls: [picker],
+    charts: [
+      { title: 'Tasks completed', kind: 'bar', series: ['tasksCompleted'], note: 'Click a bar to open those entries.', link: (p) => entries('TASK', 'tasks', { status: 'COMPLETED' })(p) },
+      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], link: (p, key) => (key === 'issuesResolved' && selected() ? withQuery('/diary.html', { recruitId: selected(), status: 'RESOLVED' }, '#issues') : entries('ISSUE', 'issues')(p)) },
+      { title: 'Average days to resolve issues', kind: 'line', series: ['avgDaysToResolve'], note: 'By the week issues were resolved.' },
+      { title: 'Time spent per tag', kind: 'hbar', series: 'timeByTag', link: (t) => (t.x.startsWith('(') ? null : withQuery('/search.html', { types: 'TASK', tags: t.x, recruitId: selected() })) },
+    ],
+  });
+  select.addEventListener('change', () => charts.reload());
 }

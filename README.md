@@ -54,3 +54,8 @@ src/main/resources/
   db/migration/V1__init_schema.sql
   static/     HTML pages, css/, js/ (api.js, ui.js, entries.js, export.js, pages/*)
 ```
+
+## Step 3 features
+
+- **Global search & tag filtering** (`/search.html`, `GET /api/search`, `GET /api/tags`): one search box in the navbar searches tasks, issues, feedback and notes within the caller's scope (recruit: own diary, manager: assigned recruits, admin: everyone), with type, tag (all/any), recruit and date filters. Every tag chip links to its search.
+- **Dashboard analytics charts** (`GET /api/analytics/recruits/{id}`, `GET /api/analytics/team`): weekly or daily series for tasks completed/logged, issues opened vs resolved, average days to resolve, feedback and notes, plus time spent per tag. Rendered with Chart.js (bundled WebJar, MIT) with a data-table fallback; clicking a bar opens the matching entries.
