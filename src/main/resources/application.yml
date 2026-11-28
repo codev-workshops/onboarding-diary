@@ -27,6 +27,9 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    # Keep Location headers relative (Boot's default makes Tomcat absolutise them with the backend scheme/host).
+    use-relative-redirects: true
   error:
     include-stacktrace: never
     include-message: never
@@ -52,6 +55,40 @@ app:
     max-failures-per-ip: 30
     ip-window-minutes: 15
 
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      access: read-only
+      probes:
+        enabled: true
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ADMIN
+      group:
+        readiness:
+          include: readinessState,db
+    info:
+      access: read-only
+    metrics:
+      access: read-only
+  info:
+    java:
+      enabled: true
+    env:
+      enabled: false
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
 logging:
+  pattern:
+    level: "%5p [rid=%X{requestId:-}] [user=%X{username:-}]"
   level:
     com.codev.onboardingdiary: INFO
+    audit: INFO

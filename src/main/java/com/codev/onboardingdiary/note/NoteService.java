@@ -13,6 +13,7 @@ import com.codev.onboardingdiary.common.PageResponse;
 import com.codev.onboardingdiary.common.Paging;
 import com.codev.onboardingdiary.common.TagUtils;
 import com.codev.onboardingdiary.entry.EntryRules;
+import com.codev.onboardingdiary.observability.AppMetrics;
 import com.codev.onboardingdiary.security.AccessPolicy;
 import com.codev.onboardingdiary.security.AppUserDetails;
 import com.codev.onboardingdiary.user.User;
@@ -36,11 +37,13 @@ public class NoteService {
     private final GeneralNoteRepository notes;
     private final AccessPolicy access;
     private final EntryRules rules;
+    private final AppMetrics metrics;
 
-    public NoteService(GeneralNoteRepository notes, AccessPolicy access, EntryRules rules) {
+    public NoteService(GeneralNoteRepository notes, AccessPolicy access, EntryRules rules, AppMetrics metrics) {
         this.notes = notes;
         this.access = access;
         this.rules = rules;
+        this.metrics = metrics;
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +78,9 @@ public class NoteService {
         GeneralNote note = new GeneralNote();
         note.setRecruit(owner);
         apply(note, req);
-        return NoteResponse.of(notes.save(note));
+        NoteResponse created = NoteResponse.of(notes.save(note));
+        metrics.entryCreated(AppMetrics.EntryType.NOTE);
+        return created;
     }
 
     @Transactional

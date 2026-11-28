@@ -8,3 +8,4 @@ app:
 logging:
   level:
     com.codev.onboardingdiary: WARN
+    audit: INFO

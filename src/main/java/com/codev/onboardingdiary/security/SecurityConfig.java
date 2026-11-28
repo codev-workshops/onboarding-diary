@@ -31,7 +31,10 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
+import com.codev.onboardingdiary.observability.UsernameMdcFilter;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -43,6 +46,11 @@ public class SecurityConfig {
     static final String CSP = "default-src 'self'; script-src 'self'; "
             + "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
             + "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
+
+    static final String[] PUBLIC_ACTUATOR = {"/actuator/health", "/actuator/health/liveness",
+            "/actuator/health/readiness", "/actuator/info"};
+
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -82,6 +90,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/config").permitAll()
+                        .requestMatchers(HttpMethod.GET, PUBLIC_ACTUATOR).permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_ACTUATOR).permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/manager/**").hasRole("MANAGER")
                         .requestMatchers("/api/**").authenticated()
@@ -97,6 +108,7 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .addFilterAfter(new ActiveUserFilter(users), CsrfCookieFilter.class)
+                .addFilterAfter(new UsernameMdcFilter(), ActiveUserFilter.class)
                 .sessionManagement(s -> s
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                         .sessionFixation(f -> f.changeSessionId()))
@@ -110,7 +122,13 @@ public class SecurityConfig {
                 .headers(h -> h
                         .contentSecurityPolicy(csp -> csp.policyDirectives(CSP))
                         .frameOptions(f -> f.deny())
-                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))
+                        .contentTypeOptions(c -> { })
+                        .cacheControl(c -> { })
+                        .referrerPolicy(r -> r.policy(
+                                ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .crossOriginOpenerPolicy(c -> c.policy(
+                                CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy.SAME_ORIGIN))
+                        .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", PERMISSIONS_POLICY)))
                 .formLogin(f -> f.disable())
                 .httpBasic(b -> b.disable())
                 .requestCache(r -> r.disable());
@@ -120,8 +138,11 @@ public class SecurityConfig {
     private AuthenticationEntryPoint entryPoint(JsonSecurityHandlers handlers) {
         LinkedHashMap<RequestMatcher, AuthenticationEntryPoint> map = new LinkedHashMap<>();
         map.put(new AntPathRequestMatcher("/api/**"), handlers.entryPoint());
+        map.put(new AntPathRequestMatcher("/actuator/**"), handlers.entryPoint());
         DelegatingAuthenticationEntryPoint delegating = new DelegatingAuthenticationEntryPoint(map);
-        delegating.setDefaultEntryPoint(new LoginUrlAuthenticationEntryPoint("/login.html"));
+        LoginUrlAuthenticationEntryPoint loginPage = new LoginUrlAuthenticationEntryPoint("/login.html");
+        loginPage.setFavorRelativeUris(true);
+        delegating.setDefaultEntryPoint(loginPage);
         return delegating;
     }
 

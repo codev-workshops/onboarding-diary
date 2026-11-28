@@ -7,6 +7,7 @@ import com.codev.onboardingdiary.common.Paging;
 import com.codev.onboardingdiary.feedback.FeedbackNoteRepository;
 import com.codev.onboardingdiary.issue.IssueRepository;
 import com.codev.onboardingdiary.note.GeneralNoteRepository;
+import com.codev.onboardingdiary.observability.AuditLog;
 import com.codev.onboardingdiary.security.AppUserDetails;
 import com.codev.onboardingdiary.task.TaskRepository;
 import com.codev.onboardingdiary.user.dto.AdminUserCreateRequest;
@@ -17,8 +18,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdminUserService {
 
-    private static final Logger log = LoggerFactory.getLogger(AdminUserService.class);
     private static final Map<String, String> SORTS = Map.of("fullName", "fullName", "username", "username",
             "email", "email", "role", "role", "createdAt", "createdAt", "enabled", "enabled");
 
@@ -40,10 +38,11 @@ public class AdminUserService {
     private final IssueRepository issues;
     private final FeedbackNoteRepository feedback;
     private final GeneralNoteRepository notes;
+    private final AuditLog audit;
 
     public AdminUserService(UserRepository users, UserService userService, PasswordEncoder encoder,
                             TaskRepository tasks, IssueRepository issues, FeedbackNoteRepository feedback,
-                            GeneralNoteRepository notes) {
+                            GeneralNoteRepository notes, AuditLog audit) {
         this.users = users;
         this.userService = userService;
         this.encoder = encoder;
@@ -51,6 +50,7 @@ public class AdminUserService {
         this.issues = issues;
         this.feedback = feedback;
         this.notes = notes;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -102,7 +102,8 @@ public class AdminUserService {
         user.setJobTitle(req.jobTitle());
         user.setDepartment(req.department());
         users.save(user);
-        log.info("Admin {} created user {} with role {}", admin.getUsername(), username, req.role());
+        audit.info("admin.user.created", "actor", admin.getUsername(), "target", username, "role", req.role(),
+                "manager", manager == null ? null : manager.getUsername());
         return UserResponse.of(user);
     }
 
@@ -124,6 +125,8 @@ public class AdminUserService {
         User manager = resolveManager(req.role(), req.managerId());
         userService.checkUnique(username, email, id);
         Role oldRole = user.getRole();
+        String oldManager = user.getManager() == null ? null : user.getManager().getUsername();
+        String oldUsername = user.getUsername();
         user.setUsername(username);
         user.setEmail(email);
         user.setFullName(req.fullName());
@@ -133,7 +136,17 @@ public class AdminUserService {
         user.setJobTitle(req.jobTitle());
         user.setDepartment(req.department());
         users.flush();
-        log.info("Admin {} updated user {} (role {} -> {})", admin.getUsername(), username, oldRole, req.role());
+        audit.info("admin.user.updated", "actor", admin.getUsername(), "target", username, "previousUsername",
+                oldUsername.equals(username) ? null : oldUsername);
+        if (oldRole != req.role()) {
+            audit.info("admin.user.role_changed", "actor", admin.getUsername(), "target", username, "from", oldRole,
+                    "to", req.role());
+        }
+        String newManager = user.getManager() == null ? null : user.getManager().getUsername();
+        if (!java.util.Objects.equals(oldManager, newManager)) {
+            audit.info("manager.assignment.changed", "actor", admin.getUsername(), "recruit", username, "from",
+                    oldManager, "to", newManager);
+        }
         return UserResponse.of(user);
     }
 
@@ -144,9 +157,10 @@ public class AdminUserService {
             throw ApiException.invalidField("managerId", "Only new recruits can be assigned to a manager");
         }
         User manager = resolveManager(Role.NEW_RECRUIT, managerId);
+        String oldManager = user.getManager() == null ? null : user.getManager().getUsername();
         user.setManager(manager);
-        log.info("Admin {} assigned recruit {} to manager {}", admin.getUsername(), user.getUsername(),
-                manager == null ? "<none>" : manager.getUsername());
+        audit.info("manager.assignment.changed", "actor", admin.getUsername(), "recruit", user.getUsername(), "from",
+                oldManager, "to", manager == null ? null : manager.getUsername());
         return UserResponse.of(user);
     }
 
@@ -160,7 +174,8 @@ public class AdminUserService {
             throw ApiException.conflict("This manager still has assigned recruits. Reassign them first.");
         }
         user.setEnabled(enabled);
-        log.info("Admin {} {} user {}", admin.getUsername(), enabled ? "enabled" : "disabled", user.getUsername());
+        audit.warn(enabled ? "admin.user.enabled" : "admin.user.disabled", "actor", admin.getUsername(), "target",
+                user.getUsername());
         return UserResponse.of(user);
     }
 
@@ -171,7 +186,7 @@ public class AdminUserService {
         PasswordPolicy.check(errors, "newPassword", newPassword, user.getUsername());
         errors.throwIfAny();
         user.setPasswordHash(encoder.encode(newPassword));
-        log.info("Admin {} reset the password of {}", admin.getUsername(), user.getUsername());
+        audit.warn("admin.user.password_reset", "actor", admin.getUsername(), "target", user.getUsername());
     }
 
     @Transactional
@@ -186,7 +201,7 @@ public class AdminUserService {
             throw ApiException.conflict("This user has diary entries, feedback or recruits. Disable the account instead.");
         }
         users.delete(user);
-        log.info("Admin {} deleted user {}", admin.getUsername(), user.getUsername());
+        audit.warn("admin.user.deleted", "actor", admin.getUsername(), "target", user.getUsername());
     }
 
     @Transactional(readOnly = true)

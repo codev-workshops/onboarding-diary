@@ -24,4 +24,7 @@ public interface GeneralNoteRepository extends JpaRepository<GeneralNote, Long>,
 
     List<GeneralNote> findByRecruitIdAndNoteDateBetweenOrderByNoteDateAscCreatedAtAsc(Long recruitId, LocalDate from,
                                                                                      LocalDate to);
+
+    @Query("select n.recruit.id, max(n.noteDate) from GeneralNote n where n.recruit.id in :ids group by n.recruit.id")
+    List<Object[]> lastEntryDates(@Param("ids") Collection<Long> recruitIds);
 }

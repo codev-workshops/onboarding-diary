@@ -31,4 +31,13 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
 
     List<Task> findByRecruitIdAndTaskDateBetweenOrderByTaskDateAscCreatedAtAsc(Long recruitId, LocalDate from,
                                                                               LocalDate to);
+
+    @Query("select t.recruit.id, max(t.taskDate) from Task t where t.recruit.id in :ids and t.taskDate <= :today "
+            + "group by t.recruit.id")
+    List<Object[]> lastEntryDates(@Param("ids") Collection<Long> recruitIds, @Param("today") LocalDate today);
+
+    @Query("select t.recruit.id, count(t) from Task t where t.recruit.id in :ids and t.status = :status "
+            + "and t.taskDate between :from and :to group by t.recruit.id")
+    List<Object[]> countPerRecruit(@Param("ids") Collection<Long> recruitIds, @Param("status") TaskStatus status,
+                                   @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

@@ -29,4 +29,13 @@ public interface IssueRepository extends JpaRepository<Issue, Long>, JpaSpecific
 
     List<Issue> findByRecruitIdAndIssueDateBetweenOrderByIssueDateAscCreatedAtAsc(Long recruitId, LocalDate from,
                                                                                  LocalDate to);
+
+    @Query("select i.recruit.id, max(i.issueDate) from Issue i where i.recruit.id in :ids group by i.recruit.id")
+    List<Object[]> lastEntryDates(@Param("ids") Collection<Long> recruitIds);
+
+    /** Rows of (recruitId, severity, count) for issues not in the given status. */
+    @Query("select i.recruit.id, i.severity, count(i) from Issue i where i.recruit.id in :ids and i.status <> :status "
+            + "group by i.recruit.id, i.severity")
+    List<Object[]> countBySeverityPerRecruit(@Param("ids") Collection<Long> recruitIds,
+                                             @Param("status") IssueStatus status);
 }

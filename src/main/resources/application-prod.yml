@@ -1,0 +1,23 @@
+# Production profile: no demo data or login hints, secure cookies, JSON (ECS) logs with requestId/username MDC
+# fields. Activate with SPRING_PROFILES_ACTIVE=prod and run behind a TLS-terminating proxy.
+spring:
+  datasource:
+    username: ${ONBOARDING_DB_USER:sa}
+    password: ${ONBOARDING_DB_PASSWORD:}
+app:
+  datasource:
+    path: ${ONBOARDING_DB_PATH:./data/onboarding-diary}
+  seed:
+    enabled: false
+  demo-hints: false
+  signup:
+    enabled: ${ONBOARDING_SIGNUP_ENABLED:false}
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+logging:
+  structured:
+    format:
+      console: ecs
