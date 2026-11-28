@@ -599,7 +599,7 @@ All validation is enforced **server-side** (Bean Validation + service rules) and
 - Passwords hashed with **BCrypt** (`DelegatingPasswordEncoder`, default `bcrypt`).
 - Session fixation protection: new session id on login. Idle timeout 30 minutes.
 - Unauthenticated requests to `/api/**` return `401` JSON (no redirect). Unauthenticated requests to UI pages redirect to `/login.html`.
-- Login throttling: after 5 consecutive failed attempts for a username, further attempts are rejected for 5 minutes (`429`), tracked in memory.
+- Login throttling is keyed on the **(username, client IP)** pair, not the username alone, so strangers cannot lock a legitimate user out: after 5 consecutive failures for a pair, further attempts from that IP for that username are rejected for 5 minutes (`429`). A coarser per-IP limit (30 failures / 15 min across all usernames) slows credential stuffing. A successful login resets the pair's counter. Counters are kept in memory. Accounts are never locked by failed logins; only an admin can disable one.
 
 ### 4.3 Authorization Matrix
 
