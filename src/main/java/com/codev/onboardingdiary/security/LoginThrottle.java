@@ -22,6 +22,7 @@ public class LoginThrottle {
     private final Clock clock;
     private final Map<String, PairState> pairs = new ConcurrentHashMap<>();
     private final Map<String, Deque<Instant>> ipFailures = new ConcurrentHashMap<>();
+    private static final Duration PAIR_RETENTION = Duration.ofHours(24);
     private volatile Instant nextSweep = Instant.MIN;
 
     public LoginThrottle(AppProperties props, Clock clock) {
@@ -90,8 +91,9 @@ public class LoginThrottle {
         }
     }
 
-    private Duration pairTtl() {
-        return Duration.ofMinutes(config.userIpBlockMinutes());
+    /** Unblocked pairs keep their failure count for a day, so pausing between attempts does not reset it. */
+    private static Duration pairTtl() {
+        return PAIR_RETENTION;
     }
 
     public void reset() {
@@ -115,7 +117,7 @@ public class LoginThrottle {
         private Instant lastFailure;
         private Instant blockedUntil;
 
-        /** A pair is forgotten once its block has ended, or after a quiet period without a block. */
+        /** A pair is forgotten once its block has ended, or a day after its last failure. */
         private boolean isExpired(Instant now, Duration ttl) {
             if (blockedUntil != null) {
                 return !now.isBefore(blockedUntil);

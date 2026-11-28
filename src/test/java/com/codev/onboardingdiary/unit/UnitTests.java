@@ -134,6 +134,22 @@ class UnitTests {
         assertThat(throttle.trackedKeys()).isEqualTo(100);
         clock.now = clock.now.plus(Duration.ofMinutes(16));
         throttle.recordFailure("new", "9.9.9.9");
+        assertThat(throttle.trackedKeys()).isEqualTo(52);
+        clock.now = clock.now.plus(Duration.ofHours(24));
+        throttle.recordFailure("new2", "9.9.9.8");
         assertThat(throttle.trackedKeys()).isEqualTo(2);
+    }
+
+    @Test
+    void loginThrottleCountsFailuresAcrossPauses() {
+        MutableClock clock = new MutableClock();
+        AppProperties props = new AppProperties("UTC", null, null, false, new AppProperties.LoginThrottle(3, 5, 10, 15));
+        LoginThrottle throttle = new LoginThrottle(props, clock);
+        for (int i = 0; i < 3; i++) {
+            throttle.recordFailure("bob", "1.1.1.1");
+            clock.now = clock.now.plus(Duration.ofMinutes(30));
+        }
+        clock.now = clock.now.minus(Duration.ofMinutes(30));
+        assertThat(throttle.isBlocked("bob", "1.1.1.1")).isTrue();
     }
 }
