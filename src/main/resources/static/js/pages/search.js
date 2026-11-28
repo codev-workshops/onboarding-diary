@@ -136,7 +136,7 @@ async function run() {
 }
 
 function statusChip() {
-  return state.status ? button(`Status: ${humanize(state.status)} ×`, { small: true, 'aria-label': `Remove status filter ${humanize(state.status)}`, onClick: () => { state.status = ''; state.page = 0; run(); } }) : null;
+  return state.status ? button(`Status: ${humanize(state.status)} ×`, { small: true, 'aria-label': `Remove status filter ${humanize(state.status)}`, onClick: () => { readForm(); state.status = ''; state.page = 0; run(); } }) : null;
 }
 
 function renderResults(res) {
