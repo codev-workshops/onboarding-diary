@@ -137,7 +137,9 @@ public class SecurityConfig {
         map.put(new AntPathRequestMatcher("/api/**"), handlers.entryPoint());
         map.put(new AntPathRequestMatcher("/actuator/**"), handlers.entryPoint());
         DelegatingAuthenticationEntryPoint delegating = new DelegatingAuthenticationEntryPoint(map);
-        delegating.setDefaultEntryPoint(new LoginUrlAuthenticationEntryPoint("/login.html"));
+        LoginUrlAuthenticationEntryPoint loginPage = new LoginUrlAuthenticationEntryPoint("/login.html");
+        loginPage.setFavorRelativeUris(true);
+        delegating.setDefaultEntryPoint(loginPage);
         return delegating;
     }
 

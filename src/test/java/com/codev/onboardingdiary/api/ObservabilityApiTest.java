@@ -46,6 +46,12 @@ class ObservabilityApiTest extends ApiTestBase {
     }
 
     @Test
+    void loginRedirectIsRelativeSoItWorksBehindTlsProxies() throws Exception {
+        mvc.perform(MockMvcRequestBuilders.get("/recruit/dashboard.html")).andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", "/login.html"));
+    }
+
+    @Test
     void infoExposesAppAndJavaWithoutSecrets() throws Exception {
         String body = mvc.perform(MockMvcRequestBuilders.get("/actuator/info")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.app.name").value("onboarding-diary"))
