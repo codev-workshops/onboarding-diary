@@ -124,4 +124,16 @@ class UnitTests {
         clock.now = clock.now.plus(Duration.ofMinutes(16));
         assertThat(throttle.isBlocked("anyone", "3.3.3.3")).isFalse();
     }
+
+    @Test
+    void loginThrottleForgetsExpiredEntries() {
+        MutableClock clock = new MutableClock();
+        AppProperties props = new AppProperties("UTC", null, null, false, new AppProperties.LoginThrottle(3, 5, 10, 15));
+        LoginThrottle throttle = new LoginThrottle(props, clock);
+        IntStream.range(0, 50).forEach(i -> throttle.recordFailure("ghost" + i, "10.0.0." + i));
+        assertThat(throttle.trackedKeys()).isEqualTo(100);
+        clock.now = clock.now.plus(Duration.ofMinutes(16));
+        throttle.recordFailure("new", "9.9.9.9");
+        assertThat(throttle.trackedKeys()).isEqualTo(2);
+    }
 }
