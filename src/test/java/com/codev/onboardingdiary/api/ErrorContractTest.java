@@ -39,6 +39,24 @@ class ErrorContractTest extends ApiTestBase {
         String teapot() {
             throw new ResponseStatusException(HttpStatus.I_AM_A_TEAPOT);
         }
+
+        @GetMapping("/api/test/header")
+        String header(@org.springframework.web.bind.annotation.RequestHeader("X-Required") String value) {
+            return value;
+        }
+
+        @GetMapping("/api/test/stale")
+        String stale() {
+            throw new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                    "com.codev.onboardingdiary.task.Task", 42L);
+        }
+
+        @GetMapping("/api/test/constraint")
+        String constraint() {
+            throw new org.springframework.dao.DataIntegrityViolationException("could not execute statement",
+                    new java.sql.SQLIntegrityConstraintViolationException(
+                            "Unique index violation: PUBLIC.UX_USERS_EMAIL ON PUBLIC.USERS(EMAIL) VALUES ('leak@example.com')"));
+        }
     }
 
     @Autowired
@@ -137,6 +155,47 @@ class ErrorContractTest extends ApiTestBase {
         JsonNode body = expect(get("admin", "/api/test/boom"), 500);
         assertThat(body.get("message").asText()).isEqualTo("An unexpected error occurred");
         expect(get("admin", "/api/test/teapot"), 418);
+    }
+
+    @Test
+    void persistenceConflictsAreCleanConflicts() throws Exception {
+        JsonNode stale = expect(get("admin", "/api/test/stale"), 409);
+        assertThat(stale.get("message").asText()).doesNotContain("Task", "42");
+        JsonNode dup = expect(get("admin", "/api/test/constraint"), 409);
+        assertThat(dup.toString()).doesNotContain("UX_USERS", "leak@example.com", "PUBLIC");
+    }
+
+    @Test
+    void otherSpringMvcBindingErrorsAreClientErrors() throws Exception {
+        expect(get("admin", "/api/test/header"), 400);
+    }
+
+    @Test
+    void malformedBodiesAndParameters() throws Exception {
+        expect(as("ananya", MockMvcRequestBuilders.post("/api/tasks").contentType(MediaType.APPLICATION_JSON)), 400);
+        expect(as("ananya", MockMvcRequestBuilders.post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content("[]")), 400);
+        JsonNode wrongType = expect(as("ananya", MockMvcRequestBuilders.post("/api/tasks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"t\",\"taskDate\":\"" + today() + "\",\"timeSpentMinutes\":\"abc\"}")), 400);
+        assertThat(wrongType.at("/fieldErrors/0/field").asText()).isEqualTo("timeSpentMinutes");
+        JsonNode badDate = expect(as("ananya", MockMvcRequestBuilders.post("/api/tasks")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"t\",\"taskDate\":\"2026-02-30\"}")), 400);
+        assertThat(badDate.at("/fieldErrors/0/field").asText()).isEqualTo("taskDate");
+        assertThat(badDate.at("/fieldErrors/0/message").asText()).contains("yyyy-MM-dd");
+        JsonNode badTags = expect(as("ananya", MockMvcRequestBuilders.post("/api/tasks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"t\",\"taskDate\":\"" + today() + "\",\"tags\":{\"a\":1}}")), 400);
+        assertThat(badTags.at("/fieldErrors/0/field").asText()).isEqualTo("tags");
+        expect(as("ananya", MockMvcRequestBuilders.post("/api/tasks").contentType(MediaType.TEXT_PLAIN)
+                .content("title=x")), 415);
+        assertThat(expect(get("ananya", "/api/tasks/abc"), 400).at("/fieldErrors/0/field").asText()).isEqualTo("id");
+        expect(get("ananya", "/api/tasks/99999999999999999999"), 400);
+        expect(get("ananya", "/api/tasks?page=2147483648"), 400);
+        expect(get("ananya", "/api/tasks?size=0"), 400);
+        expect(get("rahul", "/api/reports/team?from=" + today() + "&to=" + today() + "&format=csv&recruitIds=x"), 400);
+        expect(get("rahul", "/api/reports/team?from=" + today() + "&to=" + today() + "&format=docx"), 400);
+        expect(get("ananya", "/api/analytics/recruits/abc"), 400);
     }
 
     @Test
