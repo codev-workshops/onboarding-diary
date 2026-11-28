@@ -40,6 +40,9 @@ class ObservabilityApiTest extends ApiTestBase {
                     .andExpect(jsonPath("$.components").doesNotExist())
                     .andExpect(header().exists("X-Request-Id"));
         }
+        mvc.perform(MockMvcRequestBuilders.head("/actuator/health")).andExpect(status().isOk());
+        mvc.perform(MockMvcRequestBuilders.head("/actuator/info")).andExpect(status().isOk());
+        mvc.perform(MockMvcRequestBuilders.head("/actuator/metrics")).andExpect(status().isUnauthorized());
         mvc.perform(get("admin", "/actuator/health")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.db.status").value("UP"));
         mvc.perform(get("ananya", "/actuator/health")).andExpect(jsonPath("$.components").doesNotExist());

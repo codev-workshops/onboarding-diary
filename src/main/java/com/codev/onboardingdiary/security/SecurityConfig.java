@@ -47,6 +47,9 @@ public class SecurityConfig {
             + "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
             + "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
 
+    static final String[] PUBLIC_ACTUATOR = {"/actuator/health", "/actuator/health/liveness",
+            "/actuator/health/readiness", "/actuator/info"};
+
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
     @Bean
@@ -87,8 +90,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/config").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
-                                "/actuator/health/readiness", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.GET, PUBLIC_ACTUATOR).permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_ACTUATOR).permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/manager/**").hasRole("MANAGER")
