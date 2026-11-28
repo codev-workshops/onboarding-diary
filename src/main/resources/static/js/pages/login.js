@@ -53,7 +53,7 @@ async function init() {
       const user = await api('/api/auth/login', { method: 'POST', body: { username, password }, redirectOn401: false });
       window.location.replace(safeNext() || HOME[user.role]);
     } catch (err) {
-      showFieldErrors(form, { ...err, fieldErrors: err.status === 400 ? err.fieldErrors : [] });
+      showFieldErrors(form, { status: err.status, message: err.message, fieldErrors: err.status === 400 ? err.fieldErrors : [] });
       setBusy(submit, false);
     }
   });
