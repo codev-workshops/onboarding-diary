@@ -36,7 +36,7 @@ try {
     endpoint: () => `/api/analytics/recruits/${user.id}`,
     charts: [
       { title: 'Tasks completed', kind: 'bar', series: ['tasksCompleted'], note: 'Click a bar to see those tasks.', link: (p) => withQuery('/recruit/tasks.html', { status: 'COMPLETED', ...periodQuery(p) }) },
-      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], link: (p, key) => withQuery('/recruit/issues.html', key === 'issuesResolved' ? { status: 'RESOLVED' } : { ...periodQuery(p), openFirst: 'false' }) },
+      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], note: 'Click an "opened" bar to see those issues.', link: (p, key) => (key === 'issuesResolved' ? null : withQuery('/recruit/issues.html', { ...periodQuery(p), openFirst: 'false' })) },
       { title: 'Time spent per tag', kind: 'hbar', series: 'timeByTag', note: 'Based on logged task time.', link: (t) => (t.x.startsWith('(') ? null : withQuery('/recruit/tasks.html', { tag: t.x })) },
     ],
   });

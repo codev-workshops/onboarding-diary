@@ -41,7 +41,7 @@ try {
     endpoint: () => '/api/analytics/team',
     charts: [
       { title: 'Entries logged per period', kind: 'bar', stacked: true, series: Object.keys(SERIES_TYPES), note: 'All recruits. Click a segment to search those entries.', link: (p, key) => withQuery('/search.html', { types: SERIES_TYPES[key], ...periodQuery(p) }) },
-      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], link: (p) => withQuery('/search.html', { types: 'ISSUE', ...periodQuery(p) }) },
+      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], note: 'Click an "opened" bar to see those issues.', link: (p, key) => (key === 'issuesResolved' ? null : withQuery('/search.html', { types: 'ISSUE', ...periodQuery(p) })) },
     ],
   });
 } catch (err) {

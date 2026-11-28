@@ -47,7 +47,7 @@ async function mountTeamAnalytics() {
     extraControls: [picker],
     charts: [
       { title: 'Tasks completed', kind: 'bar', series: ['tasksCompleted'], note: 'Click a bar to open those entries.', link: (p) => entries('TASK', 'tasks', { status: 'COMPLETED' })(p) },
-      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], link: (p, key) => (key === 'issuesResolved' && selected() ? withQuery('/diary.html', { recruitId: selected(), status: 'RESOLVED' }, '#issues') : entries('ISSUE', 'issues')(p)) },
+      { title: 'Issues opened vs resolved', kind: 'bar', series: ['issuesOpened', 'issuesResolved'], note: 'Click an "opened" bar to see those issues.', link: (p, key) => (key === 'issuesResolved' ? null : entries('ISSUE', 'issues')(p)) },
       { title: 'Average days to resolve issues', kind: 'line', series: ['avgDaysToResolve'], note: 'By the week issues were resolved.' },
       { title: 'Time spent per tag', kind: 'hbar', series: 'timeByTag', link: (t) => (t.x.startsWith('(') ? null : withQuery('/search.html', { types: 'TASK', tags: t.x, recruitId: selected() })) },
     ],
