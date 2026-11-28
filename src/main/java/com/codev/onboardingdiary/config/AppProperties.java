@@ -9,7 +9,7 @@ public record AppProperties(String timezone, Signup signup, Seed seed, boolean d
     public AppProperties {
         timezone = timezone == null ? "Asia/Kolkata" : timezone;
         signup = signup == null ? new Signup(true) : signup;
-        seed = seed == null ? new Seed(true) : seed;
+        seed = seed == null ? new Seed(false) : seed;
         loginThrottle = loginThrottle == null ? new LoginThrottle(5, 5, 30, 15) : loginThrottle;
     }
 

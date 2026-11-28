@@ -44,7 +44,7 @@ app:
   signup:
     enabled: true
   seed:
-    enabled: true
+    enabled: false
   demo-hints: false
   login-throttle:
     max-failures-per-user-ip: 5

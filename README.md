@@ -4,21 +4,21 @@ A web application for new recruits to record their onboarding (tasks, issues, fe
 
 ## Stack
 
-Java 21 · Spring Boot 3.5 (Web, Security, Data JPA, Validation) · H2 file database + Flyway · Commons CSV + OpenPDF · HTML/CSS/vanilla JS + Bootstrap 5 (served by Spring Boot, styled with `devin_context/design-system` tokens).
+Java 21 · Spring Boot 3.5 (Web, Security, Data JPA, Validation) · H2 file database + Flyway · Commons CSV + OpenPDF (embedded Noto Sans / Noto Sans Devanagari fonts, SIL OFL — see `src/main/resources/fonts/OFL.txt`) · HTML/CSS/vanilla JS + Bootstrap 5 (served by Spring Boot, styled with `devin_context/design-system` tokens).
 
 ## Run
 
 ```bash
-./mvnw spring-boot:run                                   # http://localhost:8080
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev    # + demo-account hints on the login page and the H2 console
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev    # http://localhost:8080 with demo data, login hints and the H2 console
+./mvnw spring-boot:run                                   # no demo data; create the first admin via app.seed.enabled or the database
 ./mvnw clean verify                                      # tests + JaCoCo coverage check (>= 80% lines)
 ```
 
-Data is stored in `./data/onboarding-diary.mv.db` and survives restarts. Delete the `data/` folder to start over; demo data is seeded again when the `users` table is empty (`app.seed.enabled=false` turns this off).
+Data is stored in `./data/onboarding-diary.mv.db` and survives restarts. Delete the `data/` folder to start over. Demo data is seeded only when `app.seed.enabled=true` (on in the `dev` profile, off by default) and the `users` table is empty, so a default install never ships the known demo passwords.
 
 ## Demo accounts
 
-All demo accounts use the password `Password123` (for local demos only).
+All demo accounts use the password `Password123` and exist only when running with the `dev` profile.
 
 | Username | Role | Notes |
 |----------|------|-------|
@@ -36,7 +36,7 @@ All demo accounts use the password `Password123` (for local demos only).
 | `app.datasource.path` | `./data/onboarding-diary` | H2 database file |
 | `app.timezone` | `Asia/Kolkata` | Zone used for "today" and week boundaries |
 | `app.signup.enabled` | `true` | Allow self-signup of new recruits |
-| `app.seed.enabled` | `true` | Seed demo data into an empty database |
+| `app.seed.enabled` | `false` (`true` in `dev`) | Seed demo data into an empty database |
 | `app.login-throttle.*` | 5 per user+IP / 5 min, 30 per IP / 15 min | Login throttling |
 
 ## Layout
