@@ -34,6 +34,17 @@ Tokens: [`tokens.json`](./tokens.json) · [`tokens.css`](./tokens.css)
 | `color.text.disabled` | `#DCDFF1` | Inactive control labels. |
 | `color.text.onPrimary` | `#FFFFFF` | Text on primary and danger fills. |
 
+### Status colors (badges)
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| `--color-success` / `-surface` / `-border` | `#1F8A5B` / `#EEF8F3` / `#BFE3D2` | Completed, resolved, positive. |
+| `--color-warning` / `-surface` / `-border` | `#B26A00` / `#FDF6EC` / `#F1D3A6` | Low severity, constructive. |
+| `--color-danger-strong` / `--color-danger-surface` / `--color-danger-border` | `#B3263E` / `#FDECEF` / `#F4B9C3` | Open, blocked, high/critical. |
+| `--color-info-surface` | `#EEF1FD` | In progress, medium. |
+
+Status badges always show a text label; color is never the only signal.
+
 Never introduce a color outside this palette. If a new one is genuinely required, add it to
 `tokens.json` and this table in the same PR.
 

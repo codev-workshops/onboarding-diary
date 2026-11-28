@@ -26,6 +26,18 @@
   --color-danger: #ea4d67;
   --color-danger-hover: #e63f5b;
 
+  /* Status (badges); pair with a text label, never colour alone */
+  --color-success: #1f8a5b;
+  --color-success-surface: #eef8f3;
+  --color-success-border: #bfe3d2;
+  --color-warning: #b26a00;
+  --color-warning-surface: #fdf6ec;
+  --color-warning-border: #f1d3a6;
+  --color-danger-strong: #b3263e;
+  --color-danger-surface: #fdecef;
+  --color-danger-border: #f4b9c3;
+  --color-info-surface: #eef1fd;
+
   /* Typography */
   --font-family-base: 'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-lg: 20px;

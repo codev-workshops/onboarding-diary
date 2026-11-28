@@ -15,8 +15,6 @@
   --bs-danger-rgb: 234, 77, 103;
   --bs-form-invalid-color: var(--color-danger);
   --bs-form-invalid-border-color: var(--border-color-error);
-  --color-success: #1f8a5b;
-  --color-warning: #b26a00;
 }
 
 body { background: var(--color-surface-muted); color: var(--color-text-body); font-family: var(--font-family-base); }
@@ -84,7 +82,7 @@ a.stat:hover { box-shadow: var(--shadow-hover); }
 
 /* Alerts, toasts, states */
 .alert-ds { border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md); font-size: var(--font-size-sm); margin-bottom: var(--space-md); }
-.alert-ds-danger { background: #fdecef; color: var(--color-text-heading); border: var(--border-width) solid var(--color-danger); }
+.alert-ds-danger { background: var(--color-danger-surface); color: var(--color-text-heading); border: var(--border-width) solid var(--color-danger); }
 .alert-ds-info { background: var(--color-surface-muted); color: var(--color-text-heading); border: var(--border-width) solid var(--color-primary-light); }
 .toast-region { position: fixed; right: var(--space-md); bottom: var(--space-md); z-index: 2000; display: flex; flex-direction: column; gap: var(--space-sm); }
 .app-toast { background: var(--color-text-heading); color: var(--color-text-on-primary); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-md); box-shadow: var(--shadow-panel); font-size: var(--font-size-sm); max-width: 360px; }
@@ -94,10 +92,10 @@ a.stat:hover { box-shadow: var(--shadow-hover); }
 
 /* Badges: text label + colour, never colour alone */
 .badge-status { display: inline-block; padding: 2px var(--space-sm); border-radius: var(--radius-pill); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); background: var(--color-surface-muted); color: var(--color-text-muted); border: var(--border-width) solid var(--border-color); white-space: nowrap; }
-.status-completed, .status-resolved, .status-positive { color: var(--color-success); border-color: #bfe3d2; background: #eef8f3; }
-.status-in-progress, .status-medium { color: var(--color-primary); border-color: var(--color-primary-light); background: #eef1fd; }
-.status-blocked, .status-critical, .status-high, .status-open { color: #b3263e; border-color: #f4b9c3; background: #fdecef; }
-.status-constructive, .status-low { color: var(--color-warning); border-color: #f1d3a6; background: #fdf6ec; }
+.status-completed, .status-resolved, .status-positive { color: var(--color-success); border-color: var(--color-success-border); background: var(--color-success-surface); }
+.status-in-progress, .status-medium { color: var(--color-primary); border-color: var(--color-primary-light); background: var(--color-info-surface); }
+.status-blocked, .status-critical, .status-high, .status-open { color: var(--color-danger-strong); border-color: var(--color-danger-border); background: var(--color-danger-surface); }
+.status-constructive, .status-low { color: var(--color-warning); border-color: var(--color-warning-border); background: var(--color-warning-surface); }
 .tag { display: inline-block; font-size: var(--font-size-xs); color: var(--color-text-muted); background: var(--color-surface-muted); border-radius: var(--radius-sm); padding: 0 var(--space-xs); margin: 2px var(--space-xs) 0 0; }
 
 /* Filters & lists */
@@ -120,7 +118,7 @@ a.stat:hover { box-shadow: var(--shadow-hover); }
 .entry-card .entry-meta { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .entry-card .entry-body { white-space: pre-line; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .entry-card .row-actions { margin-top: auto; justify-content: flex-start; }
-.ribbon { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); background: #eef1fd; border-radius: var(--radius-sm); padding: 2px var(--space-sm); align-self: flex-start; }
+.ribbon { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-primary); background: var(--color-info-surface); border-radius: var(--radius-sm); padding: 2px var(--space-sm); align-self: flex-start; }
 .activity-list { list-style: none; padding: 0; margin: 0; }
 .activity-list li { display: flex; gap: var(--space-md); align-items: flex-start; padding: var(--space-sm) 0; border-bottom: var(--border-width) solid var(--border-color); font-size: var(--font-size-sm); }
 .activity-list li:last-child { border-bottom: none; }
