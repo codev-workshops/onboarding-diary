@@ -159,7 +159,9 @@ class AuthApiTest extends ApiTestBase {
 
     @Test
     void rolePagesAreProtected() throws Exception {
-        mvc.perform(get("ananya", "/admin/users.html")).andExpect(status().isForbidden());
+        mvc.perform(get("ananya", "/admin/users.html")).andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", "/"));
+        mvc.perform(get("ananya", "/api/admin/users")).andExpect(status().isForbidden());
         mvc.perform(get("admin", "/admin/users.html")).andExpect(status().isOk());
     }
 

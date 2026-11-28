@@ -27,9 +27,17 @@ public class JsonSecurityHandlers {
         return (req, res, ex) -> write(req, res, HttpStatus.UNAUTHORIZED, "Authentication required");
     }
 
+    /** API calls get a JSON 403; page requests for another role's pages are sent to the caller's own home. */
     public AccessDeniedHandler accessDenied() {
-        return (req, res, ex) -> write(req, res, HttpStatus.FORBIDDEN, ex instanceof CsrfException
-                ? "Missing or invalid CSRF token" : "You do not have permission to perform this action");
+        return (req, res, ex) -> {
+            if (!(ex instanceof CsrfException) && "GET".equals(req.getMethod())
+                    && !req.getRequestURI().startsWith(req.getContextPath() + "/api/")) {
+                res.sendRedirect(req.getContextPath() + "/");
+                return;
+            }
+            write(req, res, HttpStatus.FORBIDDEN, ex instanceof CsrfException
+                    ? "Missing or invalid CSRF token" : "You do not have permission to perform this action");
+        };
     }
 
     public void write(HttpServletRequest req, HttpServletResponse res, HttpStatus status, String message)
