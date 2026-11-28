@@ -35,14 +35,13 @@ public class LoginThrottle {
         if (state != null && state.blockedUntil != null && now.isBefore(state.blockedUntil)) {
             return true;
         }
-        Deque<Instant> failures = ipFailures.get(ip);
-        if (failures == null) {
-            return false;
-        }
-        synchronized (failures) {
+        boolean[] blocked = {false};
+        ipFailures.computeIfPresent(ip, (k, failures) -> {
             prune(failures, now);
-            return failures.size() >= config.maxFailuresPerIp();
-        }
+            blocked[0] = failures.size() >= config.maxFailuresPerIp();
+            return failures.isEmpty() ? null : failures;
+        });
+        return blocked[0];
     }
 
     public void recordFailure(String username, String ip) {
@@ -57,11 +56,12 @@ public class LoginThrottle {
             }
             return s;
         });
-        Deque<Instant> failures = ipFailures.computeIfAbsent(ip, k -> new ArrayDeque<>());
-        synchronized (failures) {
-            prune(failures, now);
-            failures.addLast(now);
-        }
+        ipFailures.compute(ip, (k, failures) -> {
+            Deque<Instant> d = failures == null ? new ArrayDeque<>() : failures;
+            prune(d, now);
+            d.addLast(now);
+            return d;
+        });
     }
 
     public void recordSuccess(String username, String ip) {
@@ -79,13 +79,15 @@ public class LoginThrottle {
         }
         nextSweep = now.plus(Duration.ofMinutes(1));
         Duration ttl = pairTtl();
-        pairs.entrySet().removeIf(e -> e.getValue().isExpired(now, ttl));
-        ipFailures.entrySet().removeIf(e -> {
-            synchronized (e.getValue()) {
-                prune(e.getValue(), now);
-                return e.getValue().isEmpty();
-            }
-        });
+        for (String key : pairs.keySet()) {
+            pairs.computeIfPresent(key, (k, state) -> state.isExpired(now, ttl) ? null : state);
+        }
+        for (String ip : ipFailures.keySet()) {
+            ipFailures.computeIfPresent(ip, (k, failures) -> {
+                prune(failures, now);
+                return failures.isEmpty() ? null : failures;
+            });
+        }
     }
 
     private Duration pairTtl() {
