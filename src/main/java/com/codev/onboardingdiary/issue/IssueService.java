@@ -13,6 +13,7 @@ import com.codev.onboardingdiary.common.PageResponse;
 import com.codev.onboardingdiary.common.Paging;
 import com.codev.onboardingdiary.common.TagUtils;
 import com.codev.onboardingdiary.entry.EntryRules;
+import com.codev.onboardingdiary.observability.AppMetrics;
 import com.codev.onboardingdiary.security.AccessPolicy;
 import com.codev.onboardingdiary.security.AppUserDetails;
 import com.codev.onboardingdiary.user.User;
@@ -40,11 +41,13 @@ public class IssueService {
     private final IssueRepository issues;
     private final AccessPolicy access;
     private final EntryRules rules;
+    private final AppMetrics metrics;
 
-    public IssueService(IssueRepository issues, AccessPolicy access, EntryRules rules) {
+    public IssueService(IssueRepository issues, AccessPolicy access, EntryRules rules, AppMetrics metrics) {
         this.issues = issues;
         this.access = access;
         this.rules = rules;
+        this.metrics = metrics;
     }
 
     @Transactional(readOnly = true)
@@ -101,7 +104,9 @@ public class IssueService {
         Issue issue = new Issue();
         issue.setRecruit(owner);
         apply(issue, req);
-        return IssueResponse.of(issues.save(issue));
+        IssueResponse created = IssueResponse.of(issues.save(issue));
+        metrics.entryCreated(AppMetrics.EntryType.ISSUE);
+        return created;
     }
 
     @Transactional

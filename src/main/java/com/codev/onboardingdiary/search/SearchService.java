@@ -1,6 +1,7 @@
 package com.codev.onboardingdiary.search;
 
 import com.codev.onboardingdiary.common.ApiException;
+import com.codev.onboardingdiary.observability.AppMetrics;
 import com.codev.onboardingdiary.common.DateRange;
 import com.codev.onboardingdiary.common.TagUtils;
 import com.codev.onboardingdiary.search.RecruitScope.Scope;
@@ -61,10 +62,12 @@ public class SearchService {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final RecruitScope scopes;
+    private final AppMetrics metrics;
 
-    public SearchService(NamedParameterJdbcTemplate jdbc, RecruitScope scopes) {
+    public SearchService(NamedParameterJdbcTemplate jdbc, RecruitScope scopes, AppMetrics metrics) {
         this.jdbc = jdbc;
         this.scopes = scopes;
+        this.metrics = metrics;
     }
 
     public record Query(String q, List<String> types, List<String> tags, String match, Long recruitId,
@@ -72,6 +75,10 @@ public class SearchService {
     }
 
     public SearchResponse search(AppUserDetails caller, Query query) {
+        return metrics.timeSearch(() -> doSearch(caller, query));
+    }
+
+    private SearchResponse doSearch(AppUserDetails caller, Query query) {
         DateRange.checkQuery(query.q());
         DateRange range = DateRange.ofOptional(query.from(), query.to());
         String q = query.q() == null || query.q().isBlank() ? null : query.q().trim();

@@ -13,6 +13,7 @@ import com.codev.onboardingdiary.common.PageResponse;
 import com.codev.onboardingdiary.common.Paging;
 import com.codev.onboardingdiary.common.TagUtils;
 import com.codev.onboardingdiary.entry.EntryRules;
+import com.codev.onboardingdiary.observability.AppMetrics;
 import com.codev.onboardingdiary.security.AccessPolicy;
 import com.codev.onboardingdiary.security.AppUserDetails;
 import com.codev.onboardingdiary.user.User;
@@ -34,11 +35,13 @@ public class TaskService {
     private final TaskRepository tasks;
     private final AccessPolicy access;
     private final EntryRules rules;
+    private final AppMetrics metrics;
 
-    public TaskService(TaskRepository tasks, AccessPolicy access, EntryRules rules) {
+    public TaskService(TaskRepository tasks, AccessPolicy access, EntryRules rules, AppMetrics metrics) {
         this.tasks = tasks;
         this.access = access;
         this.rules = rules;
+        this.metrics = metrics;
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +74,9 @@ public class TaskService {
         Task task = new Task();
         task.setRecruit(owner);
         apply(task, req);
-        return TaskResponse.of(tasks.save(task));
+        TaskResponse created = TaskResponse.of(tasks.save(task));
+        metrics.entryCreated(AppMetrics.EntryType.TASK);
+        return created;
     }
 
     @Transactional

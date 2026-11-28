@@ -16,6 +16,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
+import com.codev.onboardingdiary.observability.RequestIdFilter;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -129,18 +132,39 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Content type not supported", req, List.of());
     }
 
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    ResponseEntity<ApiError> handleNotAcceptable(HttpMediaTypeNotAcceptableException ex, HttpServletRequest req) {
+        return build(HttpStatus.NOT_ACCEPTABLE, "Requested representation not available", req, List.of());
+    }
+
+    /** Remaining Spring MVC exceptions that already carry an HTTP status (e.g. ResponseStatusException). */
+    @ExceptionHandler(ErrorResponseException.class)
+    ResponseEntity<ApiError> handleErrorResponse(ErrorResponseException ex, HttpServletRequest req) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        status = status == null ? HttpStatus.INTERNAL_SERVER_ERROR : status;
+        return build(status, status.is5xxServerError() ? "An unexpected error occurred" : status.getReasonPhrase(),
+                req, List.of());
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> handleOther(Exception ex, HttpServletRequest req) {
         log.error("Unexpected error on {} {}", req.getMethod(), req.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", req, List.of());
     }
 
-    public static ApiError body(HttpStatus status, String message, String path, List<FieldErrorDto> fieldErrors) {
-        return new ApiError(Instant.now(), status.value(), status.getReasonPhrase(), message, path, fieldErrors);
+    public static ApiError body(HttpStatus status, String message, HttpServletRequest req,
+                                List<FieldErrorDto> fieldErrors) {
+        return body(status, message, req, req.getRequestURI(), fieldErrors);
+    }
+
+    public static ApiError body(HttpStatus status, String message, HttpServletRequest req, String path,
+                                List<FieldErrorDto> fieldErrors) {
+        return new ApiError(Instant.now(), status.value(), status.getReasonPhrase(), message, path,
+                RequestIdFilter.current(req), fieldErrors == null ? List.of() : fieldErrors);
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest req,
                                            List<FieldErrorDto> fieldErrors) {
-        return ResponseEntity.status(status).body(body(status, message, req.getRequestURI(), fieldErrors));
+        return ResponseEntity.status(status).body(body(status, message, req, fieldErrors));
     }
 }

@@ -31,7 +31,8 @@ public class JsonSecurityHandlers {
     public AccessDeniedHandler accessDenied() {
         return (req, res, ex) -> {
             if (!(ex instanceof CsrfException) && "GET".equals(req.getMethod())
-                    && !req.getRequestURI().startsWith(req.getContextPath() + "/api/")) {
+                    && !req.getRequestURI().startsWith(req.getContextPath() + "/api/")
+                    && !req.getRequestURI().startsWith(req.getContextPath() + "/actuator/")) {
                 res.sendRedirect(req.getContextPath() + "/");
                 return;
             }
@@ -46,6 +47,6 @@ public class JsonSecurityHandlers {
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         res.setCharacterEncoding("UTF-8");
         mapper.writeValue(res.getOutputStream(),
-                GlobalExceptionHandler.body(status, message, req.getRequestURI(), List.of()));
+                GlobalExceptionHandler.body(status, message, req, List.of()));
     }
 }

@@ -110,8 +110,11 @@ public class DashboardService {
         LocalDate today = rules.today();
         List<Long> ids = team.stream().map(User::getId).toList();
         Map<Long, String> names = team.stream().collect(Collectors.toMap(User::getId, User::getFullName));
+        Map<Long, Map<IssueSeverity, Long>> open = openIssuesBySeverity(ids);
+        Map<Long, LocalDate> lastActivity = activity.lastActivities(ids, today);
         List<AttentionItem> attention = team.stream()
-                .map(r -> attentionReason(r, today))
+                .map(r -> attentionReason(r, today, open.getOrDefault(r.getId(), Map.of()),
+                        lastActivity.get(r.getId())))
                 .filter(a -> a.reason() != null)
                 .toList();
         return new ManagerDashboard("MANAGER", team.size(),
@@ -123,19 +126,29 @@ public class DashboardService {
                 attention, activity.recent(ids, names, today, 15));
     }
 
-    private AttentionItem attentionReason(User recruit, LocalDate today) {
-        List<Long> ids = List.of(recruit.getId());
-        long critical = issues.countByRecruitIdInAndStatusNotAndSeverityIn(ids, IssueStatus.RESOLVED,
-                Set.of(IssueSeverity.CRITICAL));
-        long high = issues.countByRecruitIdInAndStatusNotAndSeverityIn(ids, IssueStatus.RESOLVED,
-                Set.of(IssueSeverity.HIGH));
+    /** recruitId -> severity -> number of unresolved issues, in one grouped query. */
+    private Map<Long, Map<IssueSeverity, Long>> openIssuesBySeverity(List<Long> ids) {
+        Map<Long, Map<IssueSeverity, Long>> result = new java.util.HashMap<>();
+        if (ids.isEmpty()) {
+            return result;
+        }
+        for (Object[] row : issues.countBySeverityPerRecruit(ids, IssueStatus.RESOLVED)) {
+            result.computeIfAbsent((Long) row[0], k -> new EnumMap<>(IssueSeverity.class))
+                    .put((IssueSeverity) row[1], (Long) row[2]);
+        }
+        return result;
+    }
+
+    private AttentionItem attentionReason(User recruit, LocalDate today, Map<IssueSeverity, Long> open,
+                                          LocalDate last) {
+        long critical = open.getOrDefault(IssueSeverity.CRITICAL, 0L);
+        long high = open.getOrDefault(IssueSeverity.HIGH, 0L);
         String reason = null;
         if (critical > 0) {
             reason = critical + " CRITICAL issue" + (critical > 1 ? "s" : "") + " open";
         } else if (high > 0) {
             reason = high + " HIGH issue" + (high > 1 ? "s" : "") + " open";
         } else {
-            LocalDate last = activity.lastActivity(recruit.getId(), today);
             if (last != null) {
                 int idle = ActivityService.workingDaysSince(last, today);
                 if (idle >= ATTENTION_WORKING_DAYS) {
@@ -170,8 +183,18 @@ public class DashboardService {
 
     public List<TeamMemberSummary> team(Long managerId, String sort) {
         LocalDate today = rules.today();
-        List<TeamMemberSummary> rows = users.findByManager_IdOrderByFullNameAsc(managerId).stream()
-                .map(r -> summary(r, today))
+        List<User> team = users.findByManager_IdOrderByFullNameAsc(managerId);
+        List<Long> ids = team.stream().map(User::getId).toList();
+        Map<Long, Map<IssueSeverity, Long>> open = openIssuesBySeverity(ids);
+        Map<Long, LocalDate> lastActivity = activity.lastActivities(ids, today);
+        Map<Long, Long> completed = new java.util.HashMap<>();
+        if (!ids.isEmpty()) {
+            tasks.countPerRecruit(ids, TaskStatus.COMPLETED, today.minusDays(6), today)
+                    .forEach(row -> completed.put((Long) row[0], (Long) row[1]));
+        }
+        List<TeamMemberSummary> rows = team.stream()
+                .map(r -> summary(r, today, open.getOrDefault(r.getId(), Map.of()),
+                        completed.getOrDefault(r.getId(), 0L), lastActivity.get(r.getId())))
                 .toList();
         return rows.stream().sorted(teamComparator(sort)).toList();
     }
@@ -194,15 +217,13 @@ public class DashboardService {
         return (desc ? base.reversed() : base).thenComparing(byName);
     }
 
-    private TeamMemberSummary summary(User r, LocalDate today) {
-        List<Long> ids = List.of(r.getId());
+    private TeamMemberSummary summary(User r, LocalDate today, Map<IssueSeverity, Long> open, long completed,
+                                      LocalDate lastActivity) {
+        long openTotal = open.values().stream().mapToLong(Long::longValue).sum();
+        long highOrCritical = HIGH_OR_CRITICAL.stream().mapToLong(s -> open.getOrDefault(s, 0L)).sum();
         return new TeamMemberSummary(r.getId(), r.getFullName(), r.getJobTitle(), r.getStartDate(),
-                ActivityService.onboardingDay(r, today),
-                tasks.countByRecruitIdInAndStatusAndTaskDateBetween(ids, TaskStatus.COMPLETED, today.minusDays(6),
-                        today),
-                issues.countByRecruitIdInAndStatusNot(ids, IssueStatus.RESOLVED),
-                issues.countByRecruitIdInAndStatusNotAndSeverityIn(ids, IssueStatus.RESOLVED, HIGH_OR_CRITICAL),
-                activity.lastActivity(r.getId(), today), r.isEnabled());
+                ActivityService.onboardingDay(r, today), completed, openTotal, highOrCritical, lastActivity,
+                r.isEnabled());
     }
 
     public RecruitOverview overview(AppUserDetails caller, Long recruitId) {

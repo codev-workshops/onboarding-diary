@@ -2,6 +2,9 @@ package com.codev.onboardingdiary.user;
 
 import com.codev.onboardingdiary.common.ApiException;
 import com.codev.onboardingdiary.config.AppProperties;
+import com.codev.onboardingdiary.observability.AppMetrics;
+import com.codev.onboardingdiary.observability.AppMetrics.LoginOutcome;
+import com.codev.onboardingdiary.observability.AuditLog;
 import com.codev.onboardingdiary.security.AppUserDetails;
 import com.codev.onboardingdiary.security.CurrentUser;
 import com.codev.onboardingdiary.security.LoginThrottle;
@@ -15,8 +18,6 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -35,7 +36,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
     private static final List<Map<String, String>> DEMO_ACCOUNTS = List.of(
             Map.of("username", "admin", "role", "ADMIN"),
             Map.of("username", "rahul", "role", "MANAGER"),
@@ -49,14 +49,18 @@ public class AuthController {
     private final LoginThrottle throttle;
     private final UserService userService;
     private final AppProperties props;
+    private final AppMetrics metrics;
+    private final AuditLog audit;
 
     public AuthController(AuthenticationManager authManager, SessionLogin sessionLogin, LoginThrottle throttle,
-                          UserService userService, AppProperties props) {
+                          UserService userService, AppProperties props, AppMetrics metrics, AuditLog audit) {
         this.authManager = authManager;
         this.sessionLogin = sessionLogin;
         this.throttle = throttle;
         this.userService = userService;
         this.props = props;
+        this.metrics = metrics;
+        this.audit = audit;
     }
 
     @PostMapping("/login")
@@ -64,7 +68,8 @@ public class AuthController {
                               HttpServletResponse response) {
         String ip = request.getRemoteAddr();
         if (throttle.isBlocked(req.username(), ip)) {
-            log.warn("Login throttled for '{}' from {}", req.username(), ip);
+            metrics.login(LoginOutcome.THROTTLED);
+            audit.warn("auth.login.throttled", "username", req.username(), "ip", ip);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many failed login attempts. Please wait a few minutes and try again.");
         }
@@ -73,17 +78,21 @@ public class AuthController {
             auth = authManager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(req.username(), req.password()));
         } catch (DisabledException ex) {
+            metrics.login(LoginOutcome.FAILURE);
+            audit.warn("auth.login.failure", "username", req.username(), "ip", ip, "reason", "disabled");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Account is disabled");
         } catch (AuthenticationException ex) {
             throttle.recordFailure(req.username(), ip);
-            log.info("Failed login for '{}' from {}", req.username(), ip);
+            metrics.login(LoginOutcome.FAILURE);
+            audit.warn("auth.login.failure", "username", req.username(), "ip", ip, "reason", "bad_credentials");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid username or password");
         }
         throttle.recordSuccess(req.username(), ip);
         sessionLogin.establish(auth, request, response);
         AppUserDetails principal = (AppUserDetails) auth.getPrincipal();
         userService.recordLogin(principal.getId());
-        log.info("User {} logged in", principal.getUsername());
+        metrics.login(LoginOutcome.SUCCESS);
+        audit.info("auth.login.success", "username", principal.getUsername(), "role", principal.getRole(), "ip", ip);
         return userService.get(principal.getId());
     }
 
@@ -95,6 +104,7 @@ public class AuthController {
         sessionLogin.establish(UsernamePasswordAuthenticationToken.authenticated(principal, null,
                 principal.getAuthorities()), request, response);
         userService.recordLogin(user.getId());
+        audit.info("auth.signup", "username", user.getUsername(), "ip", request.getRemoteAddr());
         return ResponseEntity.created(URI.create("/api/profile")).body(userService.get(user.getId()));
     }
 

@@ -1,5 +1,8 @@
 package com.codev.onboardingdiary.report;
 
+import com.codev.onboardingdiary.observability.AppMetrics;
+import com.codev.onboardingdiary.observability.AppMetrics.ReportScope;
+import com.codev.onboardingdiary.observability.AuditLog;
 import com.codev.onboardingdiary.common.ApiException;
 import com.codev.onboardingdiary.entry.EntryRules;
 import com.codev.onboardingdiary.feedback.FeedbackNoteRepository;
@@ -18,15 +21,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReportService {
 
-    private static final Logger log = LoggerFactory.getLogger(ReportService.class);
     static final int MAX_RANGE_DAYS = 366;
 
     public record GeneratedReport(String filename, ReportFormat format, byte[] content) {
@@ -41,10 +41,13 @@ public class ReportService {
     private final EntryRules rules;
     private final CsvReportWriter csv;
     private final PdfReportWriter pdf;
+    private final AppMetrics metrics;
+    private final AuditLog audit;
 
     public ReportService(UserRepository users, TaskRepository tasks, IssueRepository issues,
                          FeedbackNoteRepository feedback, GeneralNoteRepository notes, AccessPolicy access,
-                         EntryRules rules, CsvReportWriter csv, PdfReportWriter pdf) {
+                         EntryRules rules, CsvReportWriter csv, PdfReportWriter pdf, AppMetrics metrics,
+                         AuditLog audit) {
         this.users = users;
         this.tasks = tasks;
         this.issues = issues;
@@ -54,6 +57,8 @@ public class ReportService {
         this.rules = rules;
         this.csv = csv;
         this.pdf = pdf;
+        this.metrics = metrics;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -66,9 +71,9 @@ public class ReportService {
         ReportData data = new ReportData("Onboarding Diary — " + recruit.getFullName(), from, to, Instant.now(),
                 caller.getFullName(), selected, false, List.of(section(recruit, from, to)));
         String filename = "onboarding-diary_" + recruit.getUsername() + "_" + from + "_" + to + "." + fmt.extension();
-        log.info("User {} exported {} report for recruit {} ({} to {})", caller.getUsername(), fmt,
-                recruit.getUsername(), from, to);
-        return new GeneratedReport(filename, fmt, render(fmt, data));
+        GeneratedReport report = new GeneratedReport(filename, fmt, render(fmt, data));
+        exported(caller, fmt, ReportScope.RECRUIT, recruit.getUsername(), from, to, report);
+        return report;
     }
 
     @Transactional(readOnly = true)
@@ -110,9 +115,16 @@ public class ReportService {
         ReportData data = new ReportData("Team report — " + manager.getFullName(), from, to, Instant.now(),
                 caller.getFullName(), selected, true, sectionsData);
         String filename = "team-report_" + manager.getUsername() + "_" + from + "_" + to + "." + fmt.extension();
-        log.info("User {} exported {} team report for manager {} ({} to {})", caller.getUsername(), fmt,
-                manager.getUsername(), from, to);
-        return new GeneratedReport(filename, fmt, render(fmt, data));
+        GeneratedReport report = new GeneratedReport(filename, fmt, render(fmt, data));
+        exported(caller, fmt, ReportScope.TEAM, manager.getUsername(), from, to, report);
+        return report;
+    }
+
+    private void exported(AppUserDetails caller, ReportFormat fmt, ReportScope scope, String subject, LocalDate from,
+                          LocalDate to, GeneratedReport report) {
+        metrics.reportExported(fmt, scope);
+        audit.info("report.exported", "actor", caller.getUsername(), "format", fmt, "scope", scope, "subject", subject,
+                "from", from, "to", to, "bytes", report.content().length);
     }
 
     private RecruitSection section(User r, LocalDate from, LocalDate to) {

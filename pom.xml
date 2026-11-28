@@ -21,8 +21,14 @@
         <commons-csv.version>1.14.1</commons-csv.version>
         <openpdf.version>1.4.2</openpdf.version>
         <bootstrap.version>5.3.8</bootstrap.version>
-        <chartjs.version>4.4.9</chartjs.version>
-        <jacoco.version>0.8.13</jacoco.version>
+        <chartjs.version>4.6.2</chartjs.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <datasource-proxy.version>1.11.1</datasource-proxy.version>
+        <!-- Security overrides of Boot-managed versions (OSV scan): Tomcat GHSA-9xv2/f525/gcx9/h3x4/mqg3/5v3h/h792,
+             Jackson GHSA-cxp5/wv8q/q4xh/7hhh/p6pp and others, log4j-api GHSA-qv9r. -->
+        <tomcat.version>10.1.62</tomcat.version>
+        <jackson-bom.version>2.21.9</jackson-bom.version>
+        <log4j2.version>2.25.5</log4j2.version>
     </properties>
 
     <dependencies>
@@ -41,6 +47,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
@@ -82,6 +92,12 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>net.ttddyy</groupId>
+            <artifactId>datasource-proxy</artifactId>
+            <version>${datasource-proxy.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -89,6 +105,13 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.jacoco</groupId>
@@ -127,12 +150,25 @@
                                         <include>com.codev.onboardingdiary.user</include>
                                         <include>com.codev.onboardingdiary.report</include>
                                         <include>com.codev.onboardingdiary.dashboard</include>
+                                        <include>com.codev.onboardingdiary.search</include>
+                                        <include>com.codev.onboardingdiary.analytics</include>
+                                        <include>com.codev.onboardingdiary.observability</include>
                                     </includes>
                                     <limits>
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
                                             <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.90</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

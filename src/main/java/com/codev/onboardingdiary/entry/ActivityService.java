@@ -69,6 +69,21 @@ public class ActivityService {
                 .orElse(null);
     }
 
+    /** {@link #lastActivity} for many recruits in four grouped queries; recruits without entries are absent. */
+    public Map<Long, LocalDate> lastActivities(Collection<Long> recruitIds, LocalDate today) {
+        Map<Long, LocalDate> latest = new java.util.HashMap<>();
+        if (recruitIds.isEmpty()) {
+            return latest;
+        }
+        Stream.of(tasks.lastEntryDates(recruitIds, today), issues.lastEntryDates(recruitIds),
+                        feedback.lastEntryDates(recruitIds), notes.lastEntryDates(recruitIds))
+                .flatMap(List::stream)
+                .filter(row -> row[1] != null)
+                .forEach(row -> latest.merge((Long) row[0], (LocalDate) row[1],
+                        (a, b) -> a.isAfter(b) ? a : b));
+        return latest;
+    }
+
     public static Integer onboardingDay(User recruit, LocalDate today) {
         if (recruit.getStartDate() == null || recruit.getStartDate().isAfter(today)) {
             return null;

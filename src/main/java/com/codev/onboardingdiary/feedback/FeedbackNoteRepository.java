@@ -32,4 +32,8 @@ public interface FeedbackNoteRepository extends JpaRepository<FeedbackNote, Long
             + "and f.feedbackDate between :from and :to order by f.feedbackDate asc, f.createdAt asc")
     List<FeedbackNote> findForReport(@Param("id") Long recruitId, @Param("from") LocalDate from,
                                      @Param("to") LocalDate to);
+
+    @Query("select f.recruit.id, max(f.feedbackDate) from FeedbackNote f where f.recruit.id in :ids "
+            + "group by f.recruit.id")
+    List<Object[]> lastEntryDates(@Param("ids") Collection<Long> recruitIds);
 }

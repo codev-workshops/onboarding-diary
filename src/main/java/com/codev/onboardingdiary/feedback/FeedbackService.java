@@ -13,6 +13,7 @@ import com.codev.onboardingdiary.common.PageResponse;
 import com.codev.onboardingdiary.common.Paging;
 import com.codev.onboardingdiary.common.TagUtils;
 import com.codev.onboardingdiary.entry.EntryRules;
+import com.codev.onboardingdiary.observability.AppMetrics;
 import com.codev.onboardingdiary.security.AccessPolicy;
 import com.codev.onboardingdiary.security.AppUserDetails;
 import com.codev.onboardingdiary.user.Role;
@@ -37,13 +38,15 @@ public class FeedbackService {
     private final UserRepository users;
     private final AccessPolicy access;
     private final EntryRules rules;
+    private final AppMetrics metrics;
 
     public FeedbackService(FeedbackNoteRepository feedback, UserRepository users, AccessPolicy access,
-                           EntryRules rules) {
+                           EntryRules rules, AppMetrics metrics) {
         this.feedback = feedback;
         this.users = users;
         this.access = access;
         this.rules = rules;
+        this.metrics = metrics;
     }
 
     @Transactional(readOnly = true)
@@ -91,6 +94,7 @@ public class FeedbackService {
         note.setAuthor(users.getReferenceById(caller.getId()));
         apply(caller, note, req);
         feedback.save(note);
+        metrics.entryCreated(AppMetrics.EntryType.FEEDBACK);
         return FeedbackResponse.of(feedback.findById(note.getId()).orElseThrow(), true);
     }
 
