@@ -102,6 +102,7 @@ function syncForm() {
 }
 
 function toggleTag(tag) {
+  readForm();
   state.tags = state.tags.includes(tag) ? state.tags.filter((t) => t !== tag) : [...state.tags, tag];
   state.page = 0;
   syncForm();
