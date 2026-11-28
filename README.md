@@ -57,7 +57,7 @@ One Spring Boot process serves the UI and the REST API. Every request gets an `X
 | Logs | plain text with `[rid=…] [user=…]` | same | JSON (ECS) with `requestId`/`username` fields |
 | DB file | `./data/onboarding-diary` | same | `ONBOARDING_DB_PATH` (credentials `ONBOARDING_DB_USER` / `ONBOARDING_DB_PASSWORD`) |
 
-In production create the first admin through the database or a one-off run with `app.seed.enabled=true` followed by a password reset, and put the app behind a TLS-terminating proxy. Login throttling keys on the socket address, so if you enable `server.forward-headers-strategy`, only do so behind a proxy that overwrites `X-Forwarded-For`.
+Never use `app.seed.enabled` to bootstrap production: it creates six accounts with the published demo password. Instead start once with `ONBOARDING_SIGNUP_ENABLED=true`, sign up the first account, promote it with `UPDATE users SET role = 'ADMIN', manager_id = NULL WHERE username = '<you>'` (H2 shell against `ONBOARDING_DB_PATH`), then restart with signup disabled and create everyone else from the admin UI. Put the app behind a TLS-terminating proxy. Login throttling keys on the socket address, so if you enable `server.forward-headers-strategy`, only do so behind a proxy that overwrites `X-Forwarded-For`.
 
 ## Configuration
 
