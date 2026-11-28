@@ -10,7 +10,9 @@ const user = await initPage({ roles: ['MANAGER', 'ADMIN'], active: activeNav });
 
 const app = document.getElementById('app');
 const recruitId = Number(queryParam('recruitId'));
-const urlFilters = Object.fromEntries(['from', 'to', 'q', 'tag', 'status'].map((n) => [n, queryParam(n)]).filter(([, v]) => v));
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const urlFilters = Object.fromEntries(['from', 'to', 'q', 'tag', 'status'].map((n) => [n, queryParam(n)])
+  .filter(([n, v]) => v && (!['from', 'to'].includes(n) || ISO_DATE.test(v))));
 let pendingFilters = Object.keys(urlFilters).length ? urlFilters : null;
 const TABS = [['overview', 'Overview'], ['tasks', 'Tasks'], ['issues', 'Issues'], ['feedback', 'Feedback'], ['notes', 'Notes']];
 
