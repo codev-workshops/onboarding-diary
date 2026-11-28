@@ -110,7 +110,7 @@ public class AuthController {
 
     @GetMapping("/config")
     public Map<String, Object> config() {
-        return Map.of("signupEnabled", props.signup().enabled(),
+        return Map.of("signupEnabled", props.signup().enabled(), "timezone", props.timezone(),
                 "demoAccounts", props.demoHints() ? DEMO_ACCOUNTS : List.of());
     }
 }

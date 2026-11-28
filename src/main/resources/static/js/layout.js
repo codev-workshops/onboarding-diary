@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { el, clear } from './ui.js';
+import { el, clear, setAppTimeZone } from './ui.js';
 
 const NAV = {
   NEW_RECRUIT: [
@@ -28,7 +28,11 @@ export const HOME = {
 
 /** Loads the current user, enforces allowed roles and renders the navbar. */
 export async function initPage({ roles, active } = {}) {
-  const user = await api('/api/auth/me');
+  const [user, config] = await Promise.all([
+    api('/api/auth/me'),
+    api('/api/auth/config', { redirectOn401: false }).catch(() => ({})),
+  ]);
+  setAppTimeZone(config.timezone);
   if (roles && !roles.includes(user.role)) {
     window.location.replace(HOME[user.role]);
     return new Promise(() => {});

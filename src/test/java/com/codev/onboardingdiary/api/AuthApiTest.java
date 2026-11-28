@@ -142,6 +142,7 @@ class AuthApiTest extends ApiTestBase {
     void configAndCsrfEndpointsArePublic() throws Exception {
         mvc.perform(MockMvcRequestBuilders.get("/api/auth/config")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.signupEnabled").value(true))
+                .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"))
                 .andExpect(jsonPath("$.demoAccounts.length()").value(6));
         mvc.perform(MockMvcRequestBuilders.get("/api/auth/csrf")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.headerName").isNotEmpty())
