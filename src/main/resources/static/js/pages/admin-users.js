@@ -77,7 +77,7 @@ function rowMenu(u) {
   const id = `menu-${u.id}`;
   const item = (label, onClick, danger = false) => el('li', {}, el('button', { type: 'button', class: `dropdown-item${danger ? ' text-danger' : ''}`, text: label, onClick }));
   return el('div', { class: 'dropdown text-end' },
-    el('button', { class: 'btn btn-tertiary btn-sm-ds dropdown-toggle', type: 'button', id, 'data-bs-toggle': 'dropdown', 'aria-expanded': 'false', 'aria-label': `Actions for ${u.fullName}`, text: 'Actions' }),
+    el('button', { class: 'btn btn-tertiary btn-sm-ds dropdown-toggle', type: 'button', id, 'data-bs-toggle': 'dropdown', 'data-bs-popper-config': '{"strategy":"fixed"}', 'aria-expanded': 'false', 'aria-label': `Actions for ${u.fullName}`, text: 'Actions' }),
     el('ul', { class: 'dropdown-menu dropdown-menu-end', 'aria-labelledby': id },
       item('Edit', () => openUserForm(u)),
       u.role === 'NEW_RECRUIT' ? item('Assign manager', () => openAssign(u)) : null,
