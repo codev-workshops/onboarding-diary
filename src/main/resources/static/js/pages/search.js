@@ -157,7 +157,7 @@ function renderResults(res) {
         r.snippet ? el('p', { class: 'result-snippet' }, highlight(r.snippet, state.q)) : null,
         r.tags.length ? el('div', { class: 'mt-1' }, r.tags.map((t) => el('button', {
           class: 'tag-toggle', type: 'button', 'aria-pressed': String(state.tags.includes(t)), text: `#${t}`, onClick: () => toggleTag(t),
-        }))) : null)))),
+        }))) : null))))),
     el('nav', { class: 'pagination-bar', 'aria-label': 'Search results pages' },
       el('span', { text: `Showing ${first}–${last} of ${res.total}` }),
       el('div', { class: 'page-actions' },
