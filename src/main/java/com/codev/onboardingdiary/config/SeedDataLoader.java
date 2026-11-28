@@ -78,7 +78,7 @@ public class SeedDataLoader implements ApplicationRunner {
         seedAnanya(ananya, rahul);
         seedDaniel(daniel, rahul);
         seedMeera(meera, sarah);
-        log.info("Seeded demo data: 6 users (password '{}')", DEMO_PASSWORD);
+        log.info("Seeded demo data: 6 users (see README for the demo password)");
     }
 
     private void seedAnanya(User r, User manager) {
