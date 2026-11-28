@@ -27,6 +27,9 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    # Keep Location headers relative (Boot's default makes Tomcat absolutise them with the backend scheme/host).
+    use-relative-redirects: true
   error:
     include-stacktrace: never
     include-message: never
