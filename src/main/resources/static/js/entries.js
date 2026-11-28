@@ -16,8 +16,10 @@ const SENTIMENT = ['POSITIVE', 'NEUTRAL', 'CONSTRUCTIVE'];
 const withAll = (values, label = 'All') => [{ value: '', label }, ...values.map((v) => ({ value: v, label: humanize(v) }))];
 const TAGS_FIELD = { name: 'tags', label: 'Tags', type: 'tags', help: 'Comma-separated, up to 10 (e.g. setup, java)' };
 
+export const tagSearchUrl = (tag) => `/search.html?${new URLSearchParams({ tags: tag })}`;
+
 function tagList(tags) {
-  return (tags || []).length ? el('div', {}, tags.map((t) => el('span', { class: 'tag', text: `#${t}` }))) : null;
+  return (tags || []).length ? el('div', {}, tags.map((t) => el('a', { class: 'tag tag-link', href: tagSearchUrl(t), title: `All entries tagged #${t}`, text: `#${t}` }))) : null;
 }
 
 export const TYPES = {
@@ -123,7 +125,7 @@ const COMMON_FILTERS = ['from', 'to', 'tag', 'q'];
  * Options: user, recruitId (manager/admin views), readOnly (tasks/issues/notes for managers/admins),
  * canCreate, syncUrl (reflect filters in the query string).
  */
-export function mountEntryList(container, { type, user, recruitId = null, readOnly = false, canCreate = false, syncUrl = true }) {
+export function mountEntryList(container, { type, user, recruitId = null, readOnly = false, canCreate = false, syncUrl = true, initialFilters = null }) {
   const cfg = TYPES[type];
   const filterNames = [...COMMON_FILTERS, ...cfg.filters.map((f) => f.name), ...(cfg.openFirst ? ['openFirst'] : [])];
   const state = { page: 0, size: 20, filters: {} };
@@ -131,6 +133,8 @@ export function mountEntryList(container, { type, user, recruitId = null, readOn
     const params = new URLSearchParams(window.location.search);
     filterNames.forEach((n) => { if (params.get(n) !== null) state.filters[n] = params.get(n); });
     state.page = Math.max(0, Number(params.get('page') || 0));
+  } else if (initialFilters) {
+    filterNames.forEach((n) => { if (initialFilters[n]) state.filters[n] = initialFilters[n]; });
   }
 
   const listRegion = el('div', { 'aria-live': 'polite' });
