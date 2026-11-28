@@ -17,6 +17,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import com.codev.onboardingdiary.observability.RequestIdFilter;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -148,6 +149,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> handleOther(Exception ex, HttpServletRequest req) {
+        if (ex instanceof ErrorResponse framework && framework.getStatusCode().is4xxClientError()) {
+            // Other Spring MVC request errors (missing header/cookie, binding errors, ...) are client errors.
+            HttpStatus status = HttpStatus.resolve(framework.getStatusCode().value());
+            if (status != null) {
+                return build(status, status == HttpStatus.BAD_REQUEST ? "Malformed request" : status.getReasonPhrase(),
+                        req, List.of());
+            }
+        }
         log.error("Unexpected error on {} {}", req.getMethod(), req.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", req, List.of());
     }
