@@ -85,6 +85,20 @@ class DashboardReportApiTest extends ApiTestBase {
     }
 
     @Test
+    void pdfEmbedsUnicodeFontsForNonLatinText() throws Exception {
+        mvc.perform(post("ananya", "/api/notes", Map.of("title", "हिंदी नोट्स", "content", "किताब पढ़ी — Ünïcödé",
+                "noteDate", today()))).andExpect(status().isCreated());
+        byte[] pdf = report("ananya", "/api/reports/recruits/" + id("ananya") + "?from=" + today() + "&to=" + today()
+                + "&format=pdf&sections=notes").getResponse().getContentAsByteArray();
+        com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader(pdf);
+        String fonts = new String(pdf, StandardCharsets.ISO_8859_1);
+        assertThat(fonts).contains("NotoSansDevanagari").contains("NotoSans-Regular").doesNotContain("/Helvetica");
+        assertThat(reader.getNumberOfPages()).isEqualTo(1);
+        assertThat(new String(reader.getPageContent(1), StandardCharsets.ISO_8859_1)).doesNotContain("of 2");
+        reader.close();
+    }
+
+    @Test
     void teamReportScopes() throws Exception {
         String range = "?from=" + daysFromToday(-30) + "&to=" + today() + "&format=csv";
         String csv = report("rahul", "/api/reports/team" + range + "&recruitIds=" + id("daniel"))

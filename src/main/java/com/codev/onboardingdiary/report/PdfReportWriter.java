@@ -4,15 +4,13 @@ import com.codev.onboardingdiary.common.TagUtils;
 import com.codev.onboardingdiary.feedback.FeedbackSentiment;
 import com.codev.onboardingdiary.issue.Issue;
 import com.codev.onboardingdiary.issue.IssueStatus;
+import com.codev.onboardingdiary.report.PdfFonts.Style;
 import com.codev.onboardingdiary.report.ReportData.RecruitSection;
 import com.codev.onboardingdiary.task.TaskStatus;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
-import com.lowagie.text.Font;
-import com.lowagie.text.FontFactory;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
-import com.lowagie.text.Phrase;
 import com.lowagie.text.Rectangle;
 import com.lowagie.text.pdf.BaseFont;
 import com.lowagie.text.pdf.PdfContentByte;
@@ -28,6 +26,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.function.Function;
+import static com.codev.onboardingdiary.report.PdfFonts.phrase;
 import org.springframework.stereotype.Component;
 
 /** A4 PDF: header, profile, summary and one table per selected section, with "Page x of y" footers. */
@@ -38,12 +37,12 @@ public class PdfReportWriter {
     private static final Color HEADING = new Color(0x20, 0x28, 0x42);
     private static final Color MUTED = new Color(0x5D, 0x69, 0x8D);
     private static final Color STRIPE = new Color(0xF7, 0xF9, 0xFD);
-    private static final Font TITLE = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18, PRIMARY);
-    private static final Font H2 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 14, HEADING);
-    private static final Font H3 = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, HEADING);
-    private static final Font BODY = FontFactory.getFont(FontFactory.HELVETICA, 9, HEADING);
-    private static final Font SMALL = FontFactory.getFont(FontFactory.HELVETICA, 8, MUTED);
-    private static final Font TH = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.WHITE);
+    private static final Style TITLE = new Style(18, true, PRIMARY);
+    private static final Style H2 = new Style(14, true, HEADING);
+    private static final Style H3 = new Style(11, true, HEADING);
+    private static final Style BODY = new Style(9, false, HEADING);
+    private static final Style SMALL = new Style(8, false, MUTED);
+    private static final Style TH = new Style(9, true, Color.WHITE);
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z");
 
     private final ZoneId zone;
@@ -61,11 +60,11 @@ public class PdfReportWriter {
             doc.addTitle(data.title());
             doc.addCreator("Onboarding Diary");
             doc.open();
-            doc.add(new Paragraph("Onboarding Diary", SMALL));
-            doc.add(new Paragraph(data.title(), TITLE));
-            doc.add(new Paragraph("Period: " + data.from() + " to " + data.to(), BODY));
-            doc.add(new Paragraph("Generated " + TIMESTAMP.format(data.generatedAt().atZone(zone)) + " by "
-                    + data.generatedBy(), SMALL));
+            doc.add(new Paragraph(phrase("Onboarding Diary", SMALL)));
+            doc.add(new Paragraph(phrase(data.title(), TITLE)));
+            doc.add(new Paragraph(phrase("Period: " + data.from() + " to " + data.to(), BODY)));
+            doc.add(new Paragraph(phrase("Generated " + TIMESTAMP.format(data.generatedAt().atZone(zone)) + " by "
+                    + data.generatedBy(), SMALL)));
             if (data.team()) {
                 teamSummary(doc, data);
             }
@@ -73,7 +72,7 @@ public class PdfReportWriter {
                 recruit(doc, data, r);
             }
             if (data.recruits().isEmpty()) {
-                doc.add(spaced(new Paragraph("No recruits in this report.", BODY)));
+                doc.add(spaced(new Paragraph(phrase("No recruits in this report.", BODY))));
             }
         } catch (DocumentException ex) {
             throw new IllegalStateException("Could not generate PDF", ex);
@@ -84,7 +83,7 @@ public class PdfReportWriter {
     }
 
     private void teamSummary(Document doc, ReportData data) throws DocumentException {
-        doc.add(spaced(new Paragraph("Team summary", H2)));
+        doc.add(spaced(new Paragraph(phrase("Team summary", H2))));
         PdfPTable table = table(new float[]{3, 1.2f, 1.2f, 1.2f, 1.2f, 1.2f},
                 "Recruit", "Tasks", "Completed", "Open issues", "Feedback", "Notes");
         int row = 0;
@@ -100,9 +99,9 @@ public class PdfReportWriter {
     private void recruit(Document doc, ReportData data, RecruitSection r) throws DocumentException {
         if (data.team()) {
             doc.newPage();
-            doc.add(new Paragraph(r.fullName(), H2));
+            doc.add(new Paragraph(phrase(r.fullName(), H2)));
         }
-        doc.add(spaced(new Paragraph("Profile", H3)));
+        doc.add(spaced(new Paragraph(phrase("Profile", H3))));
         PdfPTable profile = new PdfPTable(new float[]{1, 2, 1, 2});
         profile.setWidthPercentage(100);
         kv(profile, "Username", r.username());
@@ -113,13 +112,13 @@ public class PdfReportWriter {
         kv(profile, "", "");
         doc.add(profile);
 
-        doc.add(spaced(new Paragraph("Summary", H3)));
-        doc.add(new Paragraph(summary(data, r), BODY));
+        doc.add(spaced(new Paragraph(phrase("Summary", H3))));
+        doc.add(new Paragraph(phrase(summary(data, r), BODY)));
 
         boolean any = false;
         if (data.sections().contains(ReportSection.TASKS) && !r.tasks().isEmpty()) {
             any = true;
-            doc.add(spaced(new Paragraph("Tasks", H3)));
+            doc.add(spaced(new Paragraph(phrase("Tasks", H3))));
             PdfPTable t = table(new float[]{1.3f, 3, 1.4f, 1, 1, 4}, "Date", "Title", "Status", "Priority",
                     "Minutes", "Details");
             addRows(t, r.tasks(), x -> new String[]{x.getTaskDate().toString(), x.getTitle(), x.getStatus().name(),
@@ -129,7 +128,7 @@ public class PdfReportWriter {
         }
         if (data.sections().contains(ReportSection.ISSUES) && !r.issues().isEmpty()) {
             any = true;
-            doc.add(spaced(new Paragraph("Issues", H3)));
+            doc.add(spaced(new Paragraph(phrase("Issues", H3))));
             PdfPTable t = table(new float[]{1.3f, 3, 1.4f, 1.2f, 1.4f, 4}, "Date", "Title", "Status", "Severity",
                     "Category", "Details");
             addRows(t, r.issues(), x -> new String[]{x.getIssueDate().toString(), x.getTitle(), x.getStatus().name(),
@@ -138,7 +137,7 @@ public class PdfReportWriter {
         }
         if (data.sections().contains(ReportSection.FEEDBACK) && !r.feedback().isEmpty()) {
             any = true;
-            doc.add(spaced(new Paragraph("Feedback", H3)));
+            doc.add(spaced(new Paragraph(phrase("Feedback", H3))));
             PdfPTable t = table(new float[]{1.3f, 1.6f, 1.4f, 2, 5}, "Date", "Source", "Sentiment", "Author",
                     "Feedback");
             addRows(t, r.feedback(), x -> new String[]{x.getFeedbackDate().toString(), x.getSource().name()
@@ -148,14 +147,14 @@ public class PdfReportWriter {
         }
         if (data.sections().contains(ReportSection.NOTES) && !r.notes().isEmpty()) {
             any = true;
-            doc.add(spaced(new Paragraph("Notes", H3)));
+            doc.add(spaced(new Paragraph(phrase("Notes", H3))));
             PdfPTable t = table(new float[]{1.3f, 3, 7}, "Date", "Title", "Content");
             addRows(t, r.notes(), x -> new String[]{x.getNoteDate().toString(),
                     (x.isPinned() ? "[Pinned] " : "") + x.getTitle(), withTags(x.getContent(), x.getTags())});
             doc.add(t);
         }
         if (!any) {
-            doc.add(spaced(new Paragraph("No entries in this period.", BODY)));
+            doc.add(spaced(new Paragraph(phrase("No entries in this period.", BODY))));
         }
     }
 
@@ -206,7 +205,7 @@ public class PdfReportWriter {
         table.setHeaderRows(1);
         table.setSpacingBefore(4);
         for (String h : headers) {
-            PdfPCell cell = new PdfPCell(new Phrase(h, TH));
+            PdfPCell cell = new PdfPCell(phrase(h, TH));
             cell.setBackgroundColor(PRIMARY);
             cell.setPadding(4);
             cell.setBorderColor(PRIMARY);
@@ -224,7 +223,7 @@ public class PdfReportWriter {
 
     private static void addRow(PdfPTable table, int row, String... values) {
         for (String v : values) {
-            PdfPCell cell = new PdfPCell(new Phrase(v == null ? "" : v, BODY));
+            PdfPCell cell = new PdfPCell(phrase(v == null ? "" : v, BODY));
             cell.setPadding(4);
             cell.setBorderColor(new Color(0xDC, 0xDF, 0xF1));
             if (row % 2 == 1) {
@@ -235,9 +234,9 @@ public class PdfReportWriter {
     }
 
     private static void kv(PdfPTable table, String key, String value) {
-        PdfPCell k = new PdfPCell(new Phrase(key, SMALL));
+        PdfPCell k = new PdfPCell(phrase(key, SMALL));
         k.setBorder(Rectangle.NO_BORDER);
-        PdfPCell v = new PdfPCell(new Phrase(value == null || value.isEmpty() ? (key.isEmpty() ? "" : "—") : value, BODY));
+        PdfPCell v = new PdfPCell(phrase(value == null || value.isEmpty() ? (key.isEmpty() ? "" : "—") : value, BODY));
         v.setBorder(Rectangle.NO_BORDER);
         table.addCell(k);
         table.addCell(v);
@@ -260,11 +259,7 @@ public class PdfReportWriter {
         @Override
         public void onOpenDocument(PdfWriter writer, Document document) {
             total = writer.getDirectContent().createTemplate(30, 12);
-            try {
-                font = BaseFont.createFont(BaseFont.HELVETICA, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
-            } catch (Exception ex) {
-                throw new IllegalStateException(ex);
-            }
+            font = PdfFonts.regular();
         }
 
         @Override
@@ -289,7 +284,7 @@ public class PdfReportWriter {
             total.setFontAndSize(font, 8);
             total.setColorFill(MUTED);
             total.setTextMatrix(0, 0);
-            total.showText(String.valueOf(writer.getPageNumber()));
+            total.showText(String.valueOf(writer.getPageNumber() - 1));
             total.endText();
         }
     }
