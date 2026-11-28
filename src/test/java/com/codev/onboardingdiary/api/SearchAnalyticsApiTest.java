@@ -45,6 +45,15 @@ class SearchAnalyticsApiTest extends ApiTestBase {
     }
 
     @Test
+    void statusFilterNarrowsResults() throws Exception {
+        long tasks = json(mvc.perform(get("rahul", "/api/search?types=TASK")).andReturn()).get("total").asLong();
+        long completed = json(mvc.perform(get("rahul", "/api/search?types=TASK&status=completed"))
+                .andExpect(jsonPath("$.results[*].status", everyItem(is("COMPLETED"))))
+                .andReturn()).get("total").asLong();
+        assertThat(completed).isPositive().isLessThan(tasks);
+    }
+
+    @Test
     void tagFilteringSupportsAllAndAny() throws Exception {
         long all = json(mvc.perform(get("ananya", "/api/search?tags=k8s,access")).andReturn()).get("total").asLong();
         long any = json(mvc.perform(get("ananya", "/api/search?tags=k8s&tags=payments&match=any")).andReturn())
@@ -80,6 +89,7 @@ class SearchAnalyticsApiTest extends ApiTestBase {
         mvc.perform(get("ananya", "/api/search?types=TASK,BOGUS")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("types"));
         mvc.perform(get("ananya", "/api/search?match=some")).andExpect(status().isBadRequest());
+        mvc.perform(get("ananya", "/api/search?status=x;drop")).andExpect(status().isBadRequest());
         mvc.perform(get("ananya", "/api/search?tags=Bad Tag!")).andExpect(status().isBadRequest());
         mvc.perform(get("ananya", "/api/search?q=" + "x".repeat(101))).andExpect(status().isBadRequest());
         mvc.perform(get("ananya", "/api/search?size=0")).andExpect(status().isBadRequest());

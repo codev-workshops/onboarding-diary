@@ -21,6 +21,7 @@ const state = {
   recruitId: params.get('recruitId') || '',
   from: params.get('from') || '',
   to: params.get('to') || '',
+  status: (params.get('status') || '').toUpperCase(),
   page: Math.max(0, Number(params.get('page') || 0)),
 };
 
@@ -74,7 +75,7 @@ const form = el('form', { class: 'filter-bar', role: 'search', 'aria-label': 'Se
     el('div', { class: 'col-6 col-md-3 col-lg-2' }, toField),
     el('div', { class: 'col-12 filter-actions' },
       button('Search', { type: 'submit', variant: 'primary-rounded' }),
-      button('Clear', { onClick: () => { Object.assign(state, { q: '', types: [], tags: [], match: 'all', recruitId: '', from: '', to: '', page: 0 }); syncForm(); run(); } }))));
+      button('Clear', { onClick: () => { Object.assign(state, { q: '', types: [], tags: [], match: 'all', recruitId: '', from: '', to: '', status: '', page: 0 }); syncForm(); run(); } }))));
 
 const results = el('div', { 'aria-live': 'polite' });
 const cloud = el('div');
@@ -144,6 +145,7 @@ function renderResults(res) {
   clear(results,
     el('div', { class: 'search-summary' },
       el('strong', { text: `${res.total} result${res.total === 1 ? '' : 's'}` }),
+      state.status ? button(`Status: ${humanize(state.status)} ×`, { small: true, 'aria-label': `Remove status filter ${humanize(state.status)}`, onClick: () => { state.status = ''; state.page = 0; run(); } }) : null,
       TYPES.filter(([t]) => res.countsByType[t]).map(([t, label]) => el('span', { class: 'badge-status', text: `${label}: ${res.countsByType[t]}` }))),
     groups.map(([type, label, items]) => el('section', { class: 'search-group', 'aria-label': label },
       el('h2', { text: label }),

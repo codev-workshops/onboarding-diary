@@ -27,9 +27,10 @@ public class SearchController {
                                  @RequestParam(required = false) LocalDate from,
                                  @RequestParam(required = false) LocalDate to,
                                  @RequestParam(required = false) Integer page,
-                                 @RequestParam(required = false) Integer size) {
+                                 @RequestParam(required = false) Integer size,
+                                 @RequestParam(required = false) String status) {
         return service.search(CurrentUser.get(),
-                new SearchService.Query(q, types, tags, match, recruitId, from, to, page, size));
+                new SearchService.Query(q, types, tags, match, recruitId, from, to, page, size, status));
     }
 
     @GetMapping("/api/tags")

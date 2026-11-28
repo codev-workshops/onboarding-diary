@@ -40,7 +40,7 @@ async function mountTeamAnalytics() {
   const selected = () => select.value;
   const entries = (type, tab, extra = {}) => (p) => (selected()
     ? withQuery('/diary.html', { recruitId: selected(), ...periodQuery(p), ...extra }, `#${tab}`)
-    : withQuery('/search.html', { types: type, ...periodQuery(p) }));
+    : withQuery('/search.html', { types: type, status: extra.status, ...periodQuery(p) }));
   const charts = mountAnalytics(analyticsHost, {
     title: 'Team trends',
     endpoint: () => (selected() ? `/api/analytics/recruits/${selected()}` : '/api/analytics/team'),

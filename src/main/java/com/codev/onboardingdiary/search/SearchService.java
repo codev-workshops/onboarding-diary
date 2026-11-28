@@ -68,7 +68,7 @@ public class SearchService {
     }
 
     public record Query(String q, List<String> types, List<String> tags, String match, Long recruitId,
-                        LocalDate from, LocalDate to, Integer page, Integer size) {
+                        LocalDate from, LocalDate to, Integer page, Integer size, String status) {
     }
 
     public SearchResponse search(AppUserDetails caller, Query query) {
@@ -78,6 +78,7 @@ public class SearchService {
         Set<EntryType> types = parseTypes(query.types());
         List<String> tags = parseTags(query.tags());
         boolean matchAll = parseMatch(query.match());
+        String status = parseStatus(query.status());
         int size = query.size() == null ? DEFAULT_SIZE : query.size();
         int page = query.page() == null ? 0 : query.page();
         if (page < 0) {
@@ -99,7 +100,8 @@ public class SearchService {
         if (q != null) {
             params.addValue("q", "%" + escapeLike(q.toLowerCase(Locale.ROOT)) + "%");
         }
-        params.addValue("from", range.from()).addValue("to", range.to());
+        params.addValue("from", range.from()).addValue("to", range.to()).addValue("status", status);
+        String statusFilter = status == null ? "" : " WHERE status = :status";
         for (int i = 0; i < tags.size(); i++) {
             params.addValue("tag" + i, "%," + tags.get(i) + ",%");
         }
@@ -107,7 +109,7 @@ public class SearchService {
                 .map(type -> SELECTS.get(type).formatted(conditions(type, scope, q != null, range, tags.size(), matchAll)))
                 .toList());
 
-        jdbc.query("SELECT type, COUNT(*) AS n FROM (" + union + ") r GROUP BY type", params,
+        jdbc.query("SELECT type, COUNT(*) AS n FROM (" + union + ") r" + statusFilter + " GROUP BY type", params,
                 rs -> {
                     counts.put(EntryType.valueOf(rs.getString("type")), rs.getLong("n"));
                 });
@@ -115,7 +117,7 @@ public class SearchService {
         Map<Long, String> names = total == 0 ? Map.of() : scopes.names(scope);
         params.addValue("limit", size).addValue("offset", (long) page * size);
         List<SearchResult> results = total == 0 ? List.of() : jdbc.query(
-                "SELECT * FROM (" + union + ") r ORDER BY entry_date DESC, type, id DESC LIMIT :limit OFFSET :offset",
+                "SELECT * FROM (" + union + ") r" + statusFilter + " ORDER BY entry_date DESC, type, id DESC LIMIT :limit OFFSET :offset",
                 params, (rs, n) -> {
                     EntryType type = EntryType.valueOf(rs.getString("type"));
                     Long recruitId = rs.getLong("recruit_id");
@@ -177,6 +179,17 @@ public class SearchService {
             sb.append(" AND (").append(String.join(matchAll ? " AND " : " OR ", parts)).append(')');
         }
         return sb.toString();
+    }
+
+    static String parseStatus(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String status = raw.trim().toUpperCase(Locale.ROOT);
+        if (!status.matches("[A-Z_]{1,20}")) {
+            throw ApiException.invalidField("status", "must be a status or sentiment value such as COMPLETED");
+        }
+        return status;
     }
 
     static Set<EntryType> parseTypes(List<String> raw) {
