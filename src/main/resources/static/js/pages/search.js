@@ -135,9 +135,14 @@ async function run() {
   loadCloud();
 }
 
+function statusChip() {
+  return state.status ? button(`Status: ${humanize(state.status)} ×`, { small: true, 'aria-label': `Remove status filter ${humanize(state.status)}`, onClick: () => { state.status = ''; state.page = 0; run(); } }) : null;
+}
+
 function renderResults(res) {
   if (!res.total) {
-    clear(results, emptyState('No entries match. Try fewer words, another tag, or a wider date range.'));
+    clear(results, state.status ? el('div', { class: 'search-summary' }, statusChip()) : null,
+      emptyState('No entries match. Try fewer words, another tag, or a wider date range.'));
     return;
   }
   const groups = TYPES.map(([type, label]) => [type, label, res.results.filter((r) => r.type === type)]).filter(([, , items]) => items.length);
@@ -146,7 +151,7 @@ function renderResults(res) {
   clear(results,
     el('div', { class: 'search-summary' },
       el('strong', { text: `${res.total} result${res.total === 1 ? '' : 's'}` }),
-      state.status ? button(`Status: ${humanize(state.status)} ×`, { small: true, 'aria-label': `Remove status filter ${humanize(state.status)}`, onClick: () => { state.status = ''; state.page = 0; run(); } }) : null,
+      statusChip(),
       TYPES.filter(([t]) => res.countsByType[t]).map(([t, label]) => el('span', { class: 'badge-status', text: `${label}: ${res.countsByType[t]}` }))),
     groups.map(([type, label, items]) => el('section', { class: 'search-group', 'aria-label': label },
       el('h2', { text: label }),
