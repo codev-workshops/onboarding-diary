@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: onboarding-diary
+  datasource:
+    url: jdbc:h2:file:${app.datasource.path:./data/onboarding-diary}
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  h2:
+    console:
+      enabled: false
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: 8080
+  error:
+    include-stacktrace: never
+    include-message: never
+    whitelabel:
+      enabled: false
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+
+app:
+  timezone: Asia/Kolkata
+  signup:
+    enabled: true
+  seed:
+    enabled: false
+  demo-hints: false
+  login-throttle:
+    max-failures-per-user-ip: 5
+    user-ip-block-minutes: 5
+    max-failures-per-ip: 30
+    ip-window-minutes: 15
+
+logging:
+  level:
+    com.codev.onboardingdiary: INFO

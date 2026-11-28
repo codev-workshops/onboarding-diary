@@ -1120,7 +1120,7 @@ Four candidate features; pick **two** to build after the core is complete and te
 | Area | Requirement |
 |------|-------------|
 | Persistence | H2 file at `./data/onboarding-diary` (configurable via `app.datasource.path` / `SPRING_DATASOURCE_URL`); data survives restarts; `/data/` is git-ignored. |
-| Startup | `./mvnw spring-boot:run` starts the app on `http://localhost:8080` with seeded data on first run. `./mvnw clean verify` runs all tests. |
+| Startup | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` starts the app on `http://localhost:8080` with seeded demo data on first run; the default profile does not seed. `./mvnw clean verify` runs all tests. |
 | Performance | API p95 < 300 ms and report generation < 3 s for ≤ 1 000 entries on a laptop. |
 | Accessibility | WCAG 2.1 AA basics: labelled inputs, visible focus, keyboard-operable modals, colour contrast per design tokens, status not shown by colour alone. |
 | Responsiveness | Usable from 360 px to 1920 px wide; no horizontal scrolling on mobile. |
@@ -1134,7 +1134,7 @@ Four candidate features; pick **two** to build after the core is complete and te
 
 ## 9. Seed Demo Data
 
-Inserted by `SeedDataLoader` (`ApplicationRunner`) **only when the `users` table is empty**, so restarts do not duplicate data. Entry dates are generated relative to the first-run date so the dashboards look current. Seeding can be disabled with `app.seed.enabled=false`.
+Inserted by `SeedDataLoader` (`ApplicationRunner`) **only when the `users` table is empty**, so restarts do not duplicate data. Entry dates are generated relative to the first-run date so the dashboards look current. Seeding is controlled by `app.seed.enabled`, which is `true` only in the `dev` profile, so a default install never contains the published demo credentials.
 
 **Users** (demo password for all accounts: `Password123` — documented in README, dev/demo only)
 
