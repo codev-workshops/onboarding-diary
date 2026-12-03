@@ -64,7 +64,7 @@ public class SmtpHealthMonitor {
                 log.info("SMTP connectivity to {} recovered", transport.endpoint());
             }
         } catch (Exception ex) {
-            String reason = MailErrors.reason(ex);
+            String reason = transport.describeFailure(ex);
             next = new SmtpStatus(SmtpStatus.State.FAILED, businessTime.now(), reason);
             log.warn("SMTP connectivity check to {} failed: {}", transport.endpoint(), reason);
             if (!previous.failed()) {

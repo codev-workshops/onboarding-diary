@@ -21,6 +21,13 @@ public class SmtpTransport {
         return sender == null ? "(not configured)" : sender.getHost() + ":" + sender.getPort();
     }
 
+    /** Secret-free failure reason with the configured SMTP username and password redacted. */
+    public String describeFailure(Throwable error) {
+        return sender == null
+                ? MailErrors.reason(error)
+                : MailErrors.reason(error, sender.getPassword(), sender.getUsername());
+    }
+
     public void send(MimeMessagePreparator preparator) {
         requireConfigured().send(preparator);
     }

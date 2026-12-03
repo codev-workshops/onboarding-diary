@@ -82,7 +82,7 @@ public class MailGateway {
         try {
             deliver(mail);
         } catch (RuntimeException ex) {
-            throw failure(mail, MailErrors.reason(ex), userMessage);
+            throw failure(mail, transport.describeFailure(ex), userMessage);
         } finally {
             permits.release();
         }
@@ -119,7 +119,7 @@ public class MailGateway {
             }
             deliver(mail);
         } catch (RuntimeException ex) {
-            recordFailure(mail, MailErrors.reason(ex));
+            recordFailure(mail, transport.describeFailure(ex));
         }
     }
 
