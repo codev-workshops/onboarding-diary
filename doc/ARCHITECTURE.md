@@ -1015,3 +1015,14 @@ sequenceDiagram
 
 - **Async reset email:** A delivery failure is visible to Admins only (notification), never to the requester, by design.
 - **Plain-text temporary password hand-off:** The Admin shares it out of band; the 24-hour expiry and forced change limit exposure.
+
+---
+
+## 18. V2 Architecture — Dashboard Pie Charts
+
+Implements `doc/REQUIREMENTS.md` Section 11.18 (US-53). Frontend only; `GET /api/dashboard` is unchanged.
+
+- **Library:** `@mui/x-charts` (`PieChart`, MIT community edition) — same MUI theme and styling system as the rest of the UI, so no second design system is introduced.
+- **Component:** `features/dashboard/BreakdownPieChart` (`title`, ordered `{ key, label, count, color }[]`, `emptyText`) used by both breakdown cards; colors come from the shared priority/severity palette used by status chips.
+- **Legend:** Rendered by the component as an MUI list (`label — count`) rather than the chart's built-in legend, so zero-count categories still appear and the text is readable by screen readers; the SVG has `aria-hidden` plus a card-level `aria-label` summary.
+- **Testing:** Vitest + Testing Library for legend counts (including zeros), category order, empty state, and filter-driven re-render; chart internals are not snapshot-tested.

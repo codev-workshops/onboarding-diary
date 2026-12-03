@@ -396,7 +396,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
 14. **Global Search, Multi-Tag Filtering & Dashboard Tag Cloud:** Cross-entity keyword search, multi-tag filtering, and an interactive tag cloud on the Dashboard (sized by usage frequency, clicking a tag jumps straight to matching notes within the user's scope).
 15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
-16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
+16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution). *(Priority/severity pie charts refined in Section 11.18; trend charts remain backlog.)*
 
 ---
 
@@ -755,3 +755,13 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - **Admin System row (V2):** SMTP connectivity warning banner (Section 11.7.5), **Pending Accounts**, **Awaiting Email Verification**, and **Unacknowledged Notifications** count cards, each linking to its filtered list.
 - **Manager System row:** Empty in V2 (hidden); future Manager counters that ignore the Recruit filter go here.
 - **API:** `GET /api/dashboard` returns these values in a separate `system` object that ignores `recruit_id` / `department_id`.
+
+### 11.18 Dashboard Breakdown Pie Charts (Partially Refines Backlog D.16)
+
+- **Scope:** Recruit, Manager, and Admin Dashboards. The **Tasks by Priority** and **Open Issues by Severity** breakdown cards become **pie charts**; the underlying counts, privacy rules, and Recruit/Department filters are unchanged (they sit below the filter bar, Section 11.17).
+- **Slices:** Tasks by Priority — `Low` / `Medium` / `High`; Open Issues by Severity — `Low` / `Medium` / `High` / `Critical`. Slice colors match the existing priority/severity chip colors.
+- **Legend with counts:** Each chart has a legend listing every category with its count (e.g. *High — 5*), including categories with `0` (no slice drawn). The legend is the accessible text alternative to the chart.
+- **Tooltip:** Hovering a slice shows the label, count, and percentage.
+- **Empty state:** When every count is `0`, the card shows *"No tasks"* / *"No open issues"* instead of an empty chart.
+- **US-53 (Dashboard Pie Charts):** As any Dashboard user, I see Tasks by Priority and Open Issues by Severity as pie charts with count legends.
+  - *AC:* Charts respect the current filters; legends list all categories with counts (including zero); tooltips show count and percentage; all-zero data shows the empty-state text; no API change.
