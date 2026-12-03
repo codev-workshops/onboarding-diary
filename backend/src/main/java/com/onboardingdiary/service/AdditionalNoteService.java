@@ -254,6 +254,9 @@ public class AdditionalNoteService {
         }
         if (!currentStatus.isShared() && targetStatus.isShared()) {
             User owner = note.getOwner();
+            if (owner.getManager() != null) {
+                entityManager.lock(owner.getManager(), LockModeType.PESSIMISTIC_READ);
+            }
             entityManager.refresh(owner, LockModeType.PESSIMISTIC_WRITE);
             note.setDepartment(owner.getDepartment());
             note.setManager(owner.getManager());
