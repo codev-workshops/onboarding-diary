@@ -115,19 +115,20 @@ onboarding-diary/
 │       ├── main/
 │       │   ├── java/com/onboardingdiary/
 │       │   │   ├── OnboardingDiaryApplication.java
-│       │   │   ├── config/          # SecurityConfig, OpenApiConfig, CorsConfig, ClockConfig
-│       │   │   ├── security/        # JwtService, JwtAuthenticationFilter, AuthenticatedUser
-│       │   │   ├── common/          # BaseEntity, ApiError, GlobalExceptionHandler, AccessScopeResolver
-│       │   │   ├── auth/            # AuthController, AuthService, AccountController, DTOs
-│       │   │   ├── admin/           # AdminUserController, AdminUserService, DTOs
-│       │   │   ├── reference/       # Department, TaskCategory entities/repos/controllers
-│       │   │   ├── user/            # User entity, Role, AccountStatus, UserRepository
-│       │   │   ├── task/            # Task entity, TaskStatus, TaskPriority, Specification, Controller, Service, DTOs
-│       │   │   ├── issue/           # Issue entity, IssueStatus, IssueSeverity, Specification, Controller, Service, DTOs
-│       │   │   ├── feedback/        # Feedback entity, FeedbackType, FeedbackStatus, Specification, Controller, Service, DTOs
-│       │   │   ├── note/            # AdditionalNote, NoteTag, NoteStatus, Specification, Controller, Service, DTOs
-│       │   │   ├── dashboard/       # DashboardController, DashboardService, DashboardResponse DTOs
-│       │   │   └── report/          # ReportController, CsvReportWriter (PDF writer pluggable in V2)
+│       │   │   ├── config/          # SecurityConfig, OpenApiConfig, CorsConfig, BootstrapAdminRunner
+│       │   │   ├── security/        # JwtService, JwtAuthenticationFilter, AuthenticatedUser, AccessScopeResolver
+│       │   │   ├── exception/       # ApiException, ApiError, GlobalExceptionHandler (@RestControllerAdvice)
+│       │   │   ├── controller/      # AuthController, AccountController, AdminUserController, ReferenceController,
+│       │   │   │                    # TaskController, IssueController, FeedbackController, NoteController,
+│       │   │   │                    # DashboardController, ReportController
+│       │   │   ├── export/          # CsvReportWriter (presentation-layer DTO -> CSV renderer)
+│       │   │   ├── dto/             # Request/Response DTOs grouped by subpackage (auth, admin, task, issue, feedback, note, dashboard)
+│       │   │   ├── mapper/          # Entity <-> DTO mappers
+│       │   │   ├── service/         # AuthService, AccountService, AdminUserService, ReferenceService,
+│       │   │   │                    # TaskService, IssueService, FeedbackService, NoteService, DashboardService
+│       │   │   ├── repository/      # Spring Data JPA repositories & Specifications (zero native SQL)
+│       │   │   └── domain/          # JPA entities (BaseEntity, User, Department, TaskCategory, Task, Issue,
+│       │   │                        # Feedback, AdditionalNote, NoteTag) & state-machine enums
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       ├── application-dev.yml
