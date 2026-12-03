@@ -812,7 +812,7 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 |---|---|---|
 | `config/` | `MailProperties` | `@Validated` binding of `app.mail.*` and `app.public-base-url`; derives the port from `security` when unset; when `app.mail.host` is set (SMTP configured), requires username, password, from address, and an absolute base URL; `app.security.email-verification.enabled=true` without SMTP configured fails startup. |
 | `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 30 s connect/read/write timeouts. Only created when SMTP is configured. |
-| `service/` | `EmailVerificationService` | Issues/rotates tokens, sends the email via `VerificationMailer`, enforces resend limits, verifies (`token` hash + caller ID), and runs the hourly purge of expired accounts. |
+| `service/` | `EmailVerificationService` | Issues/rotates tokens, sends the email via `VerificationMailer`, enforces resend limits, and verifies (`token` hash + caller ID); expired accounts are removed by `ExpiredDataPurgeJob` (Section 21.2). |
 | `service/` | `VerificationMailer` | Renders the plain-text + HTML verification email (link, sender name, expiry time) and maps `MailException` to `ApiException(503, EMAIL_DELIVERY_FAILED)` after recording a notification. |
 | `service/` | `SmtpHealthMonitor` | Runs `JavaMailSenderImpl.testConnection()` on `ApplicationReadyEvent` and every `app.mail.health-check-interval` (`fixedDelayString`); holds `SmtpStatus(status, lastCheckedAt, message)`; records `SMTP_CONNECTIVITY_FAILURE` on `UNKNOWN`/`OK` → `FAILED`. Exceptions never propagate, so startup is never blocked. |
 | `service/` | `AdminNotificationService` | `record` (`REQUIRES_NEW`), paginated list, acknowledge, acknowledge all, delete, and unacknowledged count. |
@@ -975,7 +975,7 @@ erDiagram
     }
 ```
 
-- Resend limits use the same pessimistic-lock pattern as Section 16.5; the row survives token use so daily limits persist until the purge job removes rows with no token and a past `sends_day`.
+- Resend limits use the same pessimistic-lock pattern as Section 16.5; the row survives token use so daily limits persist until the purge job removes rows whose token is used or expired and whose `sends_day` is past.
 - To tell the page whether to show the code field, `GET /api/auth/password-reset/{token}` (public) returns `{ valid, totp_required }` without consuming the token.
 
 ### 17.4 Login Sequence Extension
@@ -1135,7 +1135,7 @@ Sections 15–20 were refined feature by feature. This section records the decis
 | Job | Schedule | Work |
 |---|---|---|
 | `SmtpHealthMonitor.check` | Startup + `app.mail.health-check-interval` (`PT15M`) | `testConnection()`; notification on change to failed. |
-| `ExpiredDataPurgeJob` | Hourly (`fixedDelay`) | One job, one transaction per step: expired `EMAIL_VERIFICATION` users, expired/consumed `mfa_challenges`, `password_reset_tokens` with no token and a past `sends_day`, expired TOTP setups (`pending_expires_at < now`: clear `pending_secret_encrypted`, and delete rows that were never confirmed). Replaces the separate hourly jobs in Sections 15–17. |
+| `ExpiredDataPurgeJob` | Hourly (`fixedDelay`) | One job, one transaction per step: expired `EMAIL_VERIFICATION` users, expired/consumed `mfa_challenges`, `password_reset_tokens` whose token is used, cleared or expired and whose `sends_day` is past, expired TOTP setups (`pending_expires_at < now`: clear `pending_secret_encrypted`, and delete rows that were never confirmed). Replaces the separate hourly jobs in Sections 15–17. |
 
 All jobs are idempotent, log a single `INFO` summary line with counts, and never block startup.
 
