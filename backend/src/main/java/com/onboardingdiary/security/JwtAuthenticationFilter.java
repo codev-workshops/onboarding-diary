@@ -1,7 +1,11 @@
 package com.onboardingdiary.security;
 
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.AccountStatus;
+import com.onboardingdiary.domain.EmailVerification;
 import com.onboardingdiary.domain.User;
+import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.EmailVerificationRepository;
 import com.onboardingdiary.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -28,6 +32,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final EmailVerificationRepository emailVerificationRepository;
+    private final BusinessTime businessTime;
 
     @Override
     protected void doFilterInternal(
@@ -70,6 +76,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
+            if (user.getRole() == UserRole.EMAIL_VERIFICATION && verificationExpired(user)) {
+                markAuthError(request, "UNAUTHORIZED", "Invalid or expired session.");
+                filterChain.doFilter(request, response);
+                return;
+            }
+
             AuthenticatedUser principal = AuthenticatedUser.from(user);
             var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
             var authentication = new UsernamePasswordAuthenticationToken(principal, null, List.of(authority));
@@ -80,6 +92,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Past the 24-hour deadline the account is treated as already purged (US-44). */
+    private boolean verificationExpired(User user) {
+        return emailVerificationRepository.findByUserId(user.getId())
+                .map(EmailVerification::getExpiresAt)
+                .map(expiresAt -> !expiresAt.isAfter(businessTime.now()))
+                .orElse(true);
     }
 
     private void markAuthError(HttpServletRequest request, String code, String message) {

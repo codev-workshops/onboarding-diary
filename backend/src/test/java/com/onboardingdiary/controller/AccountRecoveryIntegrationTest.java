@@ -352,9 +352,11 @@ class AccountRecoveryIntegrationTest {
     @Test
     void expiredUnverifiedAccountCannotSignInCanBeReplacedAndIsPurged() throws Exception {
         String email = email("expired");
-        signup(email);
+        String session = signup(email).get("token").asText();
         UUID firstId = user(email).getId();
+        getAs("/api/account/me", session).andExpect(status().isOk());
         ageVerification(email, Duration.ofHours(25));
+        getAs("/api/account/me", session).andExpect(status().isUnauthorized());
 
         postJson("/api/auth/login", null, Map.of("email", email, "password", PASSWORD))
                 .andExpect(status().isUnauthorized())
@@ -540,6 +542,9 @@ class AccountRecoveryIntegrationTest {
         String challengeToken = challenge.get("challengeToken").asText();
         postJson("/api/auth/login/password-change", null, Map.of("challengeToken", challengeToken, "newPassword", "Temp-pass1"))
                 .andExpect(jsonPath("$.error.code").value("PASSWORD_REUSE_NOT_ALLOWED"));
+        postJson("/api/auth/login/password-change", null,
+                Map.of("challengeToken", challengeToken, "newPassword", "é".repeat(36) + "a1"))
+                .andExpect(jsonPath("$.error.code").value("PASSWORD_TOO_LONG"));
         JsonNode done = json(postJson("/api/auth/login/password-change", null,
                 Map.of("challengeToken", challengeToken, "newPassword", "Mine-now9"))
                 .andExpect(status().isOk()));
