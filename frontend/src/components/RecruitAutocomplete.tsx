@@ -9,6 +9,7 @@ interface RecruitAutocompleteProps {
   label?: string;
   size?: 'small' | 'medium';
   minWidth?: number;
+  onInputChange?: (input: string) => void;
 }
 
 export function RecruitAutocomplete({
@@ -18,6 +19,7 @@ export function RecruitAutocomplete({
   label = 'Recruit',
   size = 'small',
   minWidth = 230,
+  onInputChange,
 }: RecruitAutocompleteProps) {
   const [options, setOptions] = useState<RecruitOption[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -53,7 +55,10 @@ export function RecruitAutocomplete({
       loading={loading}
       onChange={(_e, next) => onChange(next)}
       inputValue={inputValue}
-      onInputChange={(_e, nextInput) => setInputValue(nextInput)}
+      onInputChange={(_e, nextInput) => {
+        setInputValue(nextInput);
+        onInputChange?.(nextInput);
+      }}
       isOptionEqualToValue={(opt, val) => opt.id === val.id}
       getOptionLabel={(opt) => `${opt.name} (${opt.email})`}
       renderInput={(params) => (

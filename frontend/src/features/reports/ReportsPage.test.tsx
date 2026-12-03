@@ -102,6 +102,17 @@ describe('ReportsPage (US-26..US-28)', () => {
     });
   });
 
+  it('blocks export when recruit text is typed but no recruit is selected', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'adm-1', role: 'ADMIN' } });
+    renderPage();
+
+    await user.type(screen.getByLabelText('Recruit'), 'Nobody');
+    expect(await screen.findByText('Select a recruit from the list or clear the field.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download CSV/i })).toBeDisabled();
+    expect(mockDownloadReportCsv).not.toHaveBeenCalled();
+  });
+
   it('hides Include Shared Notes when report type is not COMBINED', async () => {
     const user = userEvent.setup();
     mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'adm-1', role: 'ADMIN' } });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   Alert,
   Box,
@@ -35,20 +35,42 @@ export function ReportsPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [recruit, setRecruit] = useState<RecruitOption | null>(null);
+  const [recruitInput, setRecruitInput] = useState('');
+  const [fromIncomplete, setFromIncomplete] = useState(false);
+  const [toIncomplete, setToIncomplete] = useState(false);
+  const fromRef = useRef<HTMLInputElement>(null);
+  const toRef = useRef<HTMLInputElement>(null);
   const [includeNotes, setIncludeNotes] = useState(false);
   const [includeDrafts, setIncludeDrafts] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const dateRangeError = dateFrom && dateTo && dateFrom > dateTo ? 'From date cannot be after To date.' : null;
+  const dateRangeError =
+    fromIncomplete || toIncomplete
+      ? 'Enter a complete date or clear the field.'
+      : dateFrom && dateTo && dateFrom > dateTo
+        ? 'From date cannot be after To date.'
+        : null;
+  const recruitLabel = recruit ? `${recruit.name} (${recruit.email})` : '';
+  const recruitError =
+    !isRecruit && recruitInput.trim() && recruitInput !== recruitLabel
+      ? 'Select a recruit from the list or clear the field.'
+      : null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccess(null);
-    if (dateRangeError) {
-      setError(dateRangeError);
+    // Partially typed dates report an empty value without firing onChange, so re-check on submit.
+    const partialDate = Boolean(fromRef.current?.validity?.badInput || toRef.current?.validity?.badInput);
+    if (partialDate) {
+      setFromIncomplete(Boolean(fromRef.current?.validity?.badInput));
+      setToIncomplete(Boolean(toRef.current?.validity?.badInput));
+    }
+    const blocking = partialDate ? 'Enter a complete date or clear the field.' : dateRangeError ?? recruitError;
+    if (blocking) {
+      setError(blocking);
       return;
     }
     setDownloading(true);
@@ -96,8 +118,12 @@ export function ReportsPage() {
                   size="small"
                   type="date"
                   label="From"
+                  inputRef={fromRef}
                   value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
+                  onChange={(e) => {
+                    setDateFrom(e.target.value);
+                    setFromIncomplete((e.target as HTMLInputElement).validity?.badInput ?? false);
+                  }}
                   slotProps={{ inputLabel: { shrink: true } }}
                   error={Boolean(dateRangeError)}
                   sx={{ flex: 1 }}
@@ -106,8 +132,12 @@ export function ReportsPage() {
                   size="small"
                   type="date"
                   label="To"
+                  inputRef={toRef}
                   value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
+                  onChange={(e) => {
+                    setDateTo(e.target.value);
+                    setToIncomplete((e.target as HTMLInputElement).validity?.badInput ?? false);
+                  }}
                   slotProps={{ inputLabel: { shrink: true } }}
                   error={Boolean(dateRangeError)}
                   helperText={dateRangeError ?? ' '}
@@ -118,9 +148,15 @@ export function ReportsPage() {
                 <TextField size="small" label="Recruit" value={user?.name ?? 'Myself'} disabled />
               ) : (
                 <Box>
-                  <RecruitAutocomplete value={recruit} onChange={setRecruit} minWidth={320} />
-                  <Typography variant="caption" color="text.secondary">
-                    {isManager ? 'Leave blank for all my recruits.' : 'Leave blank for all recruits.'}
+                  <RecruitAutocomplete
+                    value={recruit}
+                    onChange={setRecruit}
+                    onInputChange={setRecruitInput}
+                    minWidth={320}
+                  />
+                  <Typography variant="caption" color={recruitError ? 'error' : 'text.secondary'}>
+                    {recruitError ??
+                      (isManager ? 'Leave blank for all my recruits.' : 'Leave blank for all recruits.')}
                   </Typography>
                 </Box>
               )}
@@ -143,7 +179,7 @@ export function ReportsPage() {
                   type="submit"
                   variant="contained"
                   startIcon={<DownloadIcon />}
-                  disabled={downloading || Boolean(dateRangeError)}
+                  disabled={downloading || Boolean(dateRangeError) || Boolean(recruitError)}
                 >
                   {downloading ? 'Generating…' : 'Download CSV'}
                 </Button>
