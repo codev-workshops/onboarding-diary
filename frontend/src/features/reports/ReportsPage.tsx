@@ -36,8 +36,6 @@ export function ReportsPage() {
   const [dateTo, setDateTo] = useState('');
   const [recruit, setRecruit] = useState<RecruitOption | null>(null);
   const [recruitInput, setRecruitInput] = useState('');
-  const [fromIncomplete, setFromIncomplete] = useState(false);
-  const [toIncomplete, setToIncomplete] = useState(false);
   const fromRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
   const [includeNotes, setIncludeNotes] = useState(false);
@@ -46,12 +44,7 @@ export function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const dateRangeError =
-    fromIncomplete || toIncomplete
-      ? 'Enter a complete date or clear the field.'
-      : dateFrom && dateTo && dateFrom > dateTo
-        ? 'From date cannot be after To date.'
-        : null;
+  const dateRangeError = dateFrom && dateTo && dateFrom > dateTo ? 'From date cannot be after To date.' : null;
   const recruitLabel = recruit ? `${recruit.name} (${recruit.email})` : '';
   const recruitError =
     !isRecruit && recruitInput.trim() && recruitInput !== recruitLabel
@@ -64,10 +57,6 @@ export function ReportsPage() {
     setSuccess(null);
     // Partially typed dates report an empty value without firing onChange, so re-check on submit.
     const partialDate = Boolean(fromRef.current?.validity?.badInput || toRef.current?.validity?.badInput);
-    if (partialDate) {
-      setFromIncomplete(Boolean(fromRef.current?.validity?.badInput));
-      setToIncomplete(Boolean(toRef.current?.validity?.badInput));
-    }
     const blocking = partialDate ? 'Enter a complete date or clear the field.' : dateRangeError ?? recruitError;
     if (blocking) {
       setError(blocking);
@@ -120,10 +109,7 @@ export function ReportsPage() {
                   label="From"
                   inputRef={fromRef}
                   value={dateFrom}
-                  onChange={(e) => {
-                    setDateFrom(e.target.value);
-                    setFromIncomplete((e.target as HTMLInputElement).validity?.badInput ?? false);
-                  }}
+                  onChange={(e) => setDateFrom(e.target.value)}
                   slotProps={{ inputLabel: { shrink: true } }}
                   error={Boolean(dateRangeError)}
                   sx={{ flex: 1 }}
@@ -134,10 +120,7 @@ export function ReportsPage() {
                   label="To"
                   inputRef={toRef}
                   value={dateTo}
-                  onChange={(e) => {
-                    setDateTo(e.target.value);
-                    setToIncomplete((e.target as HTMLInputElement).validity?.badInput ?? false);
-                  }}
+                  onChange={(e) => setDateTo(e.target.value)}
                   slotProps={{ inputLabel: { shrink: true } }}
                   error={Boolean(dateRangeError)}
                   helperText={dateRangeError ?? ' '}
