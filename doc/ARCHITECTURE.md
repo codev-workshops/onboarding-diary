@@ -832,7 +832,7 @@ erDiagram
 
     email_verifications {
         uuid user_id PK "FK users.id, ON DELETE CASCADE"
-        varchar token_hash "SHA-256 hex, unique"
+        varchar token_hash "SHA-256 hex, unique, nullable (null = invalidated)"
         timestamp expires_at "signup time + 24 h; never extended"
         timestamp last_sent_at
         int failed_password_attempts "reset on resend; 5 invalidates token"
