@@ -20,6 +20,7 @@ import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -72,50 +73,70 @@ public class TaskIssueLinkService {
     /** {@code POST /api/tasks/{id}/links}. Returns the task id. */
     @Transactional(rollbackFor = Exception.class)
     public UUID linkFromTask(AuthenticatedUser user, UUID taskId, LinkIssueRequest request) {
-        Task task = linkableTask(user, taskId);
-        checkVersion(request.version(), task.getVersion(), "task");
-        UUID issueId = exactlyOne(request.issueId(), request.newIssue(), "issueId", "newIssue")
-                ? request.issueId()
-                : issueService.createIssue(user, openIssue(request.newIssue())).id();
-        link(user, taskId, issueId);
+        if (exactlyOne(request.issueId(), request.newIssue(), "issueId", "newIssue")) {
+            link(user, taskId, request.issueId(), Side.TASK, request.version());
+        } else {
+            Task task = linkableTask(user, taskId);
+            checkVersion(request.version(), task.getVersion(), "task");
+            UUID issueId = issueService.createIssue(user, openIssue(request.newIssue())).id();
+            link(user, taskId, issueId, Side.TASK, request.version());
+        }
         return taskId;
     }
 
     /** {@code POST /api/issues/{id}/links}. Returns the issue id. */
     @Transactional(rollbackFor = Exception.class)
     public UUID linkFromIssue(AuthenticatedUser user, UUID issueId, LinkTaskRequest request) {
-        Issue issue = linkableIssue(user, issueId);
-        checkVersion(request.version(), issue.getVersion(), "issue");
-        UUID taskId = exactlyOne(request.taskId(), request.newTask(), "taskId", "newTask")
-                ? request.taskId()
-                : taskService.createTask(user, request.newTask()).id();
-        link(user, taskId, issueId);
+        if (exactlyOne(request.taskId(), request.newTask(), "taskId", "newTask")) {
+            link(user, request.taskId(), issueId, Side.ISSUE, request.version());
+        } else {
+            Issue issue = linkableIssue(user, issueId);
+            checkVersion(request.version(), issue.getVersion(), "issue");
+            UUID taskId = taskService.createTask(user, request.newTask()).id();
+            link(user, taskId, issueId, Side.ISSUE, request.version());
+        }
         return issueId;
     }
 
     /** {@code DELETE /api/tasks/{id}/links/{issueId}} (version = task version). */
     @Transactional(rollbackFor = Exception.class)
     public void unlinkFromTask(AuthenticatedUser user, UUID taskId, UUID issueId, Long version) {
-        Task task = linkableTask(user, taskId);
-        checkVersion(version, task.getVersion(), "task");
-        unlink(user, taskId, issueId);
+        unlink(user, taskId, issueId, Side.TASK, version);
     }
 
     /** {@code DELETE /api/issues/{id}/links/{taskId}} (version = issue version). */
     @Transactional(rollbackFor = Exception.class)
     public void unlinkFromIssue(AuthenticatedUser user, UUID issueId, UUID taskId, Long version) {
-        Issue issue = linkableIssue(user, issueId);
-        checkVersion(version, issue.getVersion(), "issue");
-        unlink(user, taskId, issueId);
+        unlink(user, taskId, issueId, Side.ISSUE, version);
     }
 
-    private void link(AuthenticatedUser user, UUID taskId, UUID issueId) {
-        // ADR-29 lock order: issue first, then task.
-        Issue issue = issueRepository.findByIdForUpdate(issueId)
-                .filter(found -> issueService.canView(user, found))
-                .orElseThrow(() -> new NotFoundException("ISSUE_NOT_FOUND", "Issue not found."));
-        Task task = blockingService.lockTask(linkableTask(user, taskId).getId());
+    /** The page the request came from: its record is the one whose scope and version are checked first. */
+    private enum Side { TASK, ISSUE }
 
+    private record Locked(Task task, Issue issue) {}
+
+    /**
+     * ADR-29 lock order: issue first, then task. Both rows are locked before any plain read so that
+     * snapshot-isolating engines (MariaDB 11.6+) never see a row change after the transaction's read view.
+     * Scope checks run on the locked rows, starting with the record of the page the request came from.
+     */
+    private Locked lockPair(AuthenticatedUser user, UUID taskId, UUID issueId, Side side, Long version) {
+        Optional<Issue> issue = issueRepository.findByIdForUpdate(issueId);
+        Optional<Task> task = taskRepository.findAllByIdForUpdate(List.of(taskId)).stream().findFirst();
+        if (side == Side.TASK) {
+            Task t = requireLinkable(user, task);
+            checkVersion(version, t.getVersion(), "task");
+            return new Locked(t, requireVisible(user, issue));
+        }
+        Issue i = requireLinkableIssue(user, issue);
+        checkVersion(version, i.getVersion(), "issue");
+        return new Locked(requireLinkable(user, task), i);
+    }
+
+    private void link(AuthenticatedUser user, UUID taskId, UUID issueId, Side side, Long version) {
+        Locked locked = lockPair(user, taskId, issueId, side, version);
+        Task task = locked.task();
+        Issue issue = locked.issue();
         if (issue.getStatus() == IssueStatus.DRAFT) {
             throw new BadRequestException("ISSUE_DRAFT_NOT_LINKABLE",
                     "Draft issues cannot be linked. Submit the issue first.");
@@ -138,11 +159,10 @@ public class TaskIssueLinkService {
         taskRepository.flush();
     }
 
-    private void unlink(AuthenticatedUser user, UUID taskId, UUID issueId) {
-        Issue issue = issueRepository.findByIdForUpdate(issueId)
-                .filter(found -> issueService.canView(user, found))
-                .orElseThrow(() -> new NotFoundException("ISSUE_NOT_FOUND", "Issue not found."));
-        Task task = blockingService.lockTask(linkableTask(user, taskId).getId());
+    private void unlink(AuthenticatedUser user, UUID taskId, UUID issueId, Side side, Long version) {
+        Locked locked = lockPair(user, taskId, issueId, side, version);
+        Task task = locked.task();
+        Issue issue = locked.issue();
         TaskIssueLink link = linkRepository.findById(new TaskIssueLink.Key(taskId, issueId))
                 .orElseThrow(() -> new NotFoundException("LINK_NOT_FOUND", "This task and issue are not linked."));
         if (issue.getStatus().isTerminal() || task.getStatus().isTerminal()) {
@@ -153,6 +173,28 @@ public class TaskIssueLinkService {
         linkRepository.flush();
         blockingService.recompute(task);
         taskRepository.flush();
+    }
+
+    private Task requireLinkable(AuthenticatedUser user, Optional<Task> task) {
+        Task found = task.filter(t -> taskPolicy.canView(user, t))
+                .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
+        if (!taskPolicy.canLink(user, found)) {
+            throw new ForbiddenException("LINK_NOT_ALLOWED", "Only the assigned recruit can change links.");
+        }
+        return found;
+    }
+
+    private Issue requireVisible(AuthenticatedUser user, Optional<Issue> issue) {
+        return issue.filter(i -> issueService.canView(user, i))
+                .orElseThrow(() -> new NotFoundException("ISSUE_NOT_FOUND", "Issue not found."));
+    }
+
+    private Issue requireLinkableIssue(AuthenticatedUser user, Optional<Issue> issue) {
+        Issue found = requireVisible(user, issue);
+        if (!found.getOwner().getId().equals(user.id())) {
+            throw new ForbiddenException("LINK_NOT_ALLOWED", "Only the recruit who reported the issue can change links.");
+        }
+        return found;
     }
 
     private Task visibleTask(AuthenticatedUser user, UUID taskId) {
@@ -168,19 +210,11 @@ public class TaskIssueLinkService {
     }
 
     private Task linkableTask(AuthenticatedUser user, UUID taskId) {
-        Task task = visibleTask(user, taskId);
-        if (!taskPolicy.canLink(user, task)) {
-            throw new ForbiddenException("LINK_NOT_ALLOWED", "Only the assigned recruit can change links.");
-        }
-        return task;
+        return requireLinkable(user, taskRepository.findWithRelationsById(taskId));
     }
 
     private Issue linkableIssue(AuthenticatedUser user, UUID issueId) {
-        Issue issue = visibleIssue(user, issueId);
-        if (!issue.getOwner().getId().equals(user.id())) {
-            throw new ForbiddenException("LINK_NOT_ALLOWED", "Only the recruit who reported the issue can change links.");
-        }
-        return issue;
+        return requireLinkableIssue(user, issueRepository.findWithRelationsById(issueId));
     }
 
     private static CreateIssueRequest openIssue(CreateIssueRequest request) {
