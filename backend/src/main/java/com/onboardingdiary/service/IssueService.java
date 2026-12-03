@@ -74,7 +74,7 @@ public class IssueService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] exportIssuesCsv(
+    public List<IssueResponse> listAllIssues(
             AuthenticatedUser currentUser,
             List<IssueStatus> statuses,
             List<IssueSeverity> severities,
@@ -88,10 +88,24 @@ public class IssueService {
         Specification<Issue> spec = buildSpec(
                 currentUser, statuses, severities, from, to, recruitId, departmentId, query
         );
-        List<IssueResponse> rows = issueRepository.findAll(spec, DEFAULT_SORT)
+        return issueRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportIssuesCsv(
+            AuthenticatedUser currentUser,
+            List<IssueStatus> statuses,
+            List<IssueSeverity> severities,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query
+    ) {
+        List<IssueResponse> rows = listAllIssues(currentUser, statuses, severities, from, to, recruitId, departmentId, query);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return issueCsvExporter.export(rows, includeRecruitColumn);
     }

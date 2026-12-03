@@ -80,7 +80,7 @@ public class AdditionalNoteService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] exportNotesCsv(
+    public List<AdditionalNoteResponse> listAllNotes(
             AuthenticatedUser currentUser,
             List<NoteStatus> statuses,
             String tag,
@@ -94,10 +94,24 @@ public class AdditionalNoteService {
         Specification<AdditionalNote> spec = buildSpec(
                 currentUser, statuses, tag, from, to, recruitId, departmentId, query
         );
-        List<AdditionalNoteResponse> rows = noteRepository.findAll(spec, DEFAULT_SORT)
+        return noteRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportNotesCsv(
+            AuthenticatedUser currentUser,
+            List<NoteStatus> statuses,
+            String tag,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query
+    ) {
+        List<AdditionalNoteResponse> rows = listAllNotes(currentUser, statuses, tag, from, to, recruitId, departmentId, query);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return noteCsvExporter.export(rows, includeRecruitColumn);
     }

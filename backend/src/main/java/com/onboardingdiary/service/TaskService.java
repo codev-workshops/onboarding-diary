@@ -78,7 +78,7 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] exportTasksCsv(
+    public List<TaskResponse> listAllTasks(
             AuthenticatedUser currentUser,
             List<TaskStatus> statuses,
             List<TaskPriority> priorities,
@@ -93,10 +93,25 @@ public class TaskService {
         Specification<Task> spec = buildSpec(
                 currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query
         );
-        List<TaskResponse> rows = taskRepository.findAll(spec, DEFAULT_SORT)
+        return taskRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportTasksCsv(
+            AuthenticatedUser currentUser,
+            List<TaskStatus> statuses,
+            List<TaskPriority> priorities,
+            UUID categoryId,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query
+    ) {
+        List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return taskCsvExporter.export(rows, includeRecruitColumn);
     }

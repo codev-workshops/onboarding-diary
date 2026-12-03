@@ -75,7 +75,7 @@ public class FeedbackService {
     }
 
     @Transactional(readOnly = true)
-    public byte[] exportFeedbackCsv(
+    public List<FeedbackResponse> listAllFeedback(
             AuthenticatedUser currentUser,
             List<FeedbackStatus> statuses,
             List<FeedbackType> types,
@@ -89,10 +89,24 @@ public class FeedbackService {
         Specification<Feedback> spec = buildSpec(
                 currentUser, statuses, types, from, to, recruitId, departmentId, query
         );
-        List<FeedbackResponse> rows = feedbackRepository.findAll(spec, DEFAULT_SORT)
+        return feedbackRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportFeedbackCsv(
+            AuthenticatedUser currentUser,
+            List<FeedbackStatus> statuses,
+            List<FeedbackType> types,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query
+    ) {
+        List<FeedbackResponse> rows = listAllFeedback(currentUser, statuses, types, from, to, recruitId, departmentId, query);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return feedbackCsvExporter.export(rows, includeRecruitColumn);
     }

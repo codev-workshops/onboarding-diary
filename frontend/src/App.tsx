@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Box, CircularProgress, CssBaseline, ThemeProvider, Typography, Paper } from '@mui/material';
+import { Box, CircularProgress, CssBaseline, ThemeProvider } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { appTheme } from './theme/theme';
 import { AuthProvider, useAuth } from './auth/AuthContext';
@@ -18,6 +18,7 @@ import { FeedbackDetailPage } from './features/feedback/FeedbackDetailPage';
 import { AdditionalNotesPage } from './features/notes/AdditionalNotesPage';
 import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { ReportsPage } from './features/reports/ReportsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,18 +29,6 @@ const queryClient = new QueryClient({
   },
 });
 
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <Paper sx={{ p: 3 }}>
-      <Typography variant="h5" gutterBottom>
-        {title}
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        This module will be implemented in its scheduled milestone.
-      </Typography>
-    </Paper>
-  );
-}
 
 function HomeRedirect() {
   const { user, isLoading } = useAuth();
@@ -76,7 +65,7 @@ export function AppRoutes() {
             <Route path="/feedback/:id" element={<FeedbackDetailPage />} />
             <Route path="/notes" element={<AdditionalNotesPage />} />
             <Route path="/notes/:id" element={<NoteDetailPage />} />
-            <Route path="/reports" element={<PlaceholderPage title="Reports" />} />
+            <Route path="/reports" element={<ReportsPage />} />
           </Route>
 
           <Route element={<RequireRole allowedRoles={['ADMIN']} />}>

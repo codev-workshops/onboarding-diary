@@ -3,6 +3,7 @@ package com.onboardingdiary.service;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.RecruitOptionResponse;
+import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
 import com.onboardingdiary.repository.IssueRepository;
@@ -84,5 +85,17 @@ public class RecruitLookupService {
                         u.getDepartment() != null ? u.getDepartment().getName() : null
                 ))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public void assertRecruitInScope(AuthenticatedUser currentUser, UUID recruitId, String message) {
+        if (recruitId == null || currentUser.role() != UserRole.MANAGER) {
+            return;
+        }
+        boolean allowed = searchRecruits(currentUser, null, null).stream()
+                .anyMatch(r -> r.id().equals(recruitId));
+        if (!allowed) {
+            throw new ForbiddenException("RECRUIT_NOT_IN_SCOPE", message);
+        }
     }
 }

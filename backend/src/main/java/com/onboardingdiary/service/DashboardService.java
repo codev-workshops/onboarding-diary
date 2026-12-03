@@ -17,7 +17,6 @@ import com.onboardingdiary.dto.DashboardResponse.EntrySummary;
 import com.onboardingdiary.dto.DashboardResponse.IssueSummary;
 import com.onboardingdiary.dto.DashboardResponse.RecentEntry;
 import com.onboardingdiary.dto.DashboardResponse.TaskSummary;
-import com.onboardingdiary.dto.RecruitOptionResponse;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
@@ -36,7 +35,6 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -72,9 +70,9 @@ public class DashboardService {
             departmentId = null;
         } else if (role == UserRole.MANAGER) {
             departmentId = null;
-            if (recruitId != null) {
-                assertManagerOversees(currentUser, recruitId);
-            }
+            recruitLookupService.assertRecruitInScope(
+                    currentUser, recruitId, "You can only view the dashboard for recruits you manage."
+            );
         } else if (role != UserRole.ADMIN) {
             throw new ForbiddenException("FORBIDDEN", "You do not have access to the dashboard.");
         }
@@ -147,18 +145,6 @@ public class DashboardService {
             return 0;
         }
         return (int) Math.round(completed * 100.0 / total);
-    }
-
-    private void assertManagerOversees(AuthenticatedUser currentUser, UUID recruitId) {
-        Set<UUID> allowed = recruitLookupService.searchRecruits(currentUser, null, null).stream()
-                .map(RecruitOptionResponse::id)
-                .collect(Collectors.toSet());
-        if (!allowed.contains(recruitId)) {
-            throw new ForbiddenException(
-                    "RECRUIT_NOT_IN_SCOPE",
-                    "You can only view the dashboard for recruits you manage."
-            );
-        }
     }
 
     private <T extends OwnedDiaryEntry> Specification<T> scope(
