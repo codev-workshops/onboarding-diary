@@ -505,6 +505,7 @@ Every error response uses one consistent JSON shape:
 - Serves both the dedicated `/reports` screen (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`) and the inline **Export CSV** buttons on `/tasks`, `/issues`, `/feedback`, and `/notes` (accepting optional entity filters like `category_id`, `status`, `severity`, `type`, `tag` alongside `date_from`, `date_to`, `recruit_id`, `include_notes`, `include_drafts`).
 - `include_drafts` is honored only for `RECRUIT` exports (ignored for `MANAGER`/`ADMIN`; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
 - **CSV Writer (Apache Commons CSV):** UTF-8 with standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
+- **UI-to-CSV Column Parity:** When exporting CSV from a client list/table screen (`/tasks`, `/issues`, `/feedback`, `/notes`), the exported CSV includes the **same columns shown in that UI table** by default (unless explicitly specified otherwise).
 - Sets `Content-Type: text/csv; charset=UTF-8` and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.csv"`.
 - *(No PDF writer is planned until a future report requires formatting/layout that CSV cannot support; if that need arises, a writer can plug into the same presentation-layer Export Engine without touching Domain Services.)*
 
