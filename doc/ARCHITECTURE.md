@@ -25,7 +25,7 @@ Core principles:
 | ADR | Decision | Rationale & Tradeoffs |
 |---|---|---|
 | **ADR-01** | **Monorepo layout (`backend/`, `frontend/`, `doc/`)** | Keeps API contract, UI, migrations, and documentation versioned together in one PR workflow. |
-| **ADR-02** | **File-based H2 (`dev`) & in-memory H2 (`test`) for this exercise** | **Chosen strictly to reduce resource consumption on this exercise** (no Docker/database daemon required to run or evaluate locally). Production targets PostgreSQL or MariaDB via Spring Profiles. |
+| **ADR-02** | **File-based H2 (`dev`) & in-memory H2 (`test`) for this exercise** | **Chosen strictly to reduce resource consumption on this exercise** (no Docker/database daemon required to run or evaluate locally). Production targets PostgreSQL or MariaDB via Spring Profiles. **No data migration between database engines is supported** — the target database must be decided before deployment. |
 | **ADR-03** | **Liquibase (YAML) instead of Flyway (SQL)** | Eliminates dialect-specific DDL SQL completely. Every table, constraint, index, and seed dataset is expressed in DB-agnostic YAML changelogs that run identically on H2, PostgreSQL, and MariaDB. |
 | **ADR-04** | **UUID primary keys across all entities** | Avoids auto-increment dialect quirks, prevents ID enumeration in REST URLs, and simplifies future data merges. Because UUIDs are non-sequential, the least-reports Manager auto-assignment tie-breaker selects whichever tied Manager the query returns first. |
 | **ADR-05** | **JWT + DB-backed `account_status` & `tokens_valid_after` validation** | Every authenticated request validates the JWT signature/expiry **and** loads the user's `account_status`, `role`, and `tokens_valid_after` from the DB. This gives immediate session revocation on Admin disablement, password change, logout, or user-triggered "Sign out all sessions" — with zero Redis/session-store overhead. |
@@ -323,6 +323,8 @@ Switching databases requires zero Java or Liquibase changes:
 - `application-mariadb.yml`: `jdbc:mariadb://${DB_HOST}:${DB_PORT}/${DB_NAME}`
 
 Spring JPA is configured with `spring.jpa.hibernate.ddl-auto=validate` in all profiles so Hibernate verifies entity mappings against Liquibase's schema on startup and never silently mutates tables.
+
+> **Deployment Note — No Cross-Database Data Migration:** Database portability covers schema creation (Liquibase YAML) and application queries (Spring Data JPA). **Migrating existing data from one database engine to another (e.g., H2 → PostgreSQL or MariaDB → PostgreSQL) is not supported** — the target database engine must be decided before initial deployment.
 
 ### 6.5 Seed Data (Liquibase Changeset `002`)
 - **Departments (8):** `ENGINEERING`, `PRODUCT`, `DESIGN`, `OPERATIONS`, `PEOPLE_HR`, `SALES`, `FINANCE`, `GENERAL`.
