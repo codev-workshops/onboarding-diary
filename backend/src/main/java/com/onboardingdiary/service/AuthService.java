@@ -115,6 +115,7 @@ public class AuthService {
     public AuthResponse verifyLogin(LoginVerifyRequest request) {
         MfaChallenge challenge = challengeService.requireActive(request.challengeToken(), MfaChallengePurpose.LOGIN_VERIFY);
         User user = activeUser(challenge.getUserId());
+        challengeService.requireIssuedAfterCutoff(challenge, user.getTokensValidAfter());
         if (!twoFactorService.isActive(user)) {
             throw MfaChallengeService.invalid();
         }
@@ -141,6 +142,7 @@ public class AuthService {
         MfaChallenge challenge = challengeService.requireActive(
                 request.challengeToken(), MfaChallengePurpose.FORCED_ENROLLMENT);
         User user = activeUser(challenge.getUserId());
+        challengeService.requireIssuedAfterCutoff(challenge, user.getTokensValidAfter());
         String secret = twoFactorService.newSecret();
         challengeService.setPendingSecret(challenge, cipher.encrypt(secret));
         return twoFactorService.setupFor(user, secret, challenge.getExpiresAt());
@@ -152,6 +154,7 @@ public class AuthService {
         MfaChallenge challenge = challengeService.requireActive(
                 request.challengeToken(), MfaChallengePurpose.FORCED_ENROLLMENT);
         User user = activeUser(challenge.getUserId());
+        challengeService.requireIssuedAfterCutoff(challenge, user.getTokensValidAfter());
         if (challenge.getPendingSecretEncrypted() == null) {
             throw TwoFactorService.setupExpired();
         }

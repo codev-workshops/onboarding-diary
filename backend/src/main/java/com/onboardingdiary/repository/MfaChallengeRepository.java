@@ -19,8 +19,12 @@ public interface MfaChallengeRepository extends JpaRepository<MfaChallenge, UUID
     int incrementFailedAttempts(@Param("id") UUID id, @Param("max") int max);
 
     @Modifying(flushAutomatically = true)
-    @Query("update MfaChallenge c set c.consumedAt = :now where c.id = :id and c.consumedAt is null")
-    int consume(@Param("id") UUID id, @Param("now") Instant now);
+    @Query("update MfaChallenge c set c.consumedAt = :now "
+            + "where c.id = :id and c.consumedAt is null and c.failedAttempts < :max")
+    int consume(@Param("id") UUID id, @Param("now") Instant now, @Param("max") int max);
+
+    @Query("select c.failedAttempts from MfaChallenge c where c.id = :id")
+    int findFailedAttempts(@Param("id") UUID id);
 
     @Modifying(flushAutomatically = true)
     @Query("update MfaChallenge c set c.pendingSecretEncrypted = :secret where c.id = :id and c.consumedAt is null")

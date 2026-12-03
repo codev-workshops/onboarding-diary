@@ -67,10 +67,10 @@ public class MfaChallengeService {
 
     /** Counts a wrong code and throws; the counter commits with the caller's transaction. */
     public CommittingApiException wrongCode(MfaChallenge challenge) {
-        repository.incrementFailedAttempts(challenge.getId(), MAX_ATTEMPTS);
-        int attempts = challenge.getFailedAttempts() + 1;
-        challenge.setFailedAttempts(attempts);
-        if (attempts >= MAX_ATTEMPTS) {
+        if (repository.incrementFailedAttempts(challenge.getId(), MAX_ATTEMPTS) != 1) {
+            return new CommittingApiException(HttpStatus.UNAUTHORIZED, "MFA_CHALLENGE_INVALID", INVALID_MESSAGE);
+        }
+        if (repository.findFailedAttempts(challenge.getId()) >= MAX_ATTEMPTS) {
             return new CommittingApiException(HttpStatus.UNAUTHORIZED, "MFA_CHALLENGE_INVALID",
                     "Too many incorrect codes. Please sign in again.");
         }
@@ -79,7 +79,14 @@ public class MfaChallengeService {
     }
 
     public void consume(MfaChallenge challenge) {
-        if (repository.consume(challenge.getId(), businessTime.now()) != 1) {
+        if (repository.consume(challenge.getId(), businessTime.now(), MAX_ATTEMPTS) != 1) {
+            throw invalid();
+        }
+    }
+
+    /** Challenges issued before the user's session cutoff (password change, revocation) are dead. */
+    public void requireIssuedAfterCutoff(MfaChallenge challenge, Instant tokensValidAfter) {
+        if (tokensValidAfter != null && challenge.getCreatedAt().plusMillis(1).isBefore(tokensValidAfter)) {
             throw invalid();
         }
     }
