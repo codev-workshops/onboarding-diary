@@ -62,11 +62,17 @@ public class SecurityConfig {
                     auth
                             .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login",
                                     "/api/auth/login/verify", "/api/auth/login/enrollment/start",
-                                    "/api/auth/login/enrollment/confirm").permitAll()
+                                    "/api/auth/login/enrollment/confirm", "/api/auth/login/password-change",
+                                    "/api/auth/password-reset/request", "/api/auth/password-reset/confirm").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/auth/options", "/api/auth/password-reset/*").permitAll()
                             .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                             .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
-                            .requestMatchers("/api/account/**").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/account/me").authenticated()
+                            .requestMatchers(HttpMethod.PATCH, "/api/account/me").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/account/verify-email",
+                                    "/api/account/resend-verification").authenticated()
+                            .requestMatchers("/api/account/**").hasAnyRole("PENDING", "RECRUIT", "MANAGER", "ADMIN")
                             .requestMatchers("/api/admin/**").hasRole("ADMIN")
                             .requestMatchers("/api/recruits/**").hasAnyRole("MANAGER", "ADMIN")
                             .requestMatchers(

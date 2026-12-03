@@ -2,6 +2,7 @@ package com.onboardingdiary.dto;
 
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.UserRole;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -17,6 +18,7 @@ public record UserProfileResponse(
         String managerName,
         LocalDate startDate,
         Long version,
-        TwoFactorStatusResponse twoFactor
+        TwoFactorStatusResponse twoFactor,
+        Instant emailVerificationExpiresAt
 ) {
 }

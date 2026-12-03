@@ -1,6 +1,19 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.dto.AdminUserDetailResponse;
+import com.onboardingdiary.mapper.UserMapper;
 import com.onboardingdiary.config.BusinessTime;
+import com.onboardingdiary.domain.EmailVerification;
+import com.onboardingdiary.dto.AdminSetPasswordRequest;
+import com.onboardingdiary.exception.BadRequestException;
+import com.onboardingdiary.exception.CommittingApiException;
+import com.onboardingdiary.repository.EmailVerificationRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.FeedbackStatus;
@@ -15,7 +28,6 @@ import com.onboardingdiary.dto.DisableUserRequest;
 import com.onboardingdiary.dto.EnableUserRequest;
 import com.onboardingdiary.dto.PageResponse;
 import com.onboardingdiary.dto.PaginationUtils;
-import com.onboardingdiary.exception.BadRequestException;
 import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
@@ -34,6 +46,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -41,9 +54,12 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AdminUserService {
+
+    public static final Duration TEMP_PASSWORD_TTL = Duration.ofHours(24);
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "name", "email", "role", "accountStatus", "createdAt"
@@ -55,12 +71,17 @@ public class AdminUserService {
 
     private final UserRepository userRepository;
     private final BusinessTime businessTime;
+    private final UserMapper userMapper;
     private final DepartmentRepository departmentRepository;
     private final TaskRepository taskRepository;
     private final IssueRepository issueRepository;
     private final FeedbackRepository feedbackRepository;
     private final AdditionalNoteRepository additionalNoteRepository;
     private final UserTotpRepository userTotpRepository;
+    private final EmailVerificationRepository emailVerificationRepository;
+    private final EmailVerificationService emailVerificationService;
+    private final TwoFactorService twoFactorService;
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional(readOnly = true)
     public PageResponse<AdminUserResponse> listUsers(
@@ -101,7 +122,89 @@ public class AdminUserService {
         Set<UUID> enrolled = page.isEmpty()
                 ? Set.of()
                 : new HashSet<>(userTotpRepository.findEnrolledUserIds(page.map(User::getId).getContent()));
-        return PageResponse.from(page.map(u -> toAdminUserResponse(u, enrolled.contains(u.getId()))));
+        List<UUID> unverifiedIds = page.stream()
+                .filter(u -> u.getRole() == UserRole.EMAIL_VERIFICATION).map(User::getId).toList();
+        Map<UUID, Instant> deadlines = unverifiedIds.isEmpty() ? Map.of()
+                : emailVerificationRepository.findByUserIdIn(unverifiedIds).stream()
+                        .collect(Collectors.toMap(EmailVerification::getUserId, EmailVerification::getExpiresAt));
+        return PageResponse.from(page.map(u ->
+                toAdminUserResponse(u, enrolled.contains(u.getId()), deadlines.get(u.getId()))));
+    }
+
+    @Transactional(readOnly = true)
+    public AdminUserDetailResponse getUserDetail(UUID userId) {
+        User user = userRepository.findWithRelationsById(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        Integer sentToday = null;
+        if (user.getRole() == UserRole.EMAIL_VERIFICATION) {
+            sentToday = emailVerificationRepository.findByUserId(userId)
+                    .map(v -> businessTime.today().equals(v.getSendsDay()) ? v.getSendsToday() : 0)
+                    .orElse(0);
+        }
+        Instant revokedAt = user.getTokensValidAfter() != null && user.getCreatedAt() != null
+                && user.getTokensValidAfter().isAfter(user.getCreatedAt().plusSeconds(1))
+                ? user.getTokensValidAfter() : null;
+        boolean tempPending = user.isMustChangePassword();
+        return new AdminUserDetailResponse(
+                toAdminUserResponse(user),
+                user.getLastLoginAt(),
+                user.getEmailVerifiedAt(),
+                user.getPasswordChangedAt(),
+                tempPending,
+                tempPending ? user.getTempPasswordExpiresAt() : null,
+                revokedAt,
+                userMapper.twoFactorStatus(user),
+                sentToday
+        );
+    }
+
+    /** US-45: Admin resend shares the user's limits. */
+    @Transactional(rollbackFor = Exception.class)
+    public void resendVerification(UUID userId) {
+        emailVerificationService.resend(userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found.")));
+    }
+
+    /** US-45: only accounts that never verified (and so own no diary data) can be deleted. */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteUnverifiedUser(UUID userId) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        if (user.getRole() != UserRole.EMAIL_VERIFICATION) {
+            throw new ConflictException("USER_DELETE_NOT_ALLOWED",
+                    "Only accounts awaiting email verification can be deleted.");
+        }
+        userRepository.delete(user);
+        userRepository.flush();
+        log.info("Admin deleted unverified account {}", userId);
+    }
+
+    /** US-51: temporary password, valid 24 h, forced change at next sign-in; sessions revoked, TOTP kept. */
+    @Transactional(rollbackFor = Exception.class, noRollbackFor = CommittingApiException.class)
+    public void setTemporaryPassword(UUID adminId, UUID targetId, AdminSetPasswordRequest request) {
+        if (adminId.equals(targetId)) {
+            throw new ConflictException("PASSWORD_SET_NOT_ALLOWED",
+                    "You can't set your own password here. Use Change password on your Account page.");
+        }
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BadRequestException("PASSWORD_TOO_LONG", "Password must not exceed 72 bytes.");
+        }
+        User admin = twoFactorService.loadActor(adminId);
+        User target = userRepository.findByIdForUpdate(targetId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        if (target.getRole() == UserRole.EMAIL_VERIFICATION) {
+            throw new ConflictException("PASSWORD_SET_NOT_ALLOWED",
+                    "A password can't be set for an account that hasn't verified its email address.");
+        }
+        twoFactorService.requireAdminReauthentication(admin, request.code(), request.recoveryCode(), request.password());
+        Instant now = businessTime.now();
+        target.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        target.setMustChangePassword(true);
+        target.setTempPasswordExpiresAt(now.plus(TEMP_PASSWORD_TTL));
+        target.setPasswordChangedAt(now);
+        target.setTokensValidAfter(now.plusMillis(1));
+        userRepository.saveAndFlush(target);
+        log.info("Admin {} set a temporary password for user {}", adminId, targetId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -110,6 +213,11 @@ public class AdminUserService {
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
 
         checkVersion(user, request.version());
+
+        if (user.getRole() == UserRole.EMAIL_VERIFICATION || request.role() == UserRole.EMAIL_VERIFICATION) {
+            throw new ConflictException("EMAIL_NOT_VERIFIED",
+                    "This account hasn't verified its email address yet, so a role can't be assigned.");
+        }
 
         // Guard: cannot demote the last active ADMIN
         if (user.getRole() == UserRole.ADMIN
@@ -423,10 +531,14 @@ public class AdminUserService {
     }
 
     private AdminUserResponse toAdminUserResponse(User user) {
-        return toAdminUserResponse(user, !userTotpRepository.findEnrolledUserIds(List.of(user.getId())).isEmpty());
+        Instant deadline = user.getRole() == UserRole.EMAIL_VERIFICATION
+                ? emailVerificationRepository.findByUserId(user.getId()).map(EmailVerification::getExpiresAt).orElse(null)
+                : null;
+        return toAdminUserResponse(
+                user, !userTotpRepository.findEnrolledUserIds(List.of(user.getId())).isEmpty(), deadline);
     }
 
-    private AdminUserResponse toAdminUserResponse(User user, boolean twoFactorEnrolled) {
+    private AdminUserResponse toAdminUserResponse(User user, boolean twoFactorEnrolled, Instant verificationExpiresAt) {
         long activeReportCount = user.getRole() == UserRole.MANAGER
                 ? userRepository.countByManagerIdAndRoleAndAccountStatus(
                         user.getId(), UserRole.RECRUIT, AccountStatus.ACTIVE)
@@ -445,7 +557,8 @@ public class AdminUserService {
                 activeReportCount,
                 user.getVersion() != null ? user.getVersion() : 0L,
                 user.getCreatedAt(),
-                twoFactorEnrolled
+                twoFactorEnrolled,
+                verificationExpiresAt
         );
     }
 }

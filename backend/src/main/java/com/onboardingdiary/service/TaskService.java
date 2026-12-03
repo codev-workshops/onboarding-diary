@@ -334,7 +334,7 @@ public class TaskService {
                     && task.getManager() != null
                     && task.getManager().getId().equals(currentUser.id());
             case ADMIN -> task.getStatus().isPublished();
-            case PENDING -> false;
+            case PENDING, EMAIL_VERIFICATION -> false;
         };
     }
 

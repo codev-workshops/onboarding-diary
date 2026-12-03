@@ -264,19 +264,28 @@ public class TwoFactorService {
         User admin = loadUser(adminId);
         User target = userRepository.findByIdForUpdate(targetId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        if (isActive(admin)) {
-            requireStepUp(admin, new VerificationRequest(request.code(), request.recoveryCode()));
-        } else if (request.password() == null || request.password().isBlank()) {
-            throw new BadRequestException("VERIFICATION_REQUIRED", "Enter your password to confirm.");
-        } else if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
-            throw new BadRequestException("VERIFICATION_FAILED", "Your password is incorrect.");
-        }
+        requireAdminReauthentication(admin, request.code(), request.recoveryCode(), request.password());
         if (enrollment(targetId).isEmpty()) {
             throw notEnrolled();
         }
         removeEnrollment(targetId);
         target.setTokensValidAfter(businessTime.now().plusMillis(1));
         userRepository.saveAndFlush(target);
+    }
+
+    /** Admin security actions (Section 11.3.5): own TOTP/recovery code when enrolled, otherwise own password. */
+    public void requireAdminReauthentication(User admin, String code, String recoveryCode, String password) {
+        if (isActive(admin)) {
+            requireStepUp(admin, new VerificationRequest(code, recoveryCode));
+        } else if (password == null || password.isBlank()) {
+            throw new BadRequestException("VERIFICATION_REQUIRED", "Enter your password to confirm.");
+        } else if (!passwordEncoder.matches(password, admin.getPasswordHash())) {
+            throw new BadRequestException("VERIFICATION_FAILED", "Your password is incorrect.");
+        }
+    }
+
+    public User loadActor(UUID userId) {
+        return loadUser(userId);
     }
 
     // ---- internals ----

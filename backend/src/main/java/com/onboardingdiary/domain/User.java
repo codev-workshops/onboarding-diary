@@ -52,11 +52,30 @@ public class User extends BaseEntity {
     @Column(name = "tokens_valid_after", nullable = false)
     private Instant tokensValidAfter;
 
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword;
+
+    @Column(name = "temp_password_expires_at")
+    private Instant tempPasswordExpiresAt;
+
+    /** Written only by a JPQL bulk update so a sign-in never bumps {@code version} (ADR-30). */
+    @Column(name = "last_login_at", updatable = false, insertable = false)
+    private Instant lastLoginAt;
+
+    @Column(name = "password_changed_at", nullable = false)
+    private Instant passwordChangedAt;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     @Override
     protected void assignIdIfMissing() {
         super.assignIdIfMissing();
         if (this.tokensValidAfter == null) {
             this.tokensValidAfter = getCreatedAt();
+        }
+        if (this.passwordChangedAt == null) {
+            this.passwordChangedAt = getCreatedAt();
         }
     }
 }

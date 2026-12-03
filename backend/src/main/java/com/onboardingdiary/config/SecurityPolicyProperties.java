@@ -19,6 +19,13 @@ public class SecurityPolicyProperties implements InitializingBean {
 
     private Signup signup = new Signup();
     private Totp totp = new Totp();
+    private EmailVerification emailVerification = new EmailVerification();
+
+    @Getter
+    @Setter
+    public static class EmailVerification {
+        private boolean enabled;
+    }
 
     @Getter
     @Setter

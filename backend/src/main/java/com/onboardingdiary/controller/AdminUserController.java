@@ -1,5 +1,9 @@
 package com.onboardingdiary.controller;
 
+import com.onboardingdiary.dto.AdminSetPasswordRequest;
+import com.onboardingdiary.dto.AdminUserDetailResponse;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.AdminTotpResetRequest;
@@ -45,6 +49,33 @@ public class AdminUserController {
             Pageable pageable
     ) {
         return adminUserService.listUsers(query, roles, statuses, departmentId, pageable);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<AdminUserDetailResponse> getUser(@PathVariable UUID id) {
+        return AuthController.noStore(adminUserService.getUserDetail(id));
+    }
+
+    @PostMapping("/{id}/resend-verification")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendVerification(@PathVariable UUID id) {
+        adminUserService.resendVerification(id);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteUser(@PathVariable UUID id) {
+        adminUserService.deleteUnverifiedUser(id);
+    }
+
+    @PostMapping("/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setTemporaryPassword(
+            @AuthenticationPrincipal AuthenticatedUser admin,
+            @PathVariable UUID id,
+            @Valid @RequestBody AdminSetPasswordRequest request
+    ) {
+        adminUserService.setTemporaryPassword(admin.id(), id, request);
     }
 
     @PatchMapping("/{id}")

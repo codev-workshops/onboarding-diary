@@ -2,6 +2,7 @@ package com.onboardingdiary.service;
 
 import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.AccountStatus;
+import com.onboardingdiary.domain.EmailVerification;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.config.SecurityPolicyProperties;
@@ -13,7 +14,9 @@ import com.onboardingdiary.dto.AuthResponse;
 import com.onboardingdiary.dto.AuthStatus;
 import com.onboardingdiary.dto.ChallengeCodeRequest;
 import com.onboardingdiary.dto.ChallengeRequest;
+import com.onboardingdiary.dto.LoginPasswordChangeRequest;
 import com.onboardingdiary.dto.LoginVerifyRequest;
+import com.onboardingdiary.dto.VerifyEmailRequest;
 import com.onboardingdiary.dto.TotpSetupResponse;
 import com.onboardingdiary.dto.VerificationRequest;
 import com.onboardingdiary.exception.ApiException;
@@ -54,6 +57,7 @@ public class AuthService {
     private final TwoFactorService twoFactorService;
     private final MfaChallengeService challengeService;
     private final SecretCipher cipher;
+    private final EmailVerificationService emailVerificationService;
 
     @Transactional(rollbackFor = Exception.class)
     public AuthResponse signup(SignupRequest request) {
@@ -62,26 +66,38 @@ public class AuthService {
         }
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
         requireAllowedDomain(normalizedEmail);
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new ConflictException("EMAIL_ALREADY_REGISTERED", "An account with this email already exists.");
-        }
-
         Instant now = businessTime.now();
+        userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(existing -> {
+            if (!isExpiredUnverified(existing, now)) {
+                throw new ConflictException("EMAIL_ALREADY_REGISTERED", "An account with this email already exists.");
+            }
+            userRepository.delete(existing);
+            userRepository.flush();
+        });
+        boolean verify = emailVerificationService.isEnabled();
 
         User user = new User();
         user.setName(request.name().trim());
         user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setRole(UserRole.PENDING);
+        user.setRole(verify ? UserRole.EMAIL_VERIFICATION : UserRole.PENDING);
         user.setAccountStatus(AccountStatus.ACTIVE);
         user.setTokensValidAfter(now);
+        user.setPasswordChangedAt(now);
 
         User saved = userRepository.saveAndFlush(user);
+        if (verify) {
+            emailVerificationService.start(saved);
+        }
         if (twoFactorService.policyFor(saved) == TotpPolicy.MANDATORY) {
             return challenge(saved, MfaChallengePurpose.FORCED_ENROLLMENT, AuthStatus.ENROLLMENT_REQUIRED);
         }
-        String token = jwtService.generateToken(saved, now);
-        return new AuthResponse(token, userMapper.toProfileResponse(saved));
+        return authenticated(saved);
+    }
+
+    private boolean isExpiredUnverified(User user, Instant now) {
+        Instant expiresAt = userMapper.emailVerificationExpiresAt(user);
+        return user.getRole() == UserRole.EMAIL_VERIFICATION && (expiresAt == null || !expiresAt.isAfter(now));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -90,7 +106,8 @@ public class AuthService {
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password."));
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())
+                || isExpiredUnverified(user, businessTime.now())) {
             throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password.");
         }
 
@@ -101,13 +118,80 @@ public class AuthService {
             );
         }
 
+        requireTemporaryPasswordUnexpired(user);
         if (twoFactorService.isActive(user)) {
             return challenge(user, MfaChallengePurpose.LOGIN_VERIFY, AuthStatus.TOTP_REQUIRED);
         }
-        if (twoFactorService.policyFor(user) == TotpPolicy.MANDATORY) {
+        return afterSecondFactor(user);
+    }
+
+    /** Steps after password and TOTP: forced password change (ADR-21), then forced enrollment, then a session. */
+    private AuthResponse afterSecondFactor(User user) {
+        if (user.isMustChangePassword()) {
+            return challenge(user, MfaChallengePurpose.PASSWORD_CHANGE, AuthStatus.PASSWORD_CHANGE_REQUIRED);
+        }
+        if (twoFactorService.policyFor(user) == TotpPolicy.MANDATORY && !twoFactorService.isActive(user)) {
             return challenge(user, MfaChallengePurpose.FORCED_ENROLLMENT, AuthStatus.ENROLLMENT_REQUIRED);
         }
         return authenticated(user);
+    }
+
+    private void requireTemporaryPasswordUnexpired(User user) {
+        if (user.isMustChangePassword() && user.getTempPasswordExpiresAt() != null
+                && !user.getTempPasswordExpiresAt().isAfter(businessTime.now())) {
+            throw new UnauthorizedException("TEMPORARY_PASSWORD_EXPIRED",
+                    "Your temporary password has expired. Contact an administrator for help.");
+        }
+    }
+
+    /** Forced password change at sign-in (US-52); no session exists until it completes. */
+    @Transactional(rollbackFor = Exception.class)
+    public AuthResponse completePasswordChange(LoginPasswordChangeRequest request) {
+        MfaChallenge challenge = challengeService.requireActive(
+                request.challengeToken(), MfaChallengePurpose.PASSWORD_CHANGE);
+        User user = activeUser(challenge.getUserId());
+        challengeService.requireIssuedAfterCutoff(challenge, user.getTokensValidAfter());
+        if (!user.isMustChangePassword()) {
+            throw MfaChallengeService.invalid();
+        }
+        requireTemporaryPasswordUnexpired(user);
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("PASSWORD_REUSE_NOT_ALLOWED",
+                    "Choose a new password that is different from your temporary password.",
+                    List.of(new ApiException.FieldErrorDetail("newPassword",
+                            "Must be different from your temporary password.")));
+        }
+        challengeService.consume(challenge);
+        Instant now = businessTime.now();
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setMustChangePassword(false);
+        user.setTempPasswordExpiresAt(null);
+        user.setPasswordChangedAt(now);
+        user.setTokensValidAfter(now.plusMillis(1));
+        User saved = userRepository.saveAndFlush(user);
+        return afterSecondFactor(saved);
+    }
+
+    /** Email verification (US-42): own session + live token + account password. */
+    @Transactional(rollbackFor = Exception.class, noRollbackFor = CommittingApiException.class)
+    public AuthResponse verifyEmail(UUID userId, VerifyEmailRequest request) {
+        User user = activeUser(userId);
+        EmailVerification verification = emailVerificationService.requireLiveToken(user, request.token());
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw emailVerificationService.recordWrongPassword(verification);
+        }
+        emailVerificationService.consume(verification);
+        Instant now = businessTime.now();
+        user.setRole(UserRole.PENDING);
+        user.setEmailVerifiedAt(now);
+        user.setTokensValidAfter(now.plusMillis(1));
+        User saved = userRepository.saveAndFlush(user);
+        return afterSecondFactor(saved);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void resendVerification(UUID userId) {
+        emailVerificationService.resend(activeUser(userId));
     }
 
     /** Second sign-in step (US-33). Wrong codes count against the challenge and commit. */
@@ -130,7 +214,7 @@ public class AuthService {
             throw challengeService.wrongCode(challenge);
         }
         challengeService.consume(challenge);
-        AuthResponse response = authenticated(user);
+        AuthResponse response = afterSecondFactor(user);
         return outcome == TwoFactorService.VerificationOutcome.RECOVERY_CODE
                 ? response.withRecoveryCodesRemaining(recoveryCodesRemaining(user))
                 : response;
@@ -168,7 +252,9 @@ public class AuthService {
         }
         challengeService.consume(challenge);
         List<String> codes = twoFactorService.completeEnrollment(user.getId(), secret, step.getAsLong());
-        return twoFactorService.revokeAndReissue(user).withRecoveryCodes(codes);
+        AuthResponse response = twoFactorService.revokeAndReissue(user).withRecoveryCodes(codes);
+        userRepository.recordLogin(user.getId(), businessTime.now());
+        return response;
     }
 
     private AuthResponse challenge(User user, MfaChallengePurpose purpose, AuthStatus status) {
@@ -181,6 +267,7 @@ public class AuthService {
         Instant validAfter = user.getTokensValidAfter().truncatedTo(ChronoUnit.MILLIS);
         Instant issuedAt = now.isBefore(validAfter) ? validAfter : now;
         String token = jwtService.generateToken(user, issuedAt);
+        userRepository.recordLogin(user.getId(), now);
         return new AuthResponse(token, userMapper.toProfileResponse(user));
     }
 

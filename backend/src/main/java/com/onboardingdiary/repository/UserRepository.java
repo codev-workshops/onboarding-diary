@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -61,4 +62,13 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             @Param("role") UserRole role,
             @Param("status") AccountStatus status
     );
+
+    @Modifying
+    @Query("update User u set u.lastLoginAt = :at where u.id = :id")
+    int recordLogin(@Param("id") UUID id, @Param("at") java.time.Instant at);
+
+    @Modifying
+    @Query("delete from User u where u.role = com.onboardingdiary.domain.UserRole.EMAIL_VERIFICATION "
+            + "and u.id in (select v.userId from EmailVerification v where v.expiresAt < :now)")
+    int deleteExpiredUnverified(@Param("now") java.time.Instant now);
 }

@@ -386,7 +386,7 @@ public class AdditionalNoteService {
                     && note.getManager() != null
                     && note.getManager().getId().equals(currentUser.id());
             case ADMIN -> note.getStatus().isShared();
-            case PENDING -> false;
+            case PENDING, EMAIL_VERIFICATION -> false;
         };
     }
 

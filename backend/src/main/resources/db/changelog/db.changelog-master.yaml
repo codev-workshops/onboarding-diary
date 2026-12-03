@@ -19,3 +19,9 @@ databaseChangeLog:
       file: db/changelog/009-create-admin-notifications.yaml
   - include:
       file: db/changelog/010-create-two-factor.yaml
+  - include:
+      file: db/changelog/011-create-email-verification.yaml
+  - include:
+      file: db/changelog/012-create-password-reset.yaml
+  - include:
+      file: db/changelog/013-user-account-detail.yaml

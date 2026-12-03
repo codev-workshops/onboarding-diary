@@ -21,6 +21,7 @@ public class TotpPolicyResolver {
             case MANAGER -> policy.getManager();
             case RECRUIT -> policy.getRecruit();
             case PENDING -> pendingPolicy();
+            case EMAIL_VERIFICATION -> TotpPolicy.NOT_AVAILABLE;
         };
     }
 
