@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
 import { appTheme } from '../../theme/theme';
@@ -136,5 +136,21 @@ describe('DashboardPage (US-23..US-25)', () => {
     mockGetDashboard.mockRejectedValue(new Error('Network down'));
     renderPage();
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('refreshes counts in the background when the window regains focus', async () => {
+    mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
+    mockGetDashboard.mockResolvedValueOnce({ ...summary, pendingUsersCount: 0 });
+    renderPage();
+    expect(await screen.findByLabelText('Pending Accounts value')).toHaveTextContent('0');
+
+    mockGetDashboard.mockResolvedValueOnce({ ...summary, pendingUsersCount: 4 });
+    act(() => {
+      fireEvent.focus(window);
+    });
+    // Previous numbers stay visible (no spinner) while refreshing.
+    expect(screen.getByLabelText('Pending Accounts value')).toHaveTextContent('0');
+    await waitFor(() => expect(screen.getByLabelText('Pending Accounts value')).toHaveTextContent('4'));
+    expect(screen.getByText('4 accounts are awaiting role activation.')).toBeInTheDocument();
   });
 });

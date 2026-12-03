@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -113,6 +113,8 @@ function BreakdownCard({
   );
 }
 
+const DASHBOARD_REFRESH_MS = 60_000;
+
 export function DashboardPage() {
   const { user } = useAuth();
   const isRecruit = user?.role === 'RECRUIT';
@@ -132,16 +134,42 @@ export function DashboardPage() {
     }
   }, [isAdmin]);
 
+  const location = useLocation();
+  const [refreshTick, setRefreshTick] = useState(0);
+  const loadedFiltersRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setRefreshTick((t) => t + 1);
+    };
+    const interval = window.setInterval(refresh, DASHBOARD_REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
+    const filtersKey = `${selectedRecruit?.id ?? ''}|${departmentId}`;
+    // Show the spinner only when filters change; background refreshes keep the current numbers visible.
+    if (loadedFiltersRef.current !== filtersKey) {
+      setLoading(true);
+      setError(null);
+    }
     getDashboard({
       recruit_id: selectedRecruit?.id,
       department_id: isAdmin && departmentId ? departmentId : undefined,
     })
       .then((res) => {
-        if (active) setSummary(res);
+        if (active) {
+          setSummary(res);
+          setError(null);
+          loadedFiltersRef.current = filtersKey;
+        }
       })
       .catch((err) => {
         if (active) setError(extractErrorMessage(err));
@@ -152,7 +180,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [selectedRecruit, departmentId, isAdmin]);
+  }, [selectedRecruit, departmentId, isAdmin, location.key, refreshTick]);
 
   const pendingCount = summary?.pendingUsersCount ?? 0;
 
