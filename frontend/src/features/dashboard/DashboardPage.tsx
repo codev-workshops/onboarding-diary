@@ -20,7 +20,9 @@ import {
   TableRow,
   TextField,
   Typography,
+  useTheme,
 } from '@mui/material';
+import { darken } from '@mui/material/styles';
 import { useAuth } from '../../auth/AuthContext';
 import { listDepartments, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
 import { getDashboard, type DashboardRecentEntry, type DashboardSummary } from '../../api/dashboardApi';
@@ -28,9 +30,24 @@ import { extractErrorMessage } from '../../api/client';
 import { displayLabel } from '../../api/types';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
 import { StatusChip } from '../../components/StatusChip';
+import { BreakdownPieChart, type BreakdownSlice } from './BreakdownPieChart';
 
 const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+
+function useLevelColors(): Record<string, string> {
+  const theme = useTheme();
+  return {
+    CRITICAL: darken(theme.palette.error.main, 0.45),
+    HIGH: theme.palette.error.main,
+    MEDIUM: theme.palette.warning.main,
+    LOW: theme.palette.grey[400],
+  };
+}
+
+function toSlices(keys: string[], counts: Record<string, number>, colors: Record<string, string>): BreakdownSlice[] {
+  return keys.map((k) => ({ key: k, label: displayLabel(k), count: counts[k] ?? 0, color: colors[k] }));
+}
 
 const ENTRY_TYPE_META: Record<DashboardRecentEntry['entryType'], { label: string; path: string }> = {
   TASK: { label: 'Task', path: '/tasks' },
@@ -83,36 +100,6 @@ function KpiCard({
   );
 }
 
-function BreakdownCard({
-  title,
-  keys,
-  counts,
-}: {
-  title: string;
-  keys: string[];
-  counts: Record<string, number>;
-}) {
-  return (
-    <Card variant="outlined" sx={{ flex: '1 1 280px', minWidth: 260 }}>
-      <CardContent>
-        <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-          {title}
-        </Typography>
-        <Stack spacing={1}>
-          {keys.map((k) => (
-            <Stack key={k} direction="row" justifyContent="space-between" alignItems="center">
-              <StatusChip code={k} />
-              <Typography sx={numberSx} aria-label={`${title} ${displayLabel(k)}`}>
-                {counts[k] ?? 0}
-              </Typography>
-            </Stack>
-          ))}
-        </Stack>
-      </CardContent>
-    </Card>
-  );
-}
-
 const DASHBOARD_REFRESH_MS = 60_000;
 
 export function DashboardPage() {
@@ -120,6 +107,7 @@ export function DashboardPage() {
   const isRecruit = user?.role === 'RECRUIT';
   const isAdmin = user?.role === 'ADMIN';
   const isViewer = user?.role === 'MANAGER' || isAdmin;
+  const levelColors = useLevelColors();
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -302,11 +290,15 @@ export function DashboardPage() {
             </Stack>
 
             <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
-              <BreakdownCard title="Tasks by Priority" keys={PRIORITIES} counts={summary.tasks.byPriority} />
-              <BreakdownCard
+              <BreakdownPieChart
+                title="Tasks by Priority"
+                slices={toSlices(PRIORITIES, summary.tasks.byPriority, levelColors)}
+                emptyText="No tasks"
+              />
+              <BreakdownPieChart
                 title="Open Issues by Severity"
-                keys={SEVERITIES}
-                counts={summary.issues.openBySeverity}
+                slices={toSlices(SEVERITIES, summary.issues.openBySeverity, levelColors)}
+                emptyText="No open issues"
               />
             </Stack>
 

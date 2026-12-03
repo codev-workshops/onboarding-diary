@@ -94,6 +94,13 @@ describe('DashboardPage (US-23..US-25)', () => {
     expect(screen.getByLabelText('Tasks by Priority High')).toHaveTextContent('2');
     expect(screen.getByLabelText('Open Issues by Severity Critical')).toHaveTextContent('1');
     expect(screen.getByLabelText('Open Issues by Severity High')).toHaveTextContent('0');
+    expect(
+      screen.getByRole('group', { name: 'Tasks by Priority: High 2, Medium 1, Low 0' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: 'Open Issues by Severity: Critical 1, High 0, Medium 0, Low 1' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Total 3')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Shared reflections' })).toHaveAttribute('href', '/notes/note-1');
     expect(screen.getByRole('link', { name: 'Set up laptop' })).toHaveAttribute('href', '/tasks/task-1');
     expect(screen.getByText('Shared')).toBeInTheDocument();
@@ -152,5 +159,22 @@ describe('DashboardPage (US-23..US-25)', () => {
     expect(screen.getByLabelText('Pending Accounts value')).toHaveTextContent('0');
     await waitFor(() => expect(screen.getByLabelText('Pending Accounts value')).toHaveTextContent('4'));
     expect(screen.getByText('4 accounts are awaiting role activation.')).toBeInTheDocument();
+  });
+
+  it('renders empty pie charts with zero legend counts when there is no data', async () => {
+    mockUseAuth.mockReturnValue({ user: recruitUser });
+    mockGetDashboard.mockResolvedValue({
+      ...summary,
+      tasks: { ...summary.tasks, total: 0, completed: 0, completionPercent: 0, byPriority: { HIGH: 0, MEDIUM: 0, LOW: 0 } },
+      issues: { ...summary.issues, open: 0, openBySeverity: {} },
+    });
+    renderPage();
+
+    expect(await screen.findByRole('group', { name: 'Tasks by Priority: No tasks' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Open Issues by Severity: No open issues' })).toBeInTheDocument();
+    expect(screen.getByText('No tasks')).toBeInTheDocument();
+    expect(screen.getByText('No open issues')).toBeInTheDocument();
+    expect(screen.queryByText(/^Total/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Open Issues by Severity Critical')).toHaveTextContent('0');
   });
 });
