@@ -584,8 +584,23 @@ class TwoFactorIntegrationTest {
         long step = totp.getLastUsedStep() + 1;
         UUID codeId = recoveryCodeRepository.findByUserIdAndUsedAtIsNull(userId).get(0).getId();
 
-        assertThat(race(() -> totpRepository.advanceLastUsedStep(totp.getId(), step))).isEqualTo(1);
+        assertThat(race(() -> totpRepository.advanceLastUsedStep(totp.getId(), totp.getSecretEncrypted(), step)))
+                .isEqualTo(1);
         assertThat(race(() -> recoveryCodeRepository.markUsed(codeId, Instant.now()))).isEqualTo(1);
+    }
+
+    @Test
+    void replayGuardIgnoresReplacedSecretAndBumpsVersion() throws Exception {
+        String email = email("guard");
+        enroll(signup(email).get("token").asText());
+        UUID userId = userRepository.findByEmailIgnoreCase(email).orElseThrow().getId();
+        UserTotp totp = totpRepository.findByUserId(userId).orElseThrow();
+        long step = totp.getLastUsedStep() + 1;
+
+        assertThat(race(() -> totpRepository.advanceLastUsedStep(totp.getId(), "replaced-secret", step))).isZero();
+        assertThat(race(() -> totpRepository.advanceLastUsedStep(totp.getId(), totp.getSecretEncrypted(), step)))
+                .isEqualTo(1);
+        assertThat(totpRepository.findByUserId(userId).orElseThrow().getVersion()).isGreaterThan(totp.getVersion());
     }
 
     private int race(Callable<Integer> update) throws Exception {

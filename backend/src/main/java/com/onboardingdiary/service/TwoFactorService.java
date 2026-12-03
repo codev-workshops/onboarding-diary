@@ -110,7 +110,8 @@ public class TwoFactorService {
         if (hasText(verification.code())) {
             OptionalLong step = codeVerifier.verify(
                     cipher.decrypt(totp.getSecretEncrypted()), verification.code(), businessTime.now(), totp.getLastUsedStep());
-            if (step.isPresent() && totpRepository.advanceLastUsedStep(totp.getId(), step.getAsLong()) == 1) {
+            if (step.isPresent() && totpRepository.advanceLastUsedStep(
+                    totp.getId(), totp.getSecretEncrypted(), step.getAsLong()) == 1) {
                 entityManager.refresh(totp);
                 return VerificationOutcome.TOTP;
             }

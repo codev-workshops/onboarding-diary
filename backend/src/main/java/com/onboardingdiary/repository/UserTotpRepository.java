@@ -20,15 +20,17 @@ public interface UserTotpRepository extends JpaRepository<UserTotp, UUID> {
 
     /** Replay guard: succeeds only for a time step later than the last accepted one. */
     @Modifying(flushAutomatically = true)
-    @Query("update UserTotp t set t.lastUsedStep = :step where t.id = :id and t.lastUsedStep < :step")
-    int advanceLastUsedStep(@Param("id") UUID id, @Param("step") long step);
+    @Query("update UserTotp t set t.lastUsedStep = :step, t.version = t.version + 1 "
+            + "where t.id = :id and t.secretEncrypted = :secret and t.lastUsedStep < :step")
+    int advanceLastUsedStep(@Param("id") UUID id, @Param("secret") String secretEncrypted, @Param("step") long step);
 
     @Modifying(flushAutomatically = true)
-    @Query("update UserTotp t set t.stepUpFailures = t.stepUpFailures + 1 where t.id = :id")
+    @Query("update UserTotp t set t.stepUpFailures = t.stepUpFailures + 1, t.version = t.version + 1 where t.id = :id")
     int incrementStepUpFailures(@Param("id") UUID id);
 
     @Modifying(flushAutomatically = true)
-    @Query("update UserTotp t set t.stepUpFailures = 0 where t.id = :id and t.stepUpFailures >= :min")
+    @Query("update UserTotp t set t.stepUpFailures = 0, t.version = t.version + 1 "
+            + "where t.id = :id and t.stepUpFailures >= :min")
     int resetStepUpFailures(@Param("id") UUID id, @Param("min") int min);
 
     @Query("select t.stepUpFailures from UserTotp t where t.id = :id")
