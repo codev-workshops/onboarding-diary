@@ -17,6 +17,8 @@ import com.onboardingdiary.export.AdditionalNoteCsvExporter;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -54,6 +56,7 @@ public class AdditionalNoteService {
     private final AdditionalNoteRepository noteRepository;
     private final UserRepository userRepository;
     private final AdditionalNoteCsvExporter noteCsvExporter;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public PageResponse<AdditionalNoteResponse> listNotes(
@@ -168,7 +171,7 @@ public class AdditionalNoteService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void deleteNote(AuthenticatedUser currentUser, UUID noteId) {
+    public void deleteNote(AuthenticatedUser currentUser, UUID noteId, Long version) {
         if (currentUser.role() != UserRole.RECRUIT) {
             throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can delete additional notes.");
         }
@@ -181,6 +184,12 @@ public class AdditionalNoteService {
             throw new ConflictException(
                     "DELETE_NOT_ALLOWED",
                     "Only private notes can be deleted."
+            );
+        }
+        if (version == null || !version.equals(note.getVersion())) {
+            throw new ConflictException(
+                    "OPTIMISTIC_LOCK_CONFLICT",
+                    "This note was modified by another session. Please reload and try again."
             );
         }
         noteRepository.delete(note);
@@ -244,8 +253,8 @@ public class AdditionalNoteService {
             );
         }
         if (!currentStatus.isShared() && targetStatus.isShared()) {
-            User owner = userRepository.findWithRelationsById(currentUser.id())
-                    .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+            User owner = note.getOwner();
+            entityManager.refresh(owner, LockModeType.PESSIMISTIC_WRITE);
             note.setDepartment(owner.getDepartment());
             note.setManager(owner.getManager());
         }
