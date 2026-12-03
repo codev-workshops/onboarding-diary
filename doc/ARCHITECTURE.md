@@ -2,7 +2,8 @@
 
 **Status:** Approved (Finalized for UX & Development)  
 **Requirements Baseline:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md)  
-**Original Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)
+**Original Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
+**V2 Refinement:** Section 15 holds the V2 architecture for allowed signup domains and TOTP 2FA (Draft — under refinement).
 
 ---
 
@@ -469,6 +470,7 @@ All multi-entity Admin operations execute inside a single ACID database transact
   - `APP_JWT_EXPIRATION_MS` (`app.jwt.expiration-ms`) — Default `86400000` (24h).
   - `APP_BOOTSTRAP_ADMIN_EMAIL` (`app.bootstrap.admin.email`) — Default `admin@onboardingdiary.local` in `dev`; configurable via env var.
   - `APP_BOOTSTRAP_ADMIN_PASSWORD` (`app.bootstrap.admin.password`) — Default `Admin123!` in `dev` (BCrypt-hashed on first startup if the bootstrap Admin does not yet exist); **required** via environment variable in non-`dev` profiles.
+  - V2 signup-domain and TOTP settings: see Section 15.8.
 
 ### 9.1.1 Pagination, Multi-Value Filtering & Search Contract (Controllers, Services, Repositories)
 - **End-to-End Pagination:** Every list/table endpoint (`GET /api/tasks`, `GET /api/issues`, `GET /api/feedback`, `GET /api/notes`, `GET /api/admin/users`) supports Spring Data `Pageable` across Controller → Service → `JpaSpecificationExecutor` Repository (`findAll(Specification<T>, Pageable)`):
@@ -579,8 +581,9 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | Future Scope | How V1 Architecture Accommodates It Cleanly |
 |---|---|
 | **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks. No existing table rewrites. |
-| **V2: Self-Signup Toggle, Allowed Email Domains & Email Verification** | Add `system_settings` key-value table checked in `AuthService.signup()` + optional `email_verified` column & Spring Mail adapter. |
-| **V2: TOTP 2FA (Multi-Device + Recovery Codes)** | Add `user_totp_devices` and `user_recovery_codes` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract. |
+| **V2: Self-Signup Toggle & Email Verification** | Add `system_settings` key-value table checked in `AuthService.signup()` + optional `email_verified` column & Spring Mail adapter. |
+| **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
+| **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
 | **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); simply populate and filter by user's department. |
 | **V2: Dashboard Tag Cloud & Multi-Tag Filtering** | Normalized `note_tags(note_id, tag)` with index on `tag` directly supports `GROUP BY tag` frequency queries scoped by `AccessScopeResolver`. |
 | **V2: Comments, Audit Log & Additional Reports** | Modular `report/` writer registry and UUID PKs allow adding new report types, `comments`, and `audit_events` tables cleanly. |
@@ -594,3 +597,193 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 - **Caching Policy (No Redis / External Cache):** No Redis or external cache service is used in V1. Spring Boot's built-in in-process caching (`@EnableCaching` / `@Cacheable`) is applied only where it improves performance without risking stale data — primarily read-only master data (`departments`, `task_categories`, with `@CacheEvict` hooks when V2 adds Admin CRUD). Mutable user security fields (`account_status`, `tokens_valid_after`, `role`) and diary entries remain DB-authoritative.
 - **Tradeoff — DB lookup per authenticated request:** Validating `account_status` and `tokens_valid_after` against the database on every request adds one indexed PK lookup (`users.id`) per API call. At onboarding-diary scale this takes <1 ms and completely eliminates stale-token risk and Redis infrastructure.
 - **Tradeoff — H2 file database in `dev`:** H2 is single-process and unsuitable for multi-instance production deployments. It is used strictly to minimize resource consumption for this exercise; switching to PostgreSQL or MariaDB is a configuration-only profile swap.
+
+---
+
+## 15. V2 Architecture — Allowed Signup Domains & TOTP Two-Factor Authentication
+
+**Status:** Draft — under refinement for V2. Implements `doc/REQUIREMENTS.md` Section 11 (US-29 – US-39).
+
+### 15.1 Architecture Decisions (V2)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-11** | **Security policies are deployment configuration, not Admin settings** | Single-tenant system: per-role TOTP policies, issuer title, and allowed signup domains are bound once at startup from a validated `@ConfigurationProperties("app.security")` class. No `system_settings` table or Admin settings UI is needed. Changing a value requires a restart; invalid values fail startup. |
+| **ADR-12** | **DB-backed login challenges; JWT issued only after the second factor** | A correct password with TOTP required returns an opaque, single-use challenge token (256-bit random, stored only as a SHA-256 hash in `mfa_challenges`) carrying expiry and failed-attempt counters. No Redis is introduced (ADR-10), and the `JwtAuthenticationFilter` contract is unchanged because a JWT never exists before both factors succeed. |
+| **ADR-13** | **One authenticator per user; secrets encrypted, recovery codes hashed** | One `user_totp` row per user keeps enrollment, change-device, and reset logic simple. TOTP secrets must be recoverable to verify codes, so they are encrypted with AES-256-GCM using `APP_SECURITY_TOTP_ENCRYPTION_KEY`; recovery codes are only compared, so they are BCrypt-hashed like passwords. |
+| **ADR-14** | **Enforcement at signup/login only** | Effective policy is computed per request for display and step-up, but mandatory enrollment is enforced only when a session is created. Role or configuration changes never revoke sessions on their own; the policy applies at each user's next login. |
+
+### 15.2 Components (Package-by-Layer)
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `config/` | `SecurityPolicyProperties` | `@Validated` binding of `app.security.signup.*` and `app.security.totp.*`; normalizes domains (trim, lowercase, drop empties) and rejects `*`, `@`, whitespace, unknown policy values, blank issuer, or a missing/invalid encryption key in `postgres`/`mariadb` profiles. |
+| `config/` | `TotpResetRunner` | `ApplicationRunner` for `APP_SECURITY_TOTP_RESET_EMAIL`: deletes the user's `user_totp` and `user_recovery_codes` rows, bumps `tokens_valid_after`, logs `WARN`; logs a warning and continues if the email is unknown. |
+| `security/` | `TotpPolicyResolver` | Computes the effective policy for a user (Section 15.4). |
+| `security/` | `TotpCodeVerifier` | RFC 6238 generation/verification (SHA-1, 6 digits, 30 s, ±1 step) via a maintained library (e.g. `dev.samstevens.totp`); returns the matched time step for replay protection. |
+| `security/` | `SecretCipher` | AES-256-GCM encrypt/decrypt of TOTP secrets with a random 96-bit IV per value (`base64(iv ‖ ciphertext ‖ tag)`). |
+| `service/` | `AuthService` (extended) | Signup domain check (before duplicate-email check), login result `AUTHENTICATED` / `TOTP_REQUIRED` / `ENROLLMENT_REQUIRED`, second-step verify and forced-enrollment flows. |
+| `service/` | `MfaChallengeService` | Issues, validates, counts failures on, and consumes login challenges; purges expired rows (hourly `@Scheduled` job). |
+| `service/` | `TwoFactorService` | Account enrollment, device change, unenroll, recovery-code regeneration, and the shared step-up check used by `AccountService.changePassword` and Admin re-authentication. |
+| `service/` | `RecoveryCodeService` | Generates 10 codes (`XXXXX-XXXXX`, Crockford Base32, ~50 bits each), BCrypt-hashes them, verifies and marks a code used. |
+| `service/` | `AdminUserService` (extended) | `resetTwoFactor(targetId, adminVerification)`. |
+| `controller/` | `AuthController` (extended), `AccountTwoFactorController`, `AdminUserController` (extended) | HTTP binding for the endpoints in `doc/REQUIREMENTS.md` Section 11.5. |
+| Frontend `features/auth/` | `TotpVerifyStep`, `ForcedEnrollmentPage` (`/login/enroll`) | Second login step and forced enrollment; challenge token kept in memory only (never `localStorage`). |
+| Frontend `features/account/` | `TwoFactorCard`, `EnrollTotpDialog`, `ChangeDeviceDialog`, `RecoveryCodesDialog` | Account page 2FA management; QR rendered client-side from `otpauth_uri` (e.g. `qrcode.react`) with the manual key shown beside it. |
+| Frontend `features/admin/` | `ResetTwoFactorDialog` | Confirmation with Admin re-authentication field (code / recovery code / password, based on the Admin's own enrollment). |
+| Frontend `components/` | `VerificationCodeField` | Shared 6-digit code input with **Use a recovery code** toggle. |
+
+### 15.3 Data Model (Liquibase `009-create-two-factor.yaml`)
+
+No existing table changes. Three new tables, all portable YAML (ADR-03) with UUID keys (ADR-04):
+
+```mermaid
+erDiagram
+    USERS ||--o| USER_TOTP : "enrolls (0..1)"
+    USERS ||--o{ USER_RECOVERY_CODES : "holds"
+    USERS ||--o{ MFA_CHALLENGES : "signs in via"
+
+    USER_TOTP {
+        uuid id PK
+        uuid user_id FK,UK
+        varchar secret_encrypted "AES-256-GCM"
+        timestamp enrolled_at
+        bigint last_used_step "replay protection"
+        varchar pending_secret_encrypted "nullable: device-change / account enrollment setup"
+        timestamp pending_expires_at "nullable: setup expires after 10 min"
+        int step_up_failures "consecutive failures on authenticated actions"
+        bigint version "JPA @Version"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    USER_RECOVERY_CODES {
+        uuid id PK
+        uuid user_id FK
+        varchar code_hash "BCrypt"
+        timestamp used_at "nullable"
+        timestamp created_at
+    }
+
+    MFA_CHALLENGES {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash UK "SHA-256 of challenge token"
+        varchar purpose "LOGIN_VERIFY|FORCED_ENROLLMENT"
+        varchar pending_secret_encrypted "nullable: forced enrollment setup"
+        int failed_attempts
+        timestamp expires_at
+        timestamp consumed_at "nullable"
+        timestamp created_at
+    }
+```
+
+- **Account enrollment before confirmation:** For a user without an enrollment, `enrollment/start` creates a `user_totp` row with only `pending_secret_encrypted` set (`secret_encrypted` and `enrolled_at` null); "enrolled" means `enrolled_at IS NOT NULL`. Confirm moves the pending secret into `secret_encrypted`.
+- **Indexes:** `user_totp.user_id` (unique), `user_recovery_codes.user_id`, `mfa_challenges.token_hash` (unique), `mfa_challenges.expires_at` (purge).
+- **Cascade:** Rows are deleted with the user (`onDelete: CASCADE` in the changeset); V1 has no user deletion, so this only matters for future use.
+
+### 15.4 Effective Policy Resolution
+
+```text
+effectivePolicy(user):
+  ADMIN   -> props.totp.policy.admin
+  MANAGER -> props.totp.policy.manager
+  RECRUIT -> props.totp.policy.recruit
+  PENDING -> OPTIONAL      if all three == OPTIONAL
+             MANDATORY     if all three == MANDATORY
+             NOT_AVAILABLE otherwise
+active(user) = enrolled(user) && effectivePolicy(user) != NOT_AVAILABLE   // dormant enrollments are ignored
+```
+
+### 15.5 Login & Signup Sequence
+
+```mermaid
+sequenceDiagram
+    participant C as Client (React)
+    participant A as AuthController / AuthService
+    participant M as MfaChallengeService
+    participant T as TwoFactorService
+    participant J as JwtService
+
+    C->>A: POST /api/auth/login (email, password)
+    A->>A: Verify password & account_status (V1 rules)
+    alt active(user)
+        A->>M: issue(user, LOGIN_VERIFY)
+        A-->>C: 200 { status: TOTP_REQUIRED, challenge_token }
+        C->>A: POST /api/auth/login/verify (challenge_token, code | recovery_code)
+        A->>M: validate (not expired / consumed / locked)
+        A->>T: verify code (step > last_used_step) or recovery code
+        alt invalid
+            A->>M: failed_attempts + 1 (invalidate at 5)
+            A-->>C: 401 TOTP_CODE_INVALID
+        else valid
+            A->>M: consume
+            A->>J: issue JWT
+            A-->>C: 200 { status: AUTHENTICATED, token, user }
+        end
+    else effectivePolicy == MANDATORY and not enrolled
+        A->>M: issue(user, FORCED_ENROLLMENT)
+        A-->>C: 200 { status: ENROLLMENT_REQUIRED, challenge_token }
+        C->>A: POST /api/auth/login/enrollment/start
+        A-->>C: otpauth_uri, manual_key (pending secret stored on challenge)
+        C->>A: POST /api/auth/login/enrollment/confirm (code)
+        A->>T: create user_totp + 10 recovery codes
+        A->>M: consume
+        A->>J: issue JWT
+        A-->>C: 200 { status: AUTHENTICATED, token, user, recovery_codes }
+    else otherwise
+        A->>J: issue JWT
+        A-->>C: 200 { status: AUTHENTICATED, token, user }
+    end
+```
+
+Signup follows the same branch logic after creating the `PENDING` user: it returns `ENROLLMENT_REQUIRED` when the `PENDING` effective policy is `MANDATORY`, otherwise `AUTHENTICATED` as in V1.
+
+### 15.6 Transactions, Concurrency & Replay Protection
+
+- Every endpoint is one `@Transactional` service call (ADR-08); e.g. enrollment confirm atomically writes `user_totp`, inserts 10 recovery codes, consumes the challenge (or clears the pending secret), bumps `tokens_valid_after`, and issues the JWT.
+- **Replay protection:** Accepting a TOTP code runs a portable JPQL conditional update `UPDATE UserTotp t SET t.lastUsedStep = :step WHERE t.id = :id AND t.lastUsedStep < :step`; zero rows updated means the code was already used (or an older step), so two concurrent requests with the same code cannot both succeed.
+- **Challenge attempts:** `failed_attempts` is incremented with a conditional update (`WHERE failed_attempts < 5 AND consumed_at IS NULL`); consumption uses `WHERE consumed_at IS NULL` so a challenge is single-use under concurrency.
+- **Recovery codes:** A code is consumed with `UPDATE ... SET used_at = :now WHERE id = :id AND used_at IS NULL`.
+- **Step-up failures:** `user_totp.step_up_failures` increments on each wrong code for authenticated actions; at 5 the service bumps `tokens_valid_after` (returning `401 SESSION_REVOKED`) and resets the counter; any success resets it.
+- **Session revocation:** Enrollment, device change, unenroll, and Admin reset bump `tokens_valid_after` (Section 7.2); the acting user gets a fresh JWT in the same transaction (Admin reset revokes only the target).
+
+### 15.7 Security Filter Chain Changes
+
+- **Public (no JWT):** `POST /api/auth/login/verify` and `POST /api/auth/login/enrollment/**` — authorized solely by a valid challenge token.
+- **Authenticated, including `PENDING`:** `/api/account/totp/**` (service returns `403 TOTP_NOT_AVAILABLE` when the effective policy is `NOT_AVAILABLE`).
+- **`ADMIN` only:** `POST /api/admin/users/{id}/totp/reset`.
+- `JwtAuthenticationFilter` is unchanged.
+
+### 15.8 Configuration Defaults
+
+Extends Section 9.1.0; full table in `doc/REQUIREMENTS.md` Section 11.1:
+- `APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS` — empty (any domain).
+- `APP_SECURITY_TOTP_POLICY_ADMIN` / `_MANAGER` / `_RECRUIT` — `OPTIONAL`.
+- `APP_SECURITY_TOTP_ISSUER` — `Onboarding-Diary`.
+- `APP_SECURITY_TOTP_ENCRYPTION_KEY` — local-only default in `dev`/`test`; **required** in `postgres`/`mariadb` profiles.
+- `APP_SECURITY_TOTP_RESET_EMAIL` — empty.
+- Fixed values (not configurable in V2): challenge TTL 5 min, 5 attempts per challenge, 5 step-up failures, setup expiry 10 min, 10 recovery codes, ±1 time step.
+
+### 15.9 Error Mapping
+
+New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `GlobalExceptionHandler` with human-readable messages. Step-up failures on authenticated actions use `400 VERIFICATION_FAILED` (not `401`) so the client's automatic logout on `401` only happens when the session is actually revoked.
+
+### 15.10 Testing Focus (Extends Section 12.2)
+
+1. **Configuration:** Default binding; invalid policy, wildcard/`@` domains, blank issuer, and missing production encryption key fail startup.
+2. **Domain allowlist:** Exact/case-insensitive match, subdomain rejection, empty list allows all, check precedes duplicate-email check, existing accounts and login unaffected.
+3. **Policy matrix:** Every role × policy combination at signup and login, including the `PENDING` all-optional / all-mandatory / mixed rules and dormant enrollments under `NOT_AVAILABLE`.
+4. **Challenge security:** Expiry, 5-attempt lockout, single use, and no JWT before the second factor.
+5. **Replay & recovery codes:** Same-step reuse rejected (including concurrent requests), recovery code single use, regeneration invalidates old codes.
+6. **Step-up:** Change password, device change, regenerate, unenroll, and Admin re-authentication (TOTP vs password); 5 failures revoke sessions.
+7. **Admin & ops reset:** Session revocation of the target, self-reset rejection, mandatory re-enrollment at next login, idempotent startup reset.
+8. **Frontend:** Login second step, forced enrollment flow, Account 2FA card states per policy, Reset 2FA dialog (MSW-backed).
+
+### 15.11 Known Tradeoffs (V2)
+
+- **Next-login enforcement:** A user whose policy becomes `MANDATORY` keeps their current session until it expires (default 24 h) or is revoked.
+- **Encryption-key rotation:** Not supported in V2; changing `APP_SECURITY_TOTP_ENCRYPTION_KEY` makes existing secrets unreadable, so all enrolled users must be reset.
+- **SHA-1 TOTP:** Used for compatibility with common authenticator apps; this is the RFC 6238 default and is considered acceptable for HMAC-based OTP.
+- **Recovery-code verification cost:** Checking a recovery code compares against up to 10 BCrypt hashes; acceptable for a rare recovery path.
+- **`PENDING` mixed policies:** When role policies differ, `PENDING` users cannot enroll until a role is assigned, by design (Section 15.4).

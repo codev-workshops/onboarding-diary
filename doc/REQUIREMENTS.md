@@ -2,7 +2,8 @@
 
 **Status:** Approved (Finalized for Architecture & UX)  
 **Source Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
-**Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.
+**Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.  
+**V2 Refinement:** Section 11 holds the refined V2 specifications (Draft — under refinement).
 
 ---
 
@@ -366,9 +367,9 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ### A. Security, Identity & Admin Governance
 1. **Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.
-2. **Allowed Signup Email Domain(s):** Admin setting to restrict self-signup to a configured allowlist of corporate email domains (e.g., `@company.com`); unrestricted when empty.
+2. **Allowed Signup Email Domain(s):** Configuration setting to restrict self-signup to an allowlist of email domains (e.g., `company.com`); unrestricted when empty. *(Refined in Section 11.2.)*
 3. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
-4. **TOTP Two-Factor Authentication (2FA):** Optional by default, configurable as mandatory by Admin; users can enroll/unenroll multiple authenticator devices (at least one required if mandatory) with recovery codes; Admins can unenroll users; changing password or unenrolling requires TOTP or recovery code verification.
+4. **TOTP Two-Factor Authentication (2FA):** Per-role configuration policy (`NOT_AVAILABLE` / `OPTIONAL` / `MANDATORY` for Admins, Managers, and Recruits); one authenticator device per user with recovery codes; enrolled users verify TOTP at login, password change, device change, and unenroll; unenroll only when optional; Admins can reset another user's enrollment. *(Refined in Section 11.3.)*
 
 ### B. Master-Data Evolution
 5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
@@ -433,5 +434,168 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, allowed signup email domain(s) allowlist, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), optional SMTP email verification, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
+
+---
+
+## 11. V2 Refined Specifications (Step 3 Extensions)
+
+**Status:** Draft — under refinement for V2. Items below refine Section 8 backlog entries and supersede their earlier wording where they differ.
+
+**Configuration over Admin UI:** The Onboarding Diary is a single-tenant deployment, so V2 security policies are **deployment configuration** (Spring properties / environment variables), not Admin settings screens. Values are read at startup; changing them requires an application restart. Invalid values fail startup with a clear message (fail-fast).
+
+### 11.1 Configuration Summary
+
+| Property | Environment Variable | Allowed Values | Default | Effect |
+|---|---|---|---|---|
+| `app.security.signup.allowed-email-domains` | `APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS` | Comma-separated domain list (no wildcards) | *(empty)* | Restricts self-signup email domains; empty allows any domain (Section 11.2). |
+| `app.security.totp.policy.admin` | `APP_SECURITY_TOTP_POLICY_ADMIN` | `NOT_AVAILABLE` \| `OPTIONAL` \| `MANDATORY` | `OPTIONAL` | TOTP policy for `ADMIN` users (Section 11.3). |
+| `app.security.totp.policy.manager` | `APP_SECURITY_TOTP_POLICY_MANAGER` | `NOT_AVAILABLE` \| `OPTIONAL` \| `MANDATORY` | `OPTIONAL` | TOTP policy for `MANAGER` users. |
+| `app.security.totp.policy.recruit` | `APP_SECURITY_TOTP_POLICY_RECRUIT` | `NOT_AVAILABLE` \| `OPTIONAL` \| `MANDATORY` | `OPTIONAL` | TOTP policy for `RECRUIT` users. |
+| `app.security.totp.issuer` | `APP_SECURITY_TOTP_ISSUER` | Non-blank text | `Onboarding-Diary` | Title of the entry added to the user's authenticator app. |
+| `app.security.totp.encryption-key` | `APP_SECURITY_TOTP_ENCRYPTION_KEY` | Base64-encoded 256-bit key | Local-only default in `dev`/`test` | Encrypts TOTP secrets at rest; **required** in `postgres`/`mariadb` profiles. |
+| `app.security.totp.reset-email` | `APP_SECURITY_TOTP_RESET_EMAIL` | Email address | *(empty)* | Operations emergency reset of one user's TOTP at startup (Section 11.3.6). |
+
+### 11.2 Allowed Signup Email Domains (Refines Backlog A.2)
+
+- **Default:** Empty list — self-signup accepts any email domain (V1 behavior).
+- **Format:** Comma-separated list of plain domains, e.g. `company.com,company.co.uk`. Entries are trimmed and lowercased; empty entries are ignored. **No wildcards:** entries containing `*`, `@`, or whitespace fail startup validation.
+- **Matching:** Exact, case-insensitive match of the email's domain part (text after `@`) against the list. Subdomains are **not** implied — `team.company.com` must be listed explicitly to be allowed.
+- **Scope — signup only:** Validated only on `POST /api/auth/signup`. Login, profile updates, Admin role/department changes, and the bootstrap Admin are not checked. Enabling or changing the list **never affects existing accounts**.
+- **Ordering:** The domain check runs before the duplicate-email check, so a rejected domain never reveals whether an account exists.
+- **Error:** `400 EMAIL_DOMAIN_NOT_ALLOWED` with a human-readable message listing the allowed domains (e.g. *"Sign-up is limited to these email domains: company.com, company.co.uk."*), shown inline on the Sign Up email field.
+
+### 11.3 TOTP Two-Factor Authentication (Refines Backlog A.4)
+
+#### 11.3.1 Policy Model
+
+Each active role has its own configured policy (Section 11.1). A user's **effective policy** is determined by their current role:
+
+| User Role | Effective TOTP Policy |
+|---|---|
+| `ADMIN` / `MANAGER` / `RECRUIT` | The configured policy for that role. |
+| `PENDING` | `OPTIONAL` if **all three** role policies are `OPTIONAL`; `MANDATORY` if **all three** are `MANDATORY`; otherwise `NOT_AVAILABLE` (enrollment becomes available after role assignment). |
+
+| Policy | Behavior |
+|---|---|
+| `NOT_AVAILABLE` | Feature is hidden. Login is password-only and no TOTP step-up is requested. Any existing enrollment is kept **dormant** and ignored; it becomes active again if the policy is later set to `OPTIONAL` or `MANDATORY`. |
+| `OPTIONAL` | The user may enroll from the Account page (button → scan QR code → confirm code). An enrolled user may unenroll (TOTP or recovery code required). |
+| `MANDATORY` | A user without an enrollment is forced to enroll before receiving a session — at **signup** (when the `PENDING` effective policy is `MANDATORY`) or at their **next login**. An enrolled user **cannot unenroll**; they can only change to a new device. |
+
+- **Enforcement point:** Mandatory enrollment is enforced at signup and login. Role assignment or configuration changes do not end existing sessions; the new effective policy is enforced at the user's next login. The Account page always reflects the current effective policy (e.g., once an Admin assigns a role whose policy is `OPTIONAL`, the **Enable two-factor authentication** button appears immediately).
+
+#### 11.3.2 Enrollment & Device Change (Single Authenticator per User)
+
+- Each user has **at most one** enrolled authenticator device.
+- **Algorithm:** RFC 6238 TOTP (SHA-1, 6 digits, 30-second period), accepting ±1 time step for clock drift — compatible with Google Authenticator, Microsoft Authenticator, Authy, 1Password, etc.
+- **Enrollment:** The user scans a QR code (or types the manual setup key) labeled `{issuer}:{email}`, where `issuer` is `app.security.totp.issuer`. Enrollment completes only after the user enters a valid code from the new device; **10 recovery codes** are then shown once.
+- **Change device:** From the Account page the user verifies with the current device code (or a recovery code), scans a new QR code, and confirms with a code from the new device. The new device replaces the old one atomically; the old device stops working immediately. Existing recovery codes remain valid.
+- **Unenroll:** Allowed **only** when the effective policy is `OPTIONAL`, and requires a TOTP or recovery code. Removes the device and all recovery codes.
+- **Unfinished setup:** A pending enrollment/device-change setup that is not confirmed within 10 minutes expires and must be restarted.
+
+#### 11.3.3 Recovery Codes
+
+- 10 single-use codes generated at enrollment, shown **once** with Copy and Download (`.txt`) actions, and stored only as hashes.
+- A recovery code is accepted anywhere a TOTP code is accepted (Section 11.3.4).
+- The Account page shows the number of unused codes. **Regenerate recovery codes** (requires TOTP or recovery code) replaces all previous codes.
+- After signing in with a recovery code, the UI shows the remaining count and suggests changing device or regenerating codes.
+- If the device and all recovery codes are lost, an Admin resets the user's enrollment (Section 11.3.5).
+
+#### 11.3.4 Verification Required When Enrolled
+
+When the user is enrolled and their effective policy is not `NOT_AVAILABLE`, a TOTP code (or recovery code) is required for:
+1. **Login** (second step after a correct password).
+2. **Change password** (in addition to the current password).
+3. **Change device**, **Regenerate recovery codes**, and **Unenroll**.
+4. **Admin re-authentication** before resetting another user's TOTP (Section 11.3.5).
+
+Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
+
+#### 11.3.5 Admin Intervention
+
+- **Manage Users** shows a **2FA** column (`Enrolled` / `Not enrolled`) and a **Reset 2FA** action for users who have an enrollment.
+- **Re-authentication:** Before resetting another user's TOTP, the Admin must re-authenticate in the confirmation dialog with their own TOTP or recovery code if the Admin is enrolled (and their effective policy is not `NOT_AVAILABLE`), otherwise with their own password.
+- **Effect:** Removes the target's device and recovery codes and revokes all of the target's sessions. If the target's effective policy is `MANDATORY`, they are forced to enroll again at their next login.
+- **Own account:** Admins cannot use Reset 2FA on themselves. Like any user, an Admin can unenroll from their own Account page when their effective policy is `OPTIONAL`.
+
+#### 11.3.6 Operations Emergency Reset
+
+- If an Admin cannot sign in (e.g., the only Admin lost both device and recovery codes), operations sets `APP_SECURITY_TOTP_RESET_EMAIL=<email>` and restarts the application.
+- At startup the matching user's enrollment and recovery codes are removed and their sessions revoked, and a `WARN` log entry records the reset. The step is idempotent; operations should remove the variable afterwards.
+
+#### 11.3.7 Brute-Force, Replay & Session Rules
+
+- **Login challenge:** A correct password returns a short-lived, single-use challenge instead of a session. The challenge is valid for **5 minutes** and is invalidated after **5 wrong codes**; the user must then sign in again with their password.
+- **No code reuse:** A TOTP code that was already accepted cannot be used again within its time window, and an earlier time step is never accepted after a later one.
+- **Step-up failures:** After 5 consecutive wrong codes on authenticated actions (Section 11.3.4 items 2–4), all of the user's sessions are revoked. A successful verification resets the counter.
+- **Generic errors:** Wrong or expired codes return a generic message (*"The verification code is invalid or has expired."*).
+- **Session revocation:** Enrollment, device change, unenroll, and Admin reset revoke the user's other sessions; the acting user receives a fresh session (same pattern as Change Password).
+
+#### 11.3.8 UI Flows
+
+1. **Login (`/login`):** Email + password. If TOTP is required, a **Verification code** step follows, with a **Use a recovery code** option. If enrollment is mandatory and missing, the user is taken to **Set up two-factor authentication**.
+2. **Forced enrollment (`/login/enroll`):** QR code + manual setup key → enter code → recovery codes (acknowledge saved) → continue to the user's landing page. No other navigation is available; **Cancel** returns to `/login`.
+3. **Sign Up (`/signup`):** When the `PENDING` effective policy is `MANDATORY`, a successful signup continues directly into forced enrollment before the Account page.
+4. **Account (`/account`) — Two-factor authentication card** (hidden when the effective policy is `NOT_AVAILABLE`):
+   - *Not enrolled (`OPTIONAL`):* status text and **Enable two-factor authentication** button.
+   - *Enrolled:* enrolled date, unused recovery-code count, **Change device**, **Regenerate recovery codes**, and **Disable two-factor authentication** (`OPTIONAL` only; under `MANDATORY` a note explains it is required by your organization).
+   - **Change Password** form shows a verification-code field when the user is enrolled.
+5. **Manage Users (`/admin/users`):** **2FA** column and **Reset 2FA** confirmation dialog with the Admin re-authentication field.
+
+### 11.4 User Stories & Acceptance Criteria (V2 — Identity Hardening)
+
+- **US-29 (Allowed Signup Email Domains):** As an operator, I can restrict self-signup to configured email domains so only organization emails can register.
+  - *AC:* Empty list allows any domain; listed domains match exactly and case-insensitively (no wildcards, no implied subdomains); a non-matching email returns `400 EMAIL_DOMAIN_NOT_ALLOWED` before any duplicate-email check; existing accounts, login, and Admin actions are unaffected; invalid entries fail startup.
+- **US-30 (Per-Role TOTP Policy Configuration):** As an operator, I can set the TOTP policy for Admins, Managers, and Recruits (`NOT_AVAILABLE`, `OPTIONAL`, `MANDATORY`) and the authenticator issuer title through configuration.
+  - *AC:* Defaults are `OPTIONAL` for all roles and issuer `Onboarding-Diary`; `PENDING` effective policy follows Section 11.3.1; invalid values fail startup; changes are enforced at each user's next login.
+- **US-31 (Optional Self-Enrollment):** As a user whose effective policy is `OPTIONAL`, I can enroll an authenticator from my Account page by scanning a QR code.
+  - *AC:* Enrollment completes only after a valid code from the new device; 10 recovery codes are shown once; other sessions are revoked; enrolling while already enrolled returns `409 TOTP_ALREADY_ENROLLED`; the card is hidden and the API returns `403 TOTP_NOT_AVAILABLE` when the effective policy is `NOT_AVAILABLE`.
+- **US-32 (Mandatory Enrollment):** As a user whose effective policy is `MANDATORY` and who has not enrolled, I am required to enroll at signup or at my next login before I can use the application.
+  - *AC:* No session token is issued until enrollment is confirmed; abandoning the flow leaves the account unenrolled and the next login requires enrollment again; challenge limits from Section 11.3.7 apply.
+- **US-33 (Login with TOTP or Recovery Code):** As an enrolled user, I sign in with my password and then a TOTP code or a recovery code.
+  - *AC:* Wrong password keeps the V1 generic error; a wrong code returns a generic error; 5 wrong codes or 5 minutes invalidate the challenge; a used recovery code cannot be reused; an already-accepted TOTP code cannot be replayed; dormant enrollments (`NOT_AVAILABLE`) are not requested.
+- **US-34 (Change Device):** As an enrolled user, I can move my enrollment to a new device from my Account page.
+  - *AC:* Requires a current TOTP or recovery code, then a valid code from the new device; the old device stops working immediately; recovery codes remain valid; other sessions are revoked.
+- **US-35 (Manage Recovery Codes):** As an enrolled user, I can see how many recovery codes remain and regenerate them.
+  - *AC:* Regeneration requires a TOTP or recovery code, invalidates all previous codes, and shows the new codes once.
+- **US-36 (Unenroll When Optional):** As an enrolled user whose effective policy is `OPTIONAL`, I can disable two-factor authentication.
+  - *AC:* Requires a TOTP or recovery code; removes the device and recovery codes; under `MANDATORY` the action is hidden and the API returns `409 TOTP_UNENROLL_NOT_ALLOWED`.
+- **US-37 (TOTP on Change Password):** As an enrolled user, changing my password requires my current password and a TOTP or recovery code.
+  - *AC:* A missing code returns `400 VERIFICATION_REQUIRED`; a wrong code returns `400 VERIFICATION_FAILED` and counts toward the step-up failure limit.
+- **US-38 (Admin Reset of Another User's TOTP):** As an Admin, I can reset another user's TOTP enrollment when they have lost their device and recovery codes.
+  - *AC:* Requires Admin re-authentication (own TOTP/recovery code if enrolled, otherwise own password); removes the target's device and recovery codes and revokes the target's sessions; targeting self returns `409 TOTP_SELF_RESET_NOT_ALLOWED`; a target with `MANDATORY` policy must re-enroll at next login.
+- **US-39 (Operations Emergency Reset):** As an operator, I can reset a locked-out user's TOTP through configuration at startup.
+  - *AC:* Setting `APP_SECURITY_TOTP_RESET_EMAIL` removes that user's enrollment and recovery codes, revokes their sessions, and logs a `WARN` entry; an unknown email logs a warning and startup continues; repeating the restart is harmless.
+
+### 11.5 Logical REST API Additions (V2)
+
+**Auth (public; second-step endpoints are authorized by the login challenge token, not a JWT):**
+- `POST /api/auth/signup` — Unchanged request; rejects non-allowed domains (`400 EMAIL_DOMAIN_NOT_ALLOWED`). Response gains `status`: `AUTHENTICATED` (V1 token + user) or `ENROLLMENT_REQUIRED` (`challenge_token`, `challenge_expires_at`).
+- `POST /api/auth/login` — Response gains `status`: `AUTHENTICATED` (token + user), `TOTP_REQUIRED`, or `ENROLLMENT_REQUIRED` (`challenge_token`, `challenge_expires_at`).
+- `POST /api/auth/login/verify` — (`challenge_token`, `code` | `recovery_code`) → `AUTHENTICATED` (plus `recovery_codes_remaining` when a recovery code was used).
+- `POST /api/auth/login/enrollment/start` — (`challenge_token`) → `otpauth_uri`, `manual_key`.
+- `POST /api/auth/login/enrollment/confirm` — (`challenge_token`, `code`) → `AUTHENTICATED` plus `recovery_codes`.
+
+**Account (authenticated, including `PENDING`):**
+- `GET /api/account/me` — Adds `two_factor`: `policy`, `enrolled`, `enrolled_at`, `recovery_codes_remaining`.
+- `POST /api/account/totp/enrollment/start` → `otpauth_uri`, `manual_key`.
+- `POST /api/account/totp/enrollment/confirm` — (`code`) → `recovery_codes` + fresh token.
+- `POST /api/account/totp/device-change/start` — (`code` | `recovery_code`) → `otpauth_uri`, `manual_key` for the new device.
+- `POST /api/account/totp/device-change/confirm` — (`code` from the new device) → fresh token.
+- `POST /api/account/totp/recovery-codes/regenerate` — (`code` | `recovery_code`) → `recovery_codes`.
+- `POST /api/account/totp/unenroll` — (`code` | `recovery_code`) → fresh token; `409 TOTP_UNENROLL_NOT_ALLOWED` under `MANDATORY`.
+- `POST /api/account/change-password` — Adds `code` | `recovery_code`, required when enrolled and the effective policy is not `NOT_AVAILABLE`.
+
+**Admin (`ADMIN` only):**
+- `GET /api/admin/users` — Each row adds `two_factor_enrolled`.
+- `POST /api/admin/users/{id}/totp/reset` — (`code` | `recovery_code` | `password` for the acting Admin) → `204 No Content`.
+
+### 11.6 Error Codes (V2 Additions)
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `EMAIL_DOMAIN_NOT_ALLOWED`, `VERIFICATION_REQUIRED`, `VERIFICATION_FAILED` |
+| `401 Unauthorized` | `TOTP_CODE_INVALID` (login second step), `MFA_CHALLENGE_INVALID` (expired, used, or locked challenge) |
+| `403 Forbidden` | `TOTP_NOT_AVAILABLE` |
+| `409 Conflict` | `TOTP_ALREADY_ENROLLED`, `TOTP_NOT_ENROLLED`, `TOTP_UNENROLL_NOT_ALLOWED`, `TOTP_SELF_RESET_NOT_ALLOWED`, `TOTP_SETUP_EXPIRED` |
