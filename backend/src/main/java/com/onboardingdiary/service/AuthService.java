@@ -175,7 +175,7 @@ public class AuthService {
     /** Email verification (US-42): own session + live token + account password. */
     @Transactional(rollbackFor = Exception.class, noRollbackFor = CommittingApiException.class)
     public AuthResponse verifyEmail(UUID userId, VerifyEmailRequest request) {
-        User user = activeUser(userId);
+        User user = lockedActiveUser(userId);
         EmailVerification verification = emailVerificationService.requireLiveToken(user, request.token());
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw emailVerificationService.recordWrongPassword(verification);
@@ -191,7 +191,7 @@ public class AuthService {
 
     @Transactional(rollbackFor = Exception.class)
     public void resendVerification(UUID userId) {
-        emailVerificationService.resend(activeUser(userId));
+        emailVerificationService.resend(lockedActiveUser(userId));
     }
 
     /** Second sign-in step (US-33). Wrong codes count against the challenge and commit. */
@@ -273,6 +273,12 @@ public class AuthService {
 
     private long recoveryCodesRemaining(User user) {
         return userMapper.twoFactorStatus(user).recoveryCodesRemaining();
+    }
+
+    /** Lock order user -> verification row, matching the Admin resend path. */
+    private User lockedActiveUser(UUID userId) {
+        userRepository.findByIdForUpdate(userId).orElseThrow(MfaChallengeService::invalid);
+        return activeUser(userId);
     }
 
     private User activeUser(UUID userId) {

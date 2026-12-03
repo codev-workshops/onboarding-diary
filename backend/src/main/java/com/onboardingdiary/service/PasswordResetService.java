@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -102,9 +103,14 @@ public class PasswordResetService {
         if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new BadRequestException("PASSWORD_TOO_LONG", "New password must not exceed 72 bytes.");
         }
-        PasswordResetToken row = live(request.token(), repository.findByTokenHashForUpdate(hashOrNull(request.token())))
+        String hash = hashOrNull(request.token());
+        // Lock order user -> reset row, matching request().
+        UUID userId = repository.findByTokenHash(hash).map(PasswordResetToken::getUserId)
                 .orElseThrow(PasswordResetService::linkInvalid);
-        User user = userRepository.findWithRelationsById(row.getUserId()).orElseThrow(PasswordResetService::linkInvalid);
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow(PasswordResetService::linkInvalid);
+        PasswordResetToken row = live(request.token(), repository.findByTokenHashForUpdate(hash))
+                .filter(r -> r.getUserId().equals(userId))
+                .orElseThrow(PasswordResetService::linkInvalid);
         if (twoFactorService.isActive(user)) {
             UserTotp totp = twoFactorService.enrollment(user.getId()).orElseThrow(PasswordResetService::linkInvalid);
             TwoFactorService.VerificationOutcome outcome = twoFactorService.verifyFactor(
