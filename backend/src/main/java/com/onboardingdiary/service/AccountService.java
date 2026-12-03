@@ -41,16 +41,16 @@ public class AccountService {
         User user = userRepository.findWithRelationsById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
 
-        if (!request.version().equals(user.getVersion())) {
+        if (!request.getVersion().equals(user.getVersion())) {
             throw new ConflictException(
                     "OPTIMISTIC_LOCK_CONFLICT",
                     "This record was updated elsewhere. Reload the latest version before saving."
             );
         }
 
-        user.setName(request.name().trim());
-        if (request.startDate() != null) {
-            user.setStartDate(request.startDate());
+        user.setName(request.getName().trim());
+        if (request.isStartDateSpecified()) {
+            user.setStartDate(request.getStartDate());
         }
         User saved = userRepository.saveAndFlush(user);
         return userMapper.toProfileResponse(saved);

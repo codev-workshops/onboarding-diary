@@ -249,6 +249,15 @@ class AuthAndAccountIntegrationTest {
                 .andExpect(jsonPath("$.startDate").value("2026-12-01"))
                 .andExpect(jsonPath("$.version").value(version + 2));
 
+        // Explicit null startDate clears startDate
+        mockMvc.perform(patch("/api/account/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Priya Patel Updated\",\"startDate\":null,\"version\":" + (version + 2) + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.startDate").isEmpty())
+                .andExpect(jsonPath("$.version").value(version + 3));
+
         // Stale version -> 409 OPTIMISTIC_LOCK_CONFLICT
         mockMvc.perform(patch("/api/account/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
