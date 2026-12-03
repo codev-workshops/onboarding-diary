@@ -12,42 +12,33 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
-import liquibase.Liquibase;
-import liquibase.database.Database;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.resource.ClassLoaderResourceAccessor;
+import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.env.Environment;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
  * Changeset 015 on a database migrated to 014 with existing tasks: owner_id becomes creator_id and
- * assignee_id is backfilled from it. Runs in a scratch schema/database of the configured vendor.
+ * assignee_id is backfilled from it. Runs in a scratch schema/database of the database configured
+ * through SPRING_DATASOURCE_*, in its own JVM (Liquibase JVM-wide caches would leak into Spring tests).
  */
-@SpringBootTest
-@ActiveProfiles("test")
+@Tag("migration")
 class TaskCreatorAssigneeMigrationTest {
 
     private static final String MASTER = "db/changelog/db.changelog-master.yaml";
     private static final String BEFORE_015 = "db/changelog-before-015.yaml";
 
-    @Autowired private Environment environment;
-
     @Test
     void migratesExistingTasksWithCreatorEqualToAssignee() throws Exception {
-        String url = environment.getRequiredProperty("spring.datasource.url");
-        String user = environment.getProperty("spring.datasource.username", "sa");
-        String password = environment.getProperty("spring.datasource.password", "");
+        String url = env("SPRING_DATASOURCE_URL", "jdbc:h2:mem:");
+        String user = env("SPRING_DATASOURCE_USERNAME", "sa");
+        String password = env("SPRING_DATASOURCE_PASSWORD", "");
         String scratch = "od_mig015_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 
         if (url.startsWith("jdbc:h2:")) {
-            // Without DATABASE_TO_LOWER: standalone Liquibase misses its own history table across runs.
+            // Without DATABASE_TO_LOWER: Liquibase cannot find its own history table on the second run.
             String h2Url = "jdbc:h2:mem:" + scratch + ";MODE=STRICT";
             try (Connection conn = DriverManager.getConnection(h2Url, "sa", "")) {
                 verifyMigration(conn, () -> DriverManager.getConnection(h2Url, "sa", ""), null);
@@ -130,26 +121,33 @@ class TaskCreatorAssigneeMigrationTest {
                 "update tasks set assignee_id = null where id = '" + taskId + "'"))
                 .isInstanceOf(SQLException.class);
         assertThatThrownBy(() -> exec(conn,
+                "update tasks set creator_id = null where id = '" + taskId + "'"))
+                .isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> exec(conn,
                 "update tasks set assignee_id = '" + UUID.randomUUID() + "' where id = '" + taskId + "'"))
                 .isInstanceOf(SQLException.class);
     }
 
-    /** Each run uses its own connection, as an application restart would. */
+    /** Runs a changelog the way Spring Boot does at startup, on a fresh connection. */
     private static void migrate(String changelog, ConnectionFactory connections, String schema) throws Exception {
         try (Connection conn = connections.open()) {
-            Database database = DatabaseFactory.getInstance()
-                    .findCorrectDatabaseImplementation(new JdbcConnection(conn));
-            if (schema != null) {
-                database.setDefaultSchemaName(schema);
-            }
-            new Liquibase(changelog, new ClassLoaderResourceAccessor(), database)
-                    .update(new Contexts(), new LabelExpression());
+            SpringLiquibase liquibase = new SpringLiquibase();
+            liquibase.setDataSource(new SingleConnectionDataSource(conn, true));
+            liquibase.setChangeLog("classpath:" + changelog);
+            liquibase.setDefaultSchema(schema);
+            liquibase.setResourceLoader(new DefaultResourceLoader());
+            liquibase.afterPropertiesSet();
         }
     }
 
     @FunctionalInterface
     private interface ConnectionFactory {
         Connection open() throws SQLException;
+    }
+
+    private static String env(String name, String fallback) {
+        String value = System.getenv(name);
+        return value == null || value.isBlank() ? fallback : value;
     }
 
     private static String singleString(Connection conn, String sql) throws SQLException {

@@ -149,6 +149,29 @@
     <build>
         <plugins>
             <plugin>
+                <!-- Upgrade-path migration tests run standalone Liquibase, whose JVM-wide caches
+                     would break Spring contexts started later in the same fork. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludedGroups>migration</excludedGroups>
+                    <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>migration-tests</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <excludedGroups combine.self="override"/>
+                            <groups>migration</groups>
+                            <reportsDirectory>${project.build.directory}/surefire-reports-migration</reportsDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
