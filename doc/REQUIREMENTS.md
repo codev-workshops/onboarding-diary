@@ -624,12 +624,13 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - A new role value **`EMAIL_VERIFICATION`** precedes `PENDING`: `EMAIL_VERIFICATION` → `PENDING` → `RECRUIT` / `MANAGER` / `ADMIN`. `account_status` remains `ACTIVE` / `DISABLED`.
 - **Signup:** After the allowed-domain check (Section 11.2) and duplicate-email check, the account is created as `EMAIL_VERIFICATION`, a verification email is sent, and the user is signed in and routed to the Account page with a *"Check your email"* banner.
 - **Restricted access while unverified:** The user can sign in but is limited to the Account page: verification banner, **Resend verification email**, view/edit name and start date, and logout. Every other screen and API returns `403 EMAIL_NOT_VERIFIED`. TOTP is not available in this state.
-- **Verification link:** `{app.public-base-url}/verify-email?token=…`. The page **requires sign-in**; an unauthenticated visitor signs in first and is returned to the link. The token must belong to the signed-in account — a link opened by a different account is rejected — so someone else's email address cannot be activated without that account's password.
+- **Verification link:** `{app.public-base-url}/verify-email?token=…`. The page **requires sign-in**; an unauthenticated visitor signs in first and is returned to the link. The page then asks for the **account password** again before verifying. The token must belong to the signed-in account — a link opened by a different account is rejected — so someone else's email address cannot be activated without that account's password.
 - **On success:** The account moves to **`PENDING`** (V1 Pending-Role Gate applies), the token is consumed, the user's other sessions are revoked, and the current user receives a fresh session. If the `PENDING` effective TOTP policy is `MANDATORY` (Section 11.3.1), forced enrollment runs immediately.
 
 #### 11.7.3 Link, Resend & Expiry Rules
 
 - Tokens are single-use, random, and stored only as hashes. Resending a link invalidates the previous one.
+- **Wrong password on the verify page:** returns `400 VERIFICATION_PASSWORD_INVALID`; after 5 wrong passwords the link is invalidated and the user must resend a new one.
 - **Resend limits** (shared between the user and Admins): at most 1 per minute and 5 per day per account (`429 VERIFICATION_RESEND_LIMITED` with the wait time in the message).
 - **24-hour account expiry:** An account still in `EMAIL_VERIFICATION` 24 hours after signup expires; resending does **not** extend this deadline. Expired accounts are hard-deleted by an hourly cleanup job, which frees the email address.
 - **Re-signup:** Signing up with the email of an expired but not yet purged `EMAIL_VERIFICATION` account replaces that account (new name, password, link, and 24-hour deadline). Within the 24 hours, signup returns the V1 `409 DUPLICATE_EMAIL`.
@@ -664,7 +665,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - **US-41 (Signup into Email Verification):** As a new user, when verification is enabled my account starts in `EMAIL_VERIFICATION` and I receive a verification email.
   - *AC:* I am signed in and limited to the Account page with a verification banner; other APIs return `403 EMAIL_NOT_VERIFIED`; TOTP is not available.
 - **US-42 (Verify Email):** As an unverified user, I verify my email by opening the link while signed in to my account.
-  - *AC:* Unauthenticated visitors sign in first and return to the link; a token from another account, an invalid, used, or superseded token returns `400 VERIFICATION_LINK_INVALID`; success moves the account to `PENDING`, revokes other sessions, and starts forced TOTP enrollment when the `PENDING` policy is `MANDATORY`.
+  - *AC:* Unauthenticated visitors sign in first and return to the link; the page requires the account password (5 wrong passwords invalidate the link); a token from another account, an invalid, used, or superseded token returns `400 VERIFICATION_LINK_INVALID`; success moves the account to `PENDING`, revokes other sessions, and starts forced TOTP enrollment when the `PENDING` policy is `MANDATORY`.
 - **US-43 (Resend Verification Email):** As an unverified user or an Admin, I can resend the verification email.
   - *AC:* The previous link stops working; limits of 1 per minute and 5 per day return `429 VERIFICATION_RESEND_LIMITED`; the 24-hour deadline is not extended.
 - **US-44 (Unverified Account Expiry):** As an operator, I want unverified accounts to expire so abandoned signups do not reserve email addresses.
@@ -681,7 +682,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 ### 11.10 Logical REST API Additions (V2 — Email Verification & Notifications)
 
 - `POST /api/auth/signup` — When verification is enabled, creates `EMAIL_VERIFICATION` and sends the email; `503 EMAIL_DELIVERY_FAILED` on send failure.
-- `POST /api/account/verify-email` — (`token`) Authenticated; token must belong to the caller → `AUTHENTICATED` (fresh token, role `PENDING`) or `ENROLLMENT_REQUIRED` (Section 11.5).
+- `POST /api/account/verify-email` — (`token`, `password`) Authenticated; token must belong to the caller → `AUTHENTICATED` (fresh token, role `PENDING`) or `ENROLLMENT_REQUIRED` (Section 11.5).
 - `POST /api/account/resend-verification` — Caller must be `EMAIL_VERIFICATION`.
 - `GET /api/account/me` — Adds `email_verification_expires_at` while unverified.
 - `GET /api/admin/users?role=EMAIL_VERIFICATION` — Role filter accepts the new value.
@@ -695,7 +696,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 
 | HTTP Status | Error Codes |
 |---|---|
-| `400 Bad Request` | `VERIFICATION_LINK_INVALID` |
+| `400 Bad Request` | `VERIFICATION_LINK_INVALID`, `VERIFICATION_PASSWORD_INVALID` |
 | `403 Forbidden` | `EMAIL_NOT_VERIFIED` (restricted access while unverified) |
 | `409 Conflict` | `EMAIL_NOT_VERIFIED` (Admin role assignment), `USER_DELETE_NOT_ALLOWED`, `EMAIL_ALREADY_VERIFIED` |
 | `429 Too Many Requests` | `VERIFICATION_RESEND_LIMITED` |

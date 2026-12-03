@@ -799,7 +799,7 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 | ADR | Decision | Rationale & Tradeoffs |
 |---|---|---|
 | **ADR-15** | **`EMAIL_VERIFICATION` is a `UserRole` value before `PENDING`** | Reuses the single lifecycle field and the existing role-gate machinery: `@PreAuthorize` rules that already exclude `PENDING` also exclude `EMAIL_VERIFICATION`. `account_status` stays orthogonal. `users.role` is a `VARCHAR`, so no column change is needed. |
-| **ADR-16** | **Verification needs a signed-in session *and* the link token** | The token proves control of the mailbox; the session proves knowledge of that account's password. A link only works for the account it was issued to, so a third party cannot activate an address they do not own. Tokens are 256-bit random values stored only as SHA-256 hashes (same pattern as ADR-12). |
+| **ADR-16** | **Verification needs a signed-in session, the link token, *and* the password** | The token proves control of the mailbox; the session and the re-entered password (BCrypt-checked) prove knowledge of that account's password, so a left-open session alone cannot verify. A link only works for the account it was issued to, so a third party cannot activate an address they do not own. Tokens are 256-bit random values stored only as SHA-256 hashes (same pattern as ADR-12). |
 | **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 10 s. |
 | **ADR-18** | **Admin notifications persist in their own transaction** | `AdminNotificationService.record` uses `Propagation.REQUIRES_NEW`, so the failure record commits even though the surrounding signup rolls back. The notification table is generic (`type` + `description`) so later V2/V3 sources add enum values, not tables. |
 | **ADR-19** | **SMTP health state is in-process; notifications are durable** | A `@Scheduled` monitor keeps the latest check result in memory (single application instance, ADR-10 — no Redis) and writes a notification only on a change to failed. A restart re-checks at startup, so lost in-memory state is rebuilt within seconds. |
@@ -816,7 +816,7 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 | `service/` | `AdminNotificationService` | `record` (`REQUIRES_NEW`), paginated list, acknowledge, acknowledge all, delete, and unacknowledged count. |
 | `service/` | `AuthService`, `AdminUserService`, `DashboardService` (extended) | Signup branch to `EMAIL_VERIFICATION`; role assignment guard and delete of unverified accounts; Admin dashboard counts and `smtp_status`. |
 | `controller/` | `AccountController`, `AdminUserController` (extended), `AdminNotificationController` | HTTP binding for `doc/REQUIREMENTS.md` Section 11.10. |
-| Frontend `features/auth/` | `VerifyEmailPage` (`/verify-email`) | Protected route: redirects to `/login?returnTo=…` when signed out, posts the token, then routes to `/account` or forced TOTP enrollment. |
+| Frontend `features/auth/` | `VerifyEmailPage` (`/verify-email`) | Protected route: redirects to `/login?returnTo=…` when signed out, asks for the password, posts token + password, then routes to `/account` or forced TOTP enrollment. |
 | Frontend `features/account/` | `EmailVerificationBanner` | Expiry time and **Resend verification email** with cooldown display. |
 | Frontend `features/admin/` | `NotificationsPage` (`/admin/notifications`), `DeleteUnverifiedUserDialog`, dashboard `SmtpWarningBanner` and count cards | Admin UI for Sections 11.7.4 – 11.8; nav badge uses the dashboard count query. |
 | Frontend `routes/` | `RoleGate` (extended) | `EMAIL_VERIFICATION` may only reach `/account` and `/verify-email`. |
@@ -835,6 +835,7 @@ erDiagram
         varchar token_hash "SHA-256 hex, unique"
         timestamp expires_at "signup time + 24 h; never extended"
         timestamp last_sent_at
+        int failed_password_attempts "reset on resend; 5 invalidates token"
         int sends_today
         date sends_day "UTC day for sends_today"
         bigint version
@@ -879,8 +880,10 @@ sequenceDiagram
     end
     U->>FE: Open link /verify-email?token=…
     FE->>FE: Not signed in → /login?returnTo=… → sign in
-    FE->>API: POST /api/account/verify-email {token}
+    U->>FE: Enter password
+    FE->>API: POST /api/account/verify-email {token, password}
     API->>DB: Match SHA-256(token) AND user_id = caller, not expired
+    API->>API: BCrypt check password (wrong → attempts+1; 5 → clear token_hash)
     API->>DB: role = PENDING, delete row, bump tokens_valid_after
     API-->>FE: AUTHENTICATED (new JWT) or ENROLLMENT_REQUIRED (TOTP)
 ```
@@ -906,7 +909,7 @@ Full table in `doc/REQUIREMENTS.md` Section 11.1:
 Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-process SMTP server started per test class; no Docker or external account needed.
 1. **Configuration:** Disabled by default; enabled without required SMTP/base-URL settings fails startup; port derivation per security mode; SSL/STARTTLS against GreenMail's SMTPS/STARTTLS listeners.
 2. **Signup:** `EMAIL_VERIFICATION` role, email received by GreenMail with the correct sender name/address and a link built from `app.public-base-url`; disabled feature still creates `PENDING`.
-3. **Verification:** Link with own session succeeds → `PENDING` and session revocation; another account's session, used, superseded, expired, and malformed tokens fail; `MANDATORY` `PENDING` TOTP policy returns `ENROLLMENT_REQUIRED`.
+3. **Verification:** Link with own session and correct password succeeds → `PENDING` and session revocation; another account's session, used, superseded, expired, and malformed tokens fail; wrong password returns `400` and the fifth invalidates the link; `MANDATORY` `PENDING` TOTP policy returns `ENROLLMENT_REQUIRED`.
 4. **Restrictions:** Every non-allowed endpoint returns `403 EMAIL_NOT_VERIFIED`; Admin role assignment returns `409`; delete only for unverified accounts.
 5. **Resend & expiry:** Previous link invalid after resend; 1/min and 5/day limits (clock injected via `java.time.Clock`); purge job deletes only expired unverified accounts; re-signup replacement.
 6. **Failure paths:** GreenMail stopped → signup returns `503` with a readable message, no user row, and one committed `EMAIL_DELIVERY_FAILURE` notification.
