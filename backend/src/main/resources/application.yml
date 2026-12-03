@@ -50,6 +50,17 @@ app:
       name: ${APP_BOOTSTRAP_ADMIN_NAME:System Admin}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  security:
+    signup:
+      allowed-email-domains: ${APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS:}
+    totp:
+      policy:
+        admin: ${APP_SECURITY_TOTP_POLICY_ADMIN:OPTIONAL}
+        manager: ${APP_SECURITY_TOTP_POLICY_MANAGER:OPTIONAL}
+        recruit: ${APP_SECURITY_TOTP_POLICY_RECRUIT:OPTIONAL}
+      issuer: ${APP_SECURITY_TOTP_ISSUER:Onboarding-Diary}
+      encryption-key: ${APP_SECURITY_TOTP_ENCRYPTION_KEY:}
+      reset-email: ${APP_SECURITY_TOTP_RESET_EMAIL:}
   business-time-zone: ${APP_BUSINESS_TIME_ZONE:UTC}
   public-base-url: ${APP_PUBLIC_BASE_URL:}
   cleanup:

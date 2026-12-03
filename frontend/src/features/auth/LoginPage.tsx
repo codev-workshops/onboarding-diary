@@ -13,9 +13,17 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { login } from '../../api/authApi';
-import { extractErrorMessage } from '../../api/client';
+import { login, verifyLogin, type AuthResponse } from '../../api/authApi';
+import { extractErrorCode, extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { landingPathFor, setLoginChallenge } from '../../auth/loginChallenge';
+import {
+  VerificationCodeField,
+  emptyVerification,
+  isVerificationComplete,
+  toPayload,
+  type VerificationValue,
+} from '../twofactor/VerificationCodeField';
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'Email is required').email('Enter a valid email address'),
@@ -28,6 +36,10 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { user, setSession } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [verification, setVerification] = useState<VerificationValue>(emptyVerification);
+  const [verifying, setVerifying] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   const {
     register,
@@ -39,19 +51,126 @@ export function LoginPage() {
   });
 
   if (user) {
-    return <Navigate to={user.role === 'PENDING' ? '/account' : '/dashboard'} replace />;
+    return <Navigate to={landingPathFor(user.role)} replace />;
   }
+
+  const finish = (result: AuthResponse) => {
+    setLoginChallenge(null);
+    setSession(result.token, result.user);
+    navigate(landingPathFor(result.user.role), {
+      replace: true,
+      state:
+        result.recoveryCodesRemaining !== undefined
+          ? { recoveryCodesRemaining: result.recoveryCodesRemaining }
+          : undefined,
+    });
+  };
+
+  const backToPassword = (message: string | null) => {
+    setChallengeToken(null);
+    setVerification(emptyVerification);
+    setCodeError(null);
+    setServerError(message);
+  };
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
       const result = await login(values);
-      setSession(result.token, result.user);
-      navigate(result.user.role === 'PENDING' ? '/account' : '/dashboard', { replace: true });
+      if (result.status === 'TOTP_REQUIRED' && result.challengeToken) {
+        setChallengeToken(result.challengeToken);
+        setVerification(emptyVerification);
+        setCodeError(null);
+        return;
+      }
+      if (result.status === 'ENROLLMENT_REQUIRED' && result.challengeToken) {
+        setLoginChallenge({
+          token: result.challengeToken,
+          expiresAt: result.challengeExpiresAt,
+          email: values.email.trim(),
+        });
+        navigate('/login/enroll', { replace: true });
+        return;
+      }
+      finish(result);
     } catch (err) {
       setServerError(extractErrorMessage(err, 'Unable to sign in. Please check your credentials.'));
     }
   };
+
+  const onVerify = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!challengeToken) {
+      return;
+    }
+    if (!isVerificationComplete(verification)) {
+      setCodeError(
+        verification.useRecovery ? 'Enter a recovery code like XXXXX-XXXXX.' : 'Enter the 6-digit code.',
+      );
+      return;
+    }
+    setVerifying(true);
+    setCodeError(null);
+    try {
+      finish(await verifyLogin({ challengeToken, ...toPayload(verification) }));
+    } catch (err) {
+      if (extractErrorCode(err) === 'MFA_CHALLENGE_INVALID') {
+        backToPassword(extractErrorMessage(err, 'Your sign-in session has expired. Please sign in again.'));
+      } else {
+        setCodeError(extractErrorMessage(err, 'The verification code is invalid or has expired.'));
+      }
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  if (challengeToken) {
+    return (
+      <Box
+        sx={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          bgcolor: 'background.default',
+          p: 2,
+        }}
+      >
+        <Paper sx={{ width: '100%', maxWidth: 420, p: 4 }}>
+          <Stack spacing={2.5} component="form" onSubmit={(e) => void onVerify(e)} noValidate>
+            <Box>
+              <Typography variant="h5" color="primary" gutterBottom>
+                Onboarding Diary
+              </Typography>
+              <Typography variant="h6">Two-factor verification</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {verification.useRecovery
+                  ? 'Enter one of your unused recovery codes.'
+                  : 'Enter the 6-digit code from your authenticator app (Onboarding-Diary).'}
+              </Typography>
+            </Box>
+            <VerificationCodeField
+              value={verification}
+              onChange={(v) => {
+                setVerification(v);
+                setCodeError(null);
+              }}
+              autoFocus
+              disabled={verifying}
+              error={Boolean(codeError)}
+              helperText={codeError ?? '5 attempts · expires in 5 minutes'}
+            />
+            <Button type="submit" variant="contained" size="large" fullWidth disabled={verifying}>
+              {verifying ? 'Verifying...' : 'Verify'}
+            </Button>
+            <Button onClick={() => backToPassword(null)} disabled={verifying}>
+              Back to sign in
+            </Button>
+          </Stack>
+        </Paper>
+      </Box>
+    );
+  }
 
   return (
     <Box

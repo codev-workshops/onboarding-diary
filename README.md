@@ -71,6 +71,11 @@ To reset local data, stop the backend and delete `backend/data/`.
 | `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | empty | Required when SMTP is configured; the password is never logged or returned |
 | `APP_MAIL_FROM_ADDRESS` / `APP_MAIL_FROM_NAME` | empty / `Onboarding Diary` | Sender address is required when SMTP is configured |
 | `APP_MAIL_HEALTH_CHECK_INTERVAL` | `PT15M` | SMTP connectivity check interval (minimum `PT1M`); also runs at startup |
+| `APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS` | empty (all domains) | Comma-separated exact domains for sign-up, e.g. `acme.io,acme.com`; subdomains are not included |
+| `APP_SECURITY_TOTP_POLICY_ADMIN` / `_MANAGER` / `_RECRUIT` | `OPTIONAL` | Two-factor policy per role: `NOT_AVAILABLE`, `OPTIONAL` or `MANDATORY` |
+| `APP_SECURITY_TOTP_ISSUER` | `Onboarding-Diary` | Name shown in authenticator apps |
+| `APP_SECURITY_TOTP_ENCRYPTION_KEY` | dev-only key | **Required** outside `dev`/`test`; Base64 of 32 random bytes (`openssl rand -base64 32`). Changing it invalidates existing enrollments |
+| `APP_SECURITY_TOTP_RESET_EMAIL` | empty | Emergency reset: removes this user's two-factor at startup and signs them out; unset it afterwards |
 
 ### PostgreSQL or MariaDB
 
@@ -82,6 +87,7 @@ cd backend
 
 # Replace every <...> value; never reuse the example or dev defaults on a reachable server.
 export APP_JWT_SECRET="$(openssl rand -base64 48)"
+export APP_SECURITY_TOTP_ENCRYPTION_KEY="$(openssl rand -base64 32)"   # keep it: changing it breaks enrollments
 export APP_BOOTSTRAP_ADMIN_EMAIL='<admin-email>'
 export APP_BOOTSTRAP_ADMIN_PASSWORD='<strong-unique-password>'
 export DB_USERNAME='<db-user>' DB_PASSWORD='<db-password>'

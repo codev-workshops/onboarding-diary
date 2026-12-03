@@ -6,6 +6,8 @@ import com.onboardingdiary.dto.AuthResponse;
 import com.onboardingdiary.dto.ChangePasswordRequest;
 import com.onboardingdiary.dto.UpdateProfileRequest;
 import com.onboardingdiary.dto.UserProfileResponse;
+import com.onboardingdiary.dto.VerificationRequest;
+import com.onboardingdiary.exception.CommittingApiException;
 import com.onboardingdiary.exception.BadRequestException;
 import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.NotFoundException;
@@ -29,6 +31,7 @@ public class AccountService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final UserMapper userMapper;
+    private final TwoFactorService twoFactorService;
 
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
@@ -57,7 +60,7 @@ public class AccountService {
         return userMapper.toProfileResponse(saved);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, noRollbackFor = CommittingApiException.class)
     public AuthResponse changePassword(UUID userId, ChangePasswordRequest request) {
         if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new BadRequestException("PASSWORD_TOO_LONG", "New password must not exceed 72 bytes.");
@@ -67,6 +70,9 @@ public class AccountService {
 
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new BadRequestException("INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+        if (twoFactorService.isActive(user)) {
+            twoFactorService.requireStepUp(user, new VerificationRequest(request.code(), request.recoveryCode()));
         }
 
         Instant newCutoff = businessTime.now().plusMillis(1);

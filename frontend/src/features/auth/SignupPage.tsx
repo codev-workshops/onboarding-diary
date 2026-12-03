@@ -14,8 +14,9 @@ import {
   Typography,
 } from '@mui/material';
 import { signup } from '../../api/authApi';
-import { extractErrorMessage } from '../../api/client';
+import { extractErrorCode, extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { setLoginChallenge } from '../../auth/loginChallenge';
 
 const signupSchema = z
   .object({
@@ -49,6 +50,7 @@ export function SignupPage() {
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -63,9 +65,22 @@ export function SignupPage() {
         email: values.email.trim(),
         password: values.password,
       });
+      if (result.status === 'ENROLLMENT_REQUIRED' && result.challengeToken) {
+        setLoginChallenge({
+          token: result.challengeToken,
+          expiresAt: result.challengeExpiresAt,
+          email: values.email.trim(),
+        });
+        navigate('/login/enroll', { replace: true });
+        return;
+      }
       setSession(result.token, result.user);
       navigate('/account', { replace: true });
     } catch (err) {
+      if (extractErrorCode(err) === 'EMAIL_DOMAIN_NOT_ALLOWED') {
+        setError('email', { message: extractErrorMessage(err) });
+        return;
+      }
       setServerError(extractErrorMessage(err, 'Unable to create account. Please try again.'));
     }
   };

@@ -19,6 +19,7 @@ public record AdminUserResponse(
         LocalDate startDate,
         long activeReportCount,
         long version,
-        Instant createdAt
+        Instant createdAt,
+        boolean twoFactorEnrolled
 ) {
 }

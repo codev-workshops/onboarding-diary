@@ -17,3 +17,5 @@ databaseChangeLog:
       file: db/changelog/008-create-note-tags.yaml
   - include:
       file: db/changelog/009-create-admin-notifications.yaml
+  - include:
+      file: db/changelog/010-create-two-factor.yaml

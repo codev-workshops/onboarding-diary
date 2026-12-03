@@ -10,6 +10,10 @@ spring:
       path: /h2-console
 
 app:
+  security:
+    totp:
+      # Local-only key; set APP_SECURITY_TOTP_ENCRYPTION_KEY everywhere else.
+      encryption-key: ${APP_SECURITY_TOTP_ENCRYPTION_KEY:vP+qe8EhCU3Auis62qSQufO+vsTmBHHiNEVgzJqd+cw=}
   jwt:
     secret: ${APP_JWT_SECRET:dev-only-onboarding-diary-jwt-secret-key-min-256-bits-32-chars!!}
   bootstrap:

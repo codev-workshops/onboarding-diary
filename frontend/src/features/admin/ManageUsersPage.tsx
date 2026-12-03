@@ -39,6 +39,8 @@ import type { AccountStatus, ApiErrorEnvelope, PageResponse, UserRole } from '..
 import { MultiToggleFilter } from '../../components/MultiToggleFilter';
 import { StatusChip } from '../../components/StatusChip';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
+import { useAuth } from '../../auth/AuthContext';
+import { ResetTwoFactorDialog } from './ResetTwoFactorDialog';
 
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
   { value: 'PENDING', label: 'Pending' },
@@ -81,6 +83,10 @@ export function ManageUsersPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [editConflict, setEditConflict] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const { user: currentUser } = useAuth();
+  const [resetTarget, setResetTarget] = useState<AdminUserItem | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   // Disable User / Handover Modal state
   const [disablingUser, setDisablingUser] = useState<AdminUserItem | null>(null);
@@ -256,6 +262,11 @@ export function ManageUsersPage() {
       </Box>
 
       {pageError && <Alert severity="error">{pageError}</Alert>}
+      {resetNotice && (
+        <Alert severity="success" onClose={() => setResetNotice(null)}>
+          {resetNotice}
+        </Alert>
+      )}
 
       <Paper sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25 }}>
@@ -324,19 +335,20 @@ export function ManageUsersPage() {
                 <TableCell>Status</TableCell>
                 <TableCell>Department</TableCell>
                 <TableCell>Manager</TableCell>
+                <TableCell>2FA</TableCell>
                 <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                     <CircularProgress size={24} />
                   </TableCell>
                 </TableRow>
               ) : !data || data.content.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                     <Typography variant="body2" color="text.secondary">
                       No users match your current filters.
                     </Typography>
@@ -355,11 +367,21 @@ export function ManageUsersPage() {
                     </TableCell>
                     <TableCell>{u.departmentName ?? '—'}</TableCell>
                     <TableCell>{u.managerName ?? '—'}</TableCell>
+                    <TableCell>
+                      <Typography variant="body2" color={u.twoFactorEnrolled ? 'success.main' : 'text.secondary'}>
+                        {u.twoFactorEnrolled ? 'Enrolled' : 'Not enrolled'}
+                      </Typography>
+                    </TableCell>
                     <TableCell align="right">
                       <Stack direction="row" spacing={1} justifyContent="flex-end">
                         <Button size="small" variant="outlined" onClick={() => openEdit(u)}>
                           Edit
                         </Button>
+                        {u.twoFactorEnrolled && u.id !== currentUser?.id && (
+                          <Button size="small" variant="outlined" color="warning" onClick={() => setResetTarget(u)}>
+                            Reset 2FA
+                          </Button>
+                        )}
                         {u.accountStatus === 'ACTIVE' ? (
                           <Button
                             size="small"
@@ -553,6 +575,15 @@ export function ManageUsersPage() {
           </Button>
         </DialogActions>
       </Dialog>
+      <ResetTwoFactorDialog
+        target={resetTarget}
+        onClose={() => setResetTarget(null)}
+        onDone={(name) => {
+          setResetTarget(null);
+          setResetNotice(`Two-factor authentication was reset for ${name}. They have been signed out everywhere.`);
+          void loadUsers();
+        }}
+      />
     </Stack>
   );
 }

@@ -1,0 +1,193 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-create-two-factor
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: user_totp
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: secret_encrypted
+                  type: varchar(255)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: enrolled_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: last_used_step
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pending_secret_encrypted
+                  type: varchar(255)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: pending_expires_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: step_up_failures
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_user_totp_user
+            baseTableName: user_totp
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: user_totp
+            indexName: uk_user_totp_user
+            unique: true
+            columns:
+              - column:
+                  name: user_id
+        - createTable:
+            tableName: user_recovery_codes
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: code_hash
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: used_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_user_recovery_codes_user
+            baseTableName: user_recovery_codes
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: user_recovery_codes
+            indexName: idx_user_recovery_codes_user
+            columns:
+              - column:
+                  name: user_id
+        - createTable:
+            tableName: mfa_challenges
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: token_hash
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: purpose
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pending_secret_encrypted
+                  type: varchar(255)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: failed_attempts
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consumed_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_mfa_challenges_user
+            baseTableName: mfa_challenges
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - createIndex:
+            tableName: mfa_challenges
+            indexName: uk_mfa_challenges_token_hash
+            unique: true
+            columns:
+              - column:
+                  name: token_hash
+        - createIndex:
+            tableName: mfa_challenges
+            indexName: idx_mfa_challenges_expires
+            columns:
+              - column:
+                  name: expires_at
