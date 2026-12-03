@@ -103,7 +103,9 @@ public class AuthService {
     @Transactional(rollbackFor = Exception.class)
     public AuthResponse login(LoginRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        // Locked so an Admin password change can't land between this check and the challenge it issues.
+        User user = userRepository.findIdByEmail(normalizedEmail)
+                .flatMap(userRepository::findByIdForUpdate)
                 .orElseThrow(() -> new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password."));
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())
@@ -147,9 +149,12 @@ public class AuthService {
     /** Forced password change at sign-in (US-52); no session exists until it completes. */
     @Transactional(rollbackFor = Exception.class)
     public AuthResponse completePasswordChange(LoginPasswordChangeRequest request) {
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BadRequestException("PASSWORD_TOO_LONG", "New password must not exceed 72 bytes.");
+        }
         MfaChallenge challenge = challengeService.requireActive(
                 request.challengeToken(), MfaChallengePurpose.PASSWORD_CHANGE);
-        User user = activeUser(challenge.getUserId());
+        User user = lockedActiveUser(challenge.getUserId());
         challengeService.requireIssuedAfterCutoff(challenge, user.getTokensValidAfter());
         if (!user.isMustChangePassword()) {
             throw MfaChallengeService.invalid();
@@ -198,7 +203,7 @@ public class AuthService {
     @Transactional(rollbackFor = Exception.class, noRollbackFor = CommittingApiException.class)
     public AuthResponse verifyLogin(LoginVerifyRequest request) {
         MfaChallenge challenge = challengeService.requireActive(request.challengeToken(), MfaChallengePurpose.LOGIN_VERIFY);
-        User user = activeUser(challenge.getUserId());
+        User user = lockedActiveUser(challenge.getUserId());
         challengeService.requireIssuedAfterCutoff(challenge, user.getTokensValidAfter());
         if (!twoFactorService.isActive(user)) {
             throw MfaChallengeService.invalid();

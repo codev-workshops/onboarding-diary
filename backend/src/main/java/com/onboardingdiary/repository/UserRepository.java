@@ -26,6 +26,9 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     @EntityGraph(attributePaths = {"department", "manager"})
     Optional<User> findByEmailIgnoreCase(String email);
 
+    @Query("select u.id from User u where lower(u.email) = lower(:email)")
+    Optional<UUID> findIdByEmail(@Param("email") String email);
+
     @Override
     @EntityGraph(attributePaths = {"department", "manager"})
     Page<User> findAll(Specification<User> spec, Pageable pageable);
