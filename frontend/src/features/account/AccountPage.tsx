@@ -33,7 +33,7 @@ const passwordSchema = z
     newPassword: z
       .string()
       .min(8, 'New password must be at least 8 characters')
-      .max(128, 'New password must be at most 128 characters')
+      .max(72, 'New password must be at most 72 characters')
       .regex(/[A-Za-z]/, 'New password must include at least one letter')
       .regex(/\d/, 'New password must include at least one number'),
     confirmNewPassword: z.string().min(1, 'Please confirm your new password'),

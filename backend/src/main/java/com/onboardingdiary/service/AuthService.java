@@ -6,6 +6,7 @@ import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.AuthResponse;
 import com.onboardingdiary.dto.LoginRequest;
 import com.onboardingdiary.dto.SignupRequest;
+import com.onboardingdiary.exception.BadRequestException;
 import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
@@ -13,6 +14,7 @@ import com.onboardingdiary.exception.UnauthorizedException;
 import com.onboardingdiary.mapper.UserMapper;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.JwtService;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -33,6 +35,9 @@ public class AuthService {
 
     @Transactional(rollbackFor = Exception.class)
     public AuthResponse signup(SignupRequest request) {
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BadRequestException("PASSWORD_TOO_LONG", "Password must not exceed 72 bytes.");
+        }
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ConflictException("EMAIL_ALREADY_REGISTERED", "An account with this email already exists.");

@@ -29,7 +29,7 @@ const signupSchema = z
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')
-      .max(128, 'Password must be at most 128 characters')
+      .max(72, 'Password must be at most 72 characters')
       .regex(/[A-Za-z]/, 'Password must include at least one letter')
       .regex(/\d/, 'Password must include at least one number'),
     confirmPassword: z.string().min(1, 'Please confirm your password'),

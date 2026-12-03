@@ -9,8 +9,8 @@ public record ChangePasswordRequest(
 
         @NotBlank(message = "New password is required")
         @Pattern(
-                regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,128}$",
-                message = "New password must be at least 8 characters and include at least one letter and one number."
+                regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,72}$",
+                message = "New password must be 8 to 72 characters and include at least one letter and one number."
         )
         String newPassword
 ) {

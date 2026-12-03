@@ -17,8 +17,8 @@ public record SignupRequest(
 
         @NotBlank(message = "Password is required")
         @Pattern(
-                regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,128}$",
-                message = "Password must be at least 8 characters and include at least one letter and one number."
+                regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,72}$",
+                message = "Password must be 8 to 72 characters and include at least one letter and one number."
         )
         String password
 ) {
