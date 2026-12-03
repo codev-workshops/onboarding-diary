@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -71,7 +72,7 @@ public class TaskIssueLinkService {
     }
 
     /** {@code POST /api/tasks/{id}/links}. Returns the task id. */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public UUID linkFromTask(AuthenticatedUser user, UUID taskId, LinkIssueRequest request) {
         if (exactlyOne(request.issueId(), request.newIssue(), "issueId", "newIssue")) {
             link(user, taskId, request.issueId(), Side.TASK, request.version());
@@ -85,7 +86,7 @@ public class TaskIssueLinkService {
     }
 
     /** {@code POST /api/issues/{id}/links}. Returns the issue id. */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public UUID linkFromIssue(AuthenticatedUser user, UUID issueId, LinkTaskRequest request) {
         if (exactlyOne(request.taskId(), request.newTask(), "taskId", "newTask")) {
             link(user, request.taskId(), issueId, Side.ISSUE, request.version());
@@ -99,13 +100,13 @@ public class TaskIssueLinkService {
     }
 
     /** {@code DELETE /api/tasks/{id}/links/{issueId}} (version = task version). */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void unlinkFromTask(AuthenticatedUser user, UUID taskId, UUID issueId, Long version) {
         unlink(user, taskId, issueId, Side.TASK, version);
     }
 
     /** {@code DELETE /api/issues/{id}/links/{taskId}} (version = issue version). */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void unlinkFromIssue(AuthenticatedUser user, UUID issueId, UUID taskId, Long version) {
         unlink(user, taskId, issueId, Side.ISSUE, version);
     }
@@ -116,11 +117,18 @@ public class TaskIssueLinkService {
     private record Locked(Task task, Issue issue) {}
 
     /**
-     * ADR-29 lock order: issue first, then task. Both rows are locked before any plain read so that
-     * snapshot-isolating engines (MariaDB 11.6+) never see a row change after the transaction's read view.
-     * Scope checks run on the locked rows, starting with the record of the page the request came from.
+     * Scope is checked on unlocked reads first, so a request for another recruit's records never locks them.
+     * Then ADR-29 lock order: issue first, then task, and the checks are repeated on the locked rows.
+     * Callers run in READ COMMITTED so the blocking recompute sees issues resolved by concurrent requests.
      */
     private Locked lockPair(AuthenticatedUser user, UUID taskId, UUID issueId, Side side, Long version) {
+        if (side == Side.TASK) {
+            checkVersion(version, linkableTask(user, taskId).getVersion(), "task");
+            requireVisible(user, issueRepository.findWithRelationsById(issueId));
+        } else {
+            checkVersion(version, linkableIssue(user, issueId).getVersion(), "issue");
+            linkableTask(user, taskId);
+        }
         Optional<Issue> issue = issueRepository.findByIdForUpdate(issueId);
         Optional<Task> task = taskRepository.findAllByIdForUpdate(List.of(taskId)).stream().findFirst();
         if (side == Side.TASK) {

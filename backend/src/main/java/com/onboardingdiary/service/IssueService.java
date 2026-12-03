@@ -33,6 +33,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -154,7 +155,8 @@ public class IssueService {
         return toResponse(saved);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    // READ COMMITTED: the blocking recompute must see links and issues committed by concurrent requests.
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public IssueResponse updateIssue(AuthenticatedUser currentUser, UUID issueId, UpdateIssueRequest request) {
         if (currentUser.role() != UserRole.RECRUIT) {
             throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can modify onboarding issues.");

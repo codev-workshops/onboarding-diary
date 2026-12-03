@@ -40,6 +40,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -203,7 +204,8 @@ public class TaskService {
         return taskRepository.saveAndFlush(task);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    // READ COMMITTED: the blocking recompute must see links and issues committed by concurrent requests.
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public TaskResponse updateTask(AuthenticatedUser currentUser, UUID taskId, UpdateTaskRequest request) {
         if (currentUser.role() != UserRole.RECRUIT && currentUser.role() != UserRole.MANAGER) {
             throw new ForbiddenException("TASK_UPDATE_NOT_ALLOWED", "Only recruits and managers can modify onboarding tasks.");

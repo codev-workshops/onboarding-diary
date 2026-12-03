@@ -30,10 +30,13 @@ import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.JwtService;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -420,6 +423,49 @@ class TaskIssueLinkIntegrationTest {
                 pool.shutdownNow();
             }
             assertThat(reload(task).getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        }
+    }
+
+    @Test
+    void concurrentResolveOfBothLinkedIssuesUnblocksTask() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            Task task = task(recruit, recruit, TaskStatus.IN_PROGRESS);
+            Issue first = issue(recruit, IssueStatus.OPEN);
+            Issue second = issue(recruit, IssueStatus.OPEN);
+            linkFromTask(task, Map.of("issueId", first.getId())).andExpect(status().isOk());
+            linkFromTask(task, Map.of("issueId", second.getId())).andExpect(status().isOk());
+            assertThat(reload(task).getStatus()).isEqualTo(TaskStatus.BLOCKED);
+
+            CountDownLatch start = new CountDownLatch(1);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            Map<UUID, Integer> results = new ConcurrentHashMap<>();
+            try {
+                List<Future<?>> futures = new ArrayList<>();
+                for (Issue issue : List.of(first, second)) {
+                    long version = issueRepository.findById(issue.getId()).orElseThrow().getVersion();
+                    futures.add(pool.submit(() -> {
+                        start.await();
+                        results.put(issue.getId(), mockMvc.perform(patch("/api/issues/{id}", issue.getId())
+                                        .header("Authorization", bearer(recruit))
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(json(Map.of("status", "RESOLVED", "resolutionNotes", "Fixed",
+                                                "version", version))))
+                                .andReturn().getResponse().getStatus());
+                        return null;
+                    }));
+                }
+                start.countDown();
+                for (Future<?> future : futures) {
+                    future.get(30, TimeUnit.SECONDS);
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+            assertThat(results.values()).allMatch(code -> code == 200 || code == 409);
+            boolean anyOpen = List.of(first, second).stream()
+                    .map(issue -> issueRepository.findById(issue.getId()).orElseThrow().getStatus())
+                    .anyMatch(s -> s != IssueStatus.RESOLVED);
+            assertThat(reload(task).getStatus()).isEqualTo(anyOpen ? TaskStatus.BLOCKED : TaskStatus.IN_PROGRESS);
         }
     }
 
