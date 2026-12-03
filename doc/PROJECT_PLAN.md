@@ -1,7 +1,7 @@
-# Onboarding Diary Application — V1 Project Plan (Epics & User Stories)
+# Onboarding Diary Application — Project Plan (V1 & V2 Epics & User Stories)
 
 **Status:** Approved (Finalized for Development)  
-**Scope:** V1 Release (all V2/V3 items explicitly excluded)  
+**Scope:** Part A — V1 Release (delivered). Part B — approved V2 scope (Sections 6–10).  
 **Baselines:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md) · [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md) · [`doc/UX.md`](./UX.md) · [`doc/ux-prototype.html`](./ux-prototype.html)  
 **Branching Strategy:** `feature/rakhitha/<epic-slug>` → PR into `rakhitha/main` *(repository `main` is never modified)*
 
@@ -183,3 +183,163 @@ Each Milestone/Epic will be delivered on its own branch (`feature/rakhitha/<epic
 4. `feature/rakhitha/tasks` (Epic 3) & `feature/rakhitha/issues` (Epic 4) → PR → `rakhitha/main`
 5. `feature/rakhitha/feedback` (Epic 5) & `feature/rakhitha/notes` (Epic 6) → PR → `rakhitha/main`
 6. `feature/rakhitha/dashboard-reports` (Epic 7, Epic 8, Epic 9) → PR → `rakhitha/main`
+
+---
+
+# Part B — V2 Project Plan (Approved Scope)
+
+**Status:** Approved scope; ready for development  
+**Baselines:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md) Sections 11.1–11.21 · [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md) Sections 15–22 · [`doc/UX.md`](./UX.md) · [`doc/ux-v2-prototype.html`](./ux-v2-prototype.html)  
+**Branching:** `feature/rakhitha/<epic-slug>` → PR into `rakhitha/main`; one Liquibase changeset per PR, numbered in merge order.
+
+
+## 6. V2 Summary & Milestones
+
+V2 is **8 Epics** (**44 stories**, **131 points**) in the seven phases of ARCHITECTURE Section 21.5. Each milestone leaves `rakhitha/main` releasable.
+
+
+| Milestone | Epics | Stories | Points | Exit Criteria |
+|---|---|---:|---:|---|
+| **M6 — V2 Platform & Two-Factor** | Epic 10, Epic 11 | 16 | 43 | Mail gateway, notifications, SMTP monitor; domain rule and full TOTP flows |
+| **M7 — Account Recovery & User Detail** | Epic 12 | 12 | 29 | Verification, password reset, temporary passwords, User Account Detail |
+| **M8 — Reference Data & Task Model** | Epic 13, Epic 14 | 4 | 16 | Admin departments/categories; creator/assignee refactor passes full regression |
+| **M9 — Work Management** | Epic 15 | 7 | 31 | Links (both sides), Blocked, Manager tasks, due dates/time, comments, history, board |
+| **M10 — Dashboard V2 & Release** | Epic 16, Epic 17 | 5 | 12 | System row and counters; V2 E2E and database matrix green; docs updated |
+| **Total (V2)** | **8 Epics** | **44** | **131** | **V2 on `rakhitha/main`** |
+
+```mermaid
+flowchart LR
+    M6["M6: Platform & 2FA\n(Epic 10, 11)"] --> M7["M7: Account Recovery\n(Epic 12)"]
+    M8["M8: Reference Data & Task Model\n(Epic 13, 14)"] --> M9["M9: Work Management\n(Epic 15)"]
+    M7 --> M10["M10: Dashboard V2 & Release\n(Epic 16, 17)"]
+    M9 --> M10
+```
+
+M8 has no dependency on M6/M7 and can run in parallel. Epic 14 lands alone (intentional compile break, Section 20.1) before any Epic 15 story starts.
+
+## 7. V2 Definition of Done (in addition to Section 2)
+
+1. **Clock & time zone:** no direct `Instant.now()` / `LocalDate.now()` in services; tests use a fixed `Clock`.
+2. **Mail:** every send goes through `MailGateway`; failures create an Admin notification; GreenMail covers success and failure.
+3. **Secrets:** no secret, hash, token or recovery code in logs, notifications, audit rows or DTOs; sensitive responses send `Cache-Control: no-store`.
+4. **Liquibase:** new changeset per PR, portable types, verified on H2, PostgreSQL and MariaDB.
+5. **Scope & privacy:** task scope uses `assignee`; draft/private rules apply to links, comments, history and time entries.
+6. **Messages:** dead-end states end with "Contact an administrator for help." and never show Admin emails.
+7. **UX parity:** screens match `doc/ux-v2-prototype.html`.
+
+## 8. V2 Epic & User Story Breakdown
+
+Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are delivery stories without a requirements ID.
+
+
+### Epic 10 — V2 Platform: Clock, Mail Gateway, Purge Job & Admin Notifications (17 pts)
+*Branch:* `feature/rakhitha/v2-platform` · *Phase:* 1 · *Architecture:* Sections 16, 21 (ADR-23–27)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **V2PLAT-01** | **Clock & Business Time Zone:** As a developer, all time rules read an injected `Clock` and `APP_BUSINESS_TIME_ZONE` (default `UTC`). | 2 | — | **BE:** `Clock` bean, `app.business-time-zone`; refactor V1 `Instant.now()` call sites. **Test:** fixed-clock tests. |
+| **V2PLAT-02** | **SMTP Configuration & Mail Gateway:** As an operator, I configure SMTP (host, port, user, password, from, sender name, `NONE`/`SSL`/`STARTTLS`, 30 s timeout); all mail goes through one gateway. | 5 | V2PLAT-01 | **BE:** `MailProperties` validation, `MailGateway.sendNow` (3-permit bulkhead, 2 s wait) and `sendAfterCommit` (`mailExecutor`), templates. **Test:** GreenMail, bulkhead saturation. |
+| **V2PLAT-03** | **Expired Data Purge Job:** As an operator, expired verification accounts, challenges, reset tokens and TOTP setups are removed by one hourly job. | 2 | V2PLAT-01 | **BE:** `ExpiredDataPurgeJob`, one transaction per step, INFO summary. **Test:** fixed-clock purge cases. |
+| **US-48** | **Admin Notifications:** As an Admin, I review, acknowledge and delete system notifications; nav badge shows the unacknowledged count. | 5 | V2PLAT-02 | **BE:** `admin_notifications` table, `AdminNotificationService.record` (`REQUIRES_NEW`), list/ack/ack-all/delete. **FE:** `/admin/notifications`, nav badge. |
+| **US-47** | **SMTP Connectivity Monitoring:** As an Admin, I am warned when the mail server is unreachable. | 3 | US-48 | **BE:** `SmtpHealthMonitor` (startup + `PT15M`), notification on transition to failed. **FE:** warning banner data for the System row. |
+
+### Epic 11 — Allowed Signup Domains & TOTP Two-Factor (26 pts)
+*Branch:* `feature/rakhitha/v2-totp` · *Phase:* 2 · *Architecture:* Section 15 (ADR-11–16)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-29** | **Allowed Signup Email Domains:** exact, case-insensitive domain list checked at signup only. | 2 | — | **BE:** `SecurityPolicyProperties`, signup check before duplicate check. **FE:** signup field error. |
+| **US-30** | **Per-Role TOTP Policy Configuration:** `NOT_AVAILABLE`/`OPTIONAL`/`MANDATORY` per role; issuer `Onboarding-Diary`. | 2 | — | **BE:** properties, `TotpPolicyResolver` (incl. `PENDING` rule). |
+| **US-31** | **Optional Self-Enrollment:** enroll from Account with QR code, confirm code, 10 recovery codes. | 5 | US-30 | **BE:** `009-create-two-factor`, `SecretCipher`, `TwoFactorService` enrollment, `no-store` headers. **FE:** `TwoFactorCard`, 3-step `EnrollTotpDialog` (`qrcode.react`, .txt download). |
+| **US-32** | **Mandatory Enrollment:** forced enrollment at signup/login when policy is mandatory. | 3 | US-31, US-33 | **BE:** `ENROLLMENT_REQUIRED` challenge. **FE:** `/login/enroll`. |
+| **US-33** | **Login with TOTP or Recovery Code:** second sign-in step with replay protection and 5-attempt limit. | 5 | US-31 | **BE:** `mfa_challenges`, `MfaChallengeService`, conditional updates. **FE:** `TotpVerifyStep`, `VerificationCodeField`. |
+| **US-34** | **Change Device** | 2 | US-31 | **BE/FE:** pending secret swap, `ChangeDeviceDialog`. |
+| **US-35** | **Manage Recovery Codes:** count and regenerate. | 2 | US-31 | **BE/FE:** `RecoveryCodeService`, `RecoveryCodesDialog`. |
+| **US-36** | **Unenroll When Optional** | 1 | US-31 | **BE:** `409 TOTP_UNENROLL_NOT_ALLOWED` under mandatory. |
+| **US-37** | **TOTP on Change Password** | 1 | US-33 | **BE:** step-up in `AccountService.changePassword`; 5 failures revoke sessions. |
+| **US-38** | **Admin Reset of Another User's TOTP:** with Admin re-authentication. | 2 | US-33 | **BE:** `POST /api/admin/users/{id}/totp/reset`. **FE:** `ResetTwoFactorDialog`. |
+| **US-39** | **Operations Emergency Reset:** `APP_SECURITY_TOTP_RESET_EMAIL` at startup. | 1 | US-31 | **BE:** `TotpResetRunner`. |
+
+### Epic 12 — Email Verification, Password Reset & User Account Detail (29 pts)
+*Branch:* `feature/rakhitha/v2-account-recovery` · *Phase:* 3 · *Architecture:* Sections 16, 17, 22 (ADR-17–22, 28–31)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-40** | **Email Verification Configuration:** disabled by default; requires SMTP and `app.public-base-url`. | 1 | V2PLAT-02 | **BE:** startup validation. |
+| **US-41** | **Signup into Email Verification:** new accounts start as `EMAIL_VERIFICATION`; send failure rolls back with `503 EMAIL_DELIVERY_FAILED`. | 3 | US-40, US-48 | **BE:** `010-create-email-verification`, `sendNow` in signup transaction. |
+| **US-42** | **Verify Email:** signed-in user opens link and re-enters password (5 wrong → link invalid). | 3 | US-41 | **BE:** `POST /api/account/verify-email`. **FE:** `/verify-email`. |
+| **US-43** | **Resend Verification Email:** 1/min, 5/day; deadline not extended. | 2 | US-41 | **BE/FE:** resend endpoint, Account banner action. |
+| **US-44** | **Unverified Account Expiry:** hard-delete after 24 h. | 1 | US-41, V2PLAT-03 | **BE:** purge step. |
+| **US-45** | **Admin Handling of Unverified Accounts:** filter, count, resend, delete; no role assignment. | 2 | US-41 | **BE:** `DELETE /api/admin/users/{id}` (unverified only). |
+| **US-46** | **Delivery Failure Handling:** human-readable error and Admin notification. | 1 | US-41, US-48 | **Test:** GreenMail stopped. |
+| **US-49** | **Request Password Reset:** generic response, limits, after-commit send. | 3 | V2PLAT-02 | **BE:** `011-create-password-reset`, `PasswordResetService`. **FE:** `/forgot-password`. |
+| **US-50** | **Reset Password via Link:** 30-min single-use link, TOTP if enrolled, sessions revoked, confirmation email. | 3 | US-49, US-33 | **FE:** `/reset-password`. |
+| **US-51** | **Admin Sets Temporary Password:** 24 h expiry, Admin re-authentication. | 2 | US-38 | **BE:** `setTemporaryPassword`. **FE:** Set password dialog. |
+| **US-52** | **Forced Password Change at Login:** `PASSWORD_CHANGE` challenge before any session. | 3 | US-51, US-33 | **FE:** Set New Password login step. |
+| **US-65** | **User Account Detail:** list-only Manage Users; `/admin/users/:id` holds all user actions. | 5 | US-38, US-45, US-51 | **BE:** `018-user-account-detail`, `AdminUserQueryService`, `GET /api/admin/users/{id}`. **FE:** `UserAccountDetailPage`, dialogs moved from list. |
+
+### Epic 13 — Admin-Managed Departments & Task Categories (8 pts)
+*Branch:* `feature/rakhitha/v2-reference-data` · *Phase:* 4 · *Architecture:* Section 19
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-54** | **Manage Departments:** create, rename, deactivate/reactivate, delete only when unused. | 3 | — | **BE:** `012-reference-data-admin`, `409 REFERENCE_DATA_IN_USE`, cache eviction. **FE:** `/admin/departments`. |
+| **US-55** | **Manage Task Categories:** global or department scope. | 3 | US-54 | **FE:** `/admin/task-categories`. |
+| **US-56** | **Category Choices for Tasks:** only active categories of active departments offered. | 2 | US-55 | **BE:** `TaskService` validation. **FE:** filtered category select, Inactive label. |
+
+### Epic 14 — Task Creator / Assignee Refactor (8 pts)
+*Branch:* `feature/rakhitha/v2-task-assignee` · *Phase:* 5 · *Architecture:* Section 20.1
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-57** | **Creator & Assignee:** rename `owner` → `creator`, add `assignee`; every task view, filter, dashboard, report and CSV scopes by assignee. | 8 | — | **BE:** `013-task-creator-assignee`, `ScopedDiaryEntry`, `TaskPermissionPolicy`. **FE:** types and filters. **Test:** full regression on H2/PostgreSQL/MariaDB; no `owner` left in task code. |
+
+### Epic 15 — Work Management & Collaboration (31 pts)
+*Branch:* `feature/rakhitha/v2-work-management` · *Phase:* 6 · *Architecture:* Sections 20, 21.3, 22 (ADR-28/29)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-59** | **Link & Block (both sides):** link from Task Details or Issue Details; open issue blocks task; resolving all unblocks to In Progress. | 8 | US-57 | **BE:** `014-task-issue-links`, `TaskIssueLinkService`, `TaskBlockingService`, issue-then-task lock order, `LINK_TARGET_CLOSED`. **FE:** `LinkRecordDialog`, `LinkedRecordsList`. |
+| **US-58** | **Manager-Assigned Task:** Manager creates `TODO` task for own recruit. | 3 | US-57, US-56 | **BE:** `assignee_id` on create, permissions. **FE:** Manager New Task form. |
+| **US-63** | **Due Dates & Time:** due date, estimate, time entries, overdue (red date; board badge), CSV columns. | 5 | US-57 | **BE:** `017-time-entries`, overdue query. **FE:** `TimeEntriesPanel`. |
+| **US-60** | **Comments:** flat, 2,000 chars, 15-min edit window. | 3 | US-57 | **BE:** `015-comments`. **FE:** `CommentsPanel`. |
+| **US-61** | **Manager Close:** Acknowledge & close Feedback and Shared Notes. | 2 | US-60 | **BE:** acknowledge endpoints. **FE:** dialog. |
+| **US-62** | **History:** append-only field history; draft-time rows only for creator. | 5 | US-57 | **BE:** `016-audit-events`, `AuditRecorder`, `DiaryChildCleaner`. **FE:** `HistoryTab`. |
+| **US-64** | **Kanban Board:** drag by state machine; Blocked drop opens link dialog; Manager/Admin read-only. | 5 | US-59, US-63 | **BE:** `GET /api/tasks/board`. **FE:** `@dnd-kit/core` board, List/Board toggle. |
+
+### Epic 16 — Dashboard V2 (5 pts)
+*Branch:* `feature/rakhitha/v2-dashboard` · *Phase:* 7 · *Architecture:* Sections 11.17–11.18, 18
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **DASH2-01** | **Admin System Row:** SMTP warning, Pending Accounts, Awaiting Email Verification and Unacknowledged Notifications above the filters; Manager row hidden. | 3 | US-47, US-48, US-41 | **BE:** system counters endpoint. **FE:** System row. |
+| **DASH2-02** | **Work Management Counters:** Blocked and Overdue cards honour filters. | 2 | US-59, US-63 | **BE/FE:** dashboard summary fields. |
+| **US-53** | **Dashboard Pie Charts** — *already delivered in PR #157 (`BreakdownPieChart`); keep current styling.* | 0 | — | Regression only. |
+
+### Epic 17 — V2 Integration, Verification & Release (7 pts)
+*Branch:* `feature/rakhitha/v2-release` · *Phase:* 7 · *Architecture:* Section 12.2, 15.10, 16.7, 17.6, 20.5, 22.7
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **V2QA-01** | **Cross-Feature E2E & Security Regression:** signup → verify → enroll → reset → Admin detail; task links and board; database matrix. | 5 | All V2 epics | **Test:** GreenMail E2E, H2/PostgreSQL/MariaDB Liquibase run, secret-free logs, `no-store` headers. |
+| **V2QA-02** | **V2 Docs & Release Notes:** configuration reference, operations runbook (SMTP, TOTP reset), updated prototype. | 2 | V2QA-01 | **Docs:** README, `doc/` updates. |
+
+## 9. V2 Risk Register
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| **Slow SMTP exhausts DB connections** (send inside signup transaction) | Medium | High | Mail bulkhead (3 permits, 2 s wait) and fast fail when SMTP is known down (ADR-23); load test in V2QA-01. |
+| **Creator/assignee rename misses a call site** | Medium | High | No `owner` alias on tasks, so compile and type errors find call sites; Epic 14 lands alone with full regression. |
+| **Deadlocks on link / resolve / publish** | Low | High | Single lock order: issue, then tasks by `id` (ADR-29); concurrency test in US-59. |
+| **Account takeover via recovery paths** | Low | High | Re-authentication, single-use expiring tokens, session revocation on every path (Section 21.4). |
+| **Liquibase drift across H2 / PostgreSQL / MariaDB** | Medium | Medium | Explicit `columnDataType` on renames; database matrix in every migration PR. |
+| **Lockout of the only Admin** (lost device and codes) | Low | High | `APP_SECURITY_TOTP_RESET_EMAIL` runbook (US-39, V2QA-02). |
+| **Accepted gaps** — no login rate limit; Admin security actions only in `INFO` logs | — | Medium | Recorded in ARCHITECTURE 21.4; revisit after V2. |
+
+## 10. V2 Execution & PR Cadence
+
+1. `feature/rakhitha/v2-platform` (Epic 10) → `feature/rakhitha/v2-totp` (Epic 11)
+2. `feature/rakhitha/v2-account-recovery` (Epic 12)
+3. In parallel with 1–2: `feature/rakhitha/v2-reference-data` (Epic 13) → `feature/rakhitha/v2-task-assignee` (Epic 14, alone)
+4. `feature/rakhitha/v2-work-management` (Epic 15; may split into links, Manager tasks, time, comments/history, board PRs)
+5. `feature/rakhitha/v2-dashboard` (Epic 16) → `feature/rakhitha/v2-release` (Epic 17)
