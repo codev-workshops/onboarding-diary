@@ -1173,3 +1173,64 @@ Each phase is one or more PRs into `rakhitha/main`, each with its own Liquibase 
 
 - `APP_BUSINESS_TIME_ZONE` — `UTC` (ADR-26).
 - Fixed (not configurable in V2): mail bulkhead 3 permits / 2 s wait, `mailExecutor` 2 threads / queue 100, on-demand SMTP probe at most once per minute.
+
+---
+
+## 22. V2 Architecture — UX Review Impacts
+
+The approved V2 mockups (`doc/ux-v2-prototype.html`) add two backend-visible changes — linking from the issue side and the Admin User Account Detail page — and confirm the rest are frontend-only. Implements `doc/REQUIREMENTS.md` Sections 11.20.3 and 11.21.
+
+### 22.1 Architecture Decisions
+
+| ID | Decision | Rationale |
+|---|---|---|
+| **ADR-28** | **One link service behind task-side and issue-side endpoints** | `POST/DELETE /api/issues/{id}/links` and `/api/tasks/{id}/links` both call `TaskIssueLinkService.link/unlink(taskId, issueId, actor)`. Validation (same Recruit, draft-issue rule, `LINK_TARGET_CLOSED`), the `task_issue_links` row, `TaskBlockingService` recompute, and audit events on both records are identical, so the result never depends on which page the user started from. |
+| **ADR-29** | **Fixed lock order: issue before tasks** | The `version` sent by the client is the record on the user's page (optimistic check). The service then takes `PESSIMISTIC_WRITE` locks in one order for every link, unlink, resolve, and publish path — the issue first, then tasks by `id` (extends Section 21.3) — so a task-side link and an issue-side link or resolve racing on the same pair cannot deadlock. |
+| **ADR-30** | **Account-detail facts are columns, written without `@Version`** | `last_login_at` is updated with a JPQL bulk update when a session is issued, so a sign-in never causes `409 OPTIMISTIC_LOCK_CONFLICT` for an Admin editing the same user. `password_changed_at` and `email_verified_at` change only inside transactions that already update the user. |
+| **ADR-31** | **No active-session count** | JWTs are stateless (ADR-05), so the number of live sessions is unknown. The page shows the last revocation time (`tokens_valid_after`) instead; a session table is not added for V2. |
+
+### 22.2 Data Model (Liquibase `018-user-account-detail.yaml`)
+
+| Column on `users` | Type | Set by | Backfill |
+|---|---|---|---|
+| `last_login_at` | `timestamp`, nullable | Session issuance (login, login challenge completion, signup, verification) | `NULL` ("Never" in the UI) |
+| `password_changed_at` | `timestamp`, not null | Change password, reset, forced change, Admin set password | `created_at` |
+| `email_verified_at` | `timestamp`, nullable | `POST /api/account/verify-email` | `NULL` (accounts created before or without verification) |
+
+No change to `task_issue_links`. Portable types only (ADR-03).
+
+### 22.3 Components
+
+| Layer | Component | Change |
+|---|---|---|
+| `service/` | `TaskIssueLinkService` (new, extracted from `TaskService`) | `link`, `unlink`, `createTaskAndLink(issueId, newTask)` and `createIssueAndLink(taskId, newIssue)`; the create variants reuse `TaskService.create` / `IssueService.create` validation (category rules, Section 21.3) in the same transaction. |
+| `controller/` | `IssueLinkController` (new) | Issue-side endpoints; returns the issue DTO with its linked tasks. |
+| `service/` | `AdminUserQueryService` (new, read-only) | Builds `AdminUserDetailDto` in one transaction from `users`, `user_totp`, a recovery-code count, `TotpPolicyResolver`, and the verification token; no secrets, hashes, or codes leave the service. The list query adds `totp_enrolled` via a `LEFT JOIN` on `user_totp` (`enrolled_at IS NOT NULL`) — no per-row queries. |
+| `controller/` | `AdminUserController` (extended) | `GET /api/admin/users/{id}`; existing action endpoints unchanged. |
+| Frontend `features/admin/users/` | `ManageUsersPage` (list only), `UserAccountDetailPage` (`/admin/users/:id`) | All user dialogs (edit, disable/handover, set password, reset 2FA, resend, delete) move to the detail page; each action invalidates the `['admin-user', id]` and list queries. |
+| Frontend `features/account/` | `EnrollTotpDialog` (extended) | Three steps (scan, confirm, recovery codes); shows the 10-minute expiry from `expires_at` in the `enrollment/start` response; **Download .txt** builds the file in the browser — codes are never fetched again. |
+| Frontend `components/` | `LinkRecordDialog`, `LinkedRecordsList` | One dialog in two modes (task → issue, issue → task), each with *existing* and *new* tabs; candidate lists use the existing `GET /api/issues` / `GET /api/tasks` filters (published open issues; tasks not `COMPLETED`, drafts included). |
+
+### 22.4 Security Notes
+
+- `enrollment/start`, recovery-code, and temporary-password responses send `Cache-Control: no-store`; the `otpauth://` URI and setup key are kept in component state only, never in React Query caches, `localStorage`, or logs.
+- `GET /api/admin/users/{id}` is `ADMIN` only and returns counts and timestamps, never `secret_encrypted`, code hashes, or token hashes.
+
+### 22.5 Frontend-Only Changes (No Architecture Impact)
+
+- Overdue: board cards show an **Overdue** badge; lists and detail pages show the due date in red (`overdue` is already in the task DTO, Section 11.20.9).
+- Board columns keep a minimum width and the board scrolls horizontally on narrow screens.
+- Dashboard pie charts keep the implemented `BreakdownPieChart` styling (theme colors: Critical dark red, High red, Medium warning, Low grey; square legend swatches with counts and a total).
+
+### 22.6 Implementation Order
+
+- `018-user-account-detail` and the User Account Detail page land in **phase 3** (Section 21.5), since the Security section shows TOTP and temporary-password state.
+- Issue-side linking lands in **phase 6** with task-side linking; `TaskIssueLinkService` is built once and used by both controllers.
+
+### 22.7 Testing Focus
+
+1. Link parity: the same link made from either side yields identical rows, task status, and audit events; `LINK_TARGET_CLOSED` from both sides.
+2. Concurrent task-side link + issue resolve on the same pair: no deadlock, consistent final status.
+3. `createTaskAndLink` rolls back the task when the link fails.
+4. A login during an Admin edit does not raise `409 OPTIMISTIC_LOCK_CONFLICT`.
+5. Detail DTO contains no secret or hash fields (JSON snapshot test); `no-store` headers present.

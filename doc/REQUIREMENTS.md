@@ -844,6 +844,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 #### 11.20.3 Task ↔ Issue Links & `BLOCKED` (C.6)
 
 - Many-to-many links between Tasks and Issues; both records must have the same Recruit (task `assignee` = issue `owner`). The Recruit links/unlinks from either detail page.
+- **Linking from either side:** Task Details offers **Link issue** (existing or new issue); Issue Details offers **Link task** (existing task) and **New task** (creates a Recruit task — draft or published — and links it in one step). Both create the same link with the same blocking effect. New links need a non-closed issue (`OPEN` / `IN_PROGRESS`) and a task that is not `COMPLETED` (`409 LINK_TARGET_CLOSED`); existing links stay visible after either record closes.
 - **Draft rule:** Draft **tasks** can be linked; draft **issues** cannot (`400 ISSUE_DRAFT_NOT_LINKABLE`). A linked draft task stays `DRAFT`; on publish it enters `BLOCKED` directly if any linked issue is open.
 - **Blocking:** Linking an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task moves it to `BLOCKED`. Moving a task to `BLOCKED` manually requires linking an existing open issue or creating a new linked `OPEN` issue in the same request. While any linked issue is open, the task stays `BLOCKED`. When the last one is `RESOLVED` or unlinked, the task moves to `IN_PROGRESS` automatically. `BLOCKED` → `COMPLETED` is not allowed directly.
 - **State machine (forward-only, as V1):** `DRAFT → TODO → IN_PROGRESS → COMPLETED`, plus `TODO/IN_PROGRESS ⇄ BLOCKED` (exit only by automatic unblocking).
@@ -890,6 +891,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - `POST /api/tasks` gains optional `assignee_id` (Manager only), `due_date`, `estimate_hours`; task DTOs return `creator`, `assignee`, `due_date`, `estimate_hours`, `time_spent_minutes`, `overdue`.
 - `GET /api/tasks?assignee_id=&overdue=` (replaces `recruit_id` for tasks) and `GET /api/tasks/board` (same filters, grouped by status).
 - `POST /api/tasks/{id}/links` (`issue_id` or `new_issue`, `version`) / `DELETE /api/tasks/{id}/links/{issueId}`; `GET /api/issues/{id}/tasks`.
+- `POST /api/issues/{id}/links` (`task_id` or `new_task`, `version`) / `DELETE /api/issues/{id}/links/{taskId}` — same link and blocking rules as the task-side endpoints.
 - `GET|POST /api/{tasks|issues|feedback|notes}/{id}/comments`; `PATCH|DELETE /api/comments/{id}`.
 - `POST /api/feedback/{id}/acknowledge` and `POST /api/notes/{id}/acknowledge` (Manager; optional `comment`, `version`).
 - `GET /api/{tasks|issues|feedback|notes}/{id}/history?page=&size=`.
@@ -901,4 +903,16 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 |---|---|
 | `400 Bad Request` | `ISSUE_DRAFT_NOT_LINKABLE`, `LINK_RECRUIT_MISMATCH`, `BLOCKED_REQUIRES_OPEN_ISSUE`, `INVALID_STATUS_TRANSITION`, `ASSIGNEE_NOT_YOUR_RECRUIT`, `COMMENT_EDIT_WINDOW_EXPIRED`, `RECORD_CLOSED` |
 | `403 Forbidden` | `TASK_FIELD_NOT_EDITABLE` (assignee editing creator-controlled fields) |
-| `409 Conflict` | `TASK_DELETE_NOT_ALLOWED`, existing `OPTIMISTIC_LOCK_CONFLICT` |
+| `409 Conflict` | `TASK_DELETE_NOT_ALLOWED`, `LINK_TARGET_CLOSED`, existing `OPTIMISTIC_LOCK_CONFLICT` |
+
+### 11.21 Admin User Account Detail (V2)
+
+- **Manage Users (`/admin/users`)** becomes a list only: Name, Email, Role, Department, Status (or verification deadline for `EMAIL_VERIFICATION`), and 2FA (On / Off). Rows have no action buttons; clicking a user opens the detail page. Filters are unchanged, plus the `Email verification` pill (Section 11.7.4).
+- **User Account Detail (`/admin/users/:id`, `ADMIN` only)** — page title *User Account Detail*, breadcrumb back to Manage Users:
+  - **Account:** name, email, signed-up date, account status, last sign-in, email-verified date.
+  - **Role & assignment:** Role, Department (active only), Manager, with **Save** (V1 edit rules, including `transfer_open_items`).
+  - **Security:** two-factor status and enrolled date, effective policy, unused recovery codes, password last changed, pending temporary password and its expiry, last session revocation; **Set password** and **Reset two-factor** (Admin re-authentication, Sections 11.3.5 and 11.10).
+  - **Disable / Re-enable** (V1 handover modal for Managers).
+  - **`EMAIL_VERIFICATION` accounts:** verification deadline and links sent today; Role & assignment and Security actions are unavailable; **Resend verification link** and **Delete** are offered (Section 11.7.4).
+- **US-65 (User Account Detail):** As an Admin, I open one page per user that shows their account, assignment, and security state and holds every action for that user. *AC:* List rows have no actions; the page never shows secrets, hashes, or recovery codes (only their count); actions keep their existing re-authentication and confirmation rules.
+- **API:** `GET /api/admin/users/{id}` returns the detail above; `GET /api/admin/users` rows add `totp_enrolled` and `verification_expires_at`. Existing Admin action endpoints are unchanged.
