@@ -466,6 +466,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 | `app.mail.from-address` | `APP_MAIL_FROM_ADDRESS` | Email address | *(empty)* | Sender address; required when SMTP is configured. |
 | `app.mail.from-name` | `APP_MAIL_FROM_NAME` | Text | `Onboarding Diary` | Sender display name. |
 | `app.mail.health-check-interval` | `APP_MAIL_HEALTH_CHECK_INTERVAL` | ISO-8601 duration | `PT15M` | SMTP connectivity check interval (Section 11.7.5). |
+| `app.business-time-zone` | `APP_BUSINESS_TIME_ZONE` | IANA zone ID | `UTC` | Defines "today" for date-only rules such as overdue tasks and daily email limits (`doc/ARCHITECTURE.md` ADR-26). |
 
 ### 11.2 Allowed Signup Email Domains (Refines Backlog A.2)
 

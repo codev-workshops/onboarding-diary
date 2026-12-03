@@ -396,6 +396,7 @@ The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) 
      - **`ADMIN`:** `status NOT IN (DRAFT, PRIVATE)` (optionally filtered by `department_id` or `recruit_id`).
    - Single-record `GET /{entity}/{id}` applies the exact same scope predicate and returns `404 Not Found` if out of scope or `DRAFT`/`PRIVATE` to another user — preventing record-existence leakage.
    - Write operations (`POST`, `PATCH`, `DELETE`, `share`, `close`) require `RECRUIT` role **and** `entity.owner_id == currentUser.id`.
+3. **V2 deltas (Section 21.4):** Public endpoints gain password-reset request/confirm; `EMAIL_VERIFICATION` joins `PENDING` in the restricted tier (`403 EMAIL_NOT_VERIFIED`); task scoping uses `assignee_id` instead of `owner_id`; task, comment, and acknowledge writes move from the single "`RECRUIT` + owner" rule to per-action policies (`TaskPermissionPolicy`, `CommentPermissionPolicy`).
 
 ---
 
@@ -529,6 +530,7 @@ Every error response uses one consistent JSON shape:
   - Feedback and Additional Notes counts (with Recruit draft/private counts separated).
   - Recent entries feed (top N most recently updated records across all 4 categories, merged and sorted in memory).
   - Pending users count (returned for `ADMIN` only).
+- **V2 deltas:** Pending, awaiting-verification, and unacknowledged-notification counts plus SMTP status move into a filter-independent `system` object (Section 16); task counts include `BLOCKED` (counted as published, not completed, in the completion %) and an `overdue` count (Section 21.3); priority/severity breakdowns feed the pie charts (Section 18) unchanged.
 
 ### 10.2 CSV Export Pipeline (`GET /api/reports/export`)
 - **Presentation-layer design (no repository access):** `ReportController` calls the exact same Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) used by the JSON endpoints to retrieve already-scoped Response DTOs, then passes those DTOs into the stateless `CsvReportWriter`. Privacy filtering (`DRAFT`/`PRIVATE` exclusion) and role scoping therefore have one single source of truth.
@@ -800,9 +802,9 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 |---|---|---|
 | **ADR-15** | **`EMAIL_VERIFICATION` is a `UserRole` value before `PENDING`** | Reuses the single lifecycle field and the existing role-gate machinery: `@PreAuthorize` rules that already exclude `PENDING` also exclude `EMAIL_VERIFICATION`. `account_status` stays orthogonal. `users.role` is a `VARCHAR`, so no column change is needed. |
 | **ADR-16** | **Verification needs a signed-in session, the link token, *and* the password** | The token proves control of the mailbox; the session and the re-entered password (BCrypt-checked) prove knowledge of that account's password, so a left-open session alone cannot verify. A link only works for the account it was issued to, so a third party cannot activate an address they do not own. Tokens are 256-bit random values stored only as SHA-256 hashes (same pattern as ADR-12). |
-| **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 30 s. |
+| **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 30 s, and concurrent sends are bounded by ADR-23. |
 | **ADR-18** | **Admin notifications persist in their own transaction** | `AdminNotificationService.record` uses `Propagation.REQUIRES_NEW`, so the failure record commits even though the surrounding signup rolls back. The notification table is generic (`type` + `description`) so later V2/V3 sources add enum values, not tables. |
-| **ADR-19** | **SMTP health state is in-process; notifications are durable** | A `@Scheduled` monitor keeps the latest check result in memory (single application instance, ADR-10 — no Redis) and writes a notification only on a change to failed. A restart re-checks at startup, so lost in-memory state is rebuilt within seconds. |
+| **ADR-19** | **SMTP health state is in-process; notifications are durable** | A `@Scheduled` monitor keeps the latest check result in memory (single application instance, ADR-10 — no Redis) and writes a notification only on a change to failed. A restart re-checks at startup, so lost in-memory state is rebuilt within seconds. Single-instance assumption: ADR-25. |
 
 ### 16.2 Components (Package-by-Layer)
 
@@ -1080,7 +1082,7 @@ Implements `doc/REQUIREMENTS.md` Section 11.20 (US-57 – US-64).
 
 | Changeset | Change |
 |---|---|
-| `013-task-creator-assignee` | Rename `tasks.owner_id` → `creator_id`; add `assignee_id` (backfill `= creator_id`, then `NOT NULL`, FK, index `(assignee_id, status)`); add `due_date date`, `estimate_hours decimal(6,2)`. |
+| `013-task-creator-assignee` | Rename `tasks.owner_id` → `creator_id` (`renameColumn` with explicit `columnDataType` — required by MariaDB); rename `fk_tasks_owner` → `fk_tasks_creator` (drop/add); add `assignee_id` (backfill `= creator_id`, then `NOT NULL`, `fk_tasks_assignee`); replace `idx_tasks_owner_date` with `idx_tasks_assignee_date (assignee_id, entry_date)` and add `idx_tasks_assignee_status`; add `due_date date`, `estimate_hours decimal(6,2)`, index `idx_tasks_due_status (due_date, status)`. |
 | `014-task-issue-links` | `task_issue_links(task_id, issue_id, created_at, created_by)`, PK `(task_id, issue_id)`, FKs with `ON DELETE CASCADE`; `BLOCKED` added to task status values. |
 | `015-comments` | `comments(id, entity_type, entity_id, author_id, body varchar(2000), created_at, updated_at, deleted_at, version)`, index `(entity_type, entity_id, created_at)`. |
 | `016-audit-events` | `audit_events(id, entity_type, entity_id, actor_id, occurred_at, field, old_value clob, new_value clob, draft boolean)`, index `(entity_type, entity_id, occurred_at)`; append-only (no update/delete in code). |
@@ -1111,3 +1113,63 @@ All changes use portable Liquibase types (H2 / PostgreSQL / MariaDB); the rename
 5. Audit completeness and draft-history visibility.
 6. Overdue boundary dates; time-entry totals; CSV columns.
 7. Board drag rules, `Blocked` drop dialog, read-only Manager/Admin board.
+
+---
+
+## 21. V2 Cross-Cutting Architecture (Architecture Review)
+
+Sections 15–20 were refined feature by feature. This section records the decisions that span them, closes gaps found in a review of the combined V2 design, and fixes the build order. Where it differs from an earlier V2 section, this section wins.
+
+### 21.1 Architecture Decisions (V2, Cross-Cutting)
+
+| ID | Decision | Rationale |
+|---|---|---|
+| **ADR-23** | **Bounded SMTP inside transactions (mail bulkhead + fast fail)** | ADR-17 keeps a DB connection open for up to 30 s per signup/resend send. To stop a slow SMTP server from exhausting the connection pool (default Hikari 10), synchronous sends go through `MailGateway.sendNow`, guarded by a `Semaphore` (3 permits, 2 s acquire wait → `503 EMAIL_DELIVERY_FAILED`). If `SmtpHealthMonitor` last saw `DOWN`, `sendNow` first runs an on-demand probe (at most once per minute) instead of a full 30 s send. |
+| **ADR-24** | **One mail gateway, two delivery modes** | `MailGateway` owns templates, the `JavaMailSender`, failure → `AdminNotificationService.record` (`REQUIRES_NEW`), and secret-free error text. `sendNow` (in transaction; verification) and `sendAfterCommit` (`@TransactionalEventListener(AFTER_COMMIT)` + `@Async("mailExecutor")`; reset, password-changed). `mailExecutor`: 2 threads, queue 100, `AbortPolicy` — a full queue drops the send and records a notification, never blocking the request thread. |
+| **ADR-25** | **Single application instance for V2** | In-process SMTP health (ADR-19), caches (ADR-10), `@Scheduled` jobs, and the mail executor all assume one instance — consistent with the H2 exercise setup. Running more than one instance needs ShedLock (DB-backed job locks) and shared SMTP status; deferred until a multi-instance deployment is required. |
+| **ADR-26** | **Injected `Clock` and one business time zone** | All expiry, rate-limit, edit-window, and overdue logic reads time from a `java.time.Clock` bean (tests inject a fixed clock). Date-only rules (overdue, `sends_day`) use `app.business-time-zone` (default `UTC`), so "today" is the same for every user and every test. |
+| **ADR-27** | **Polymorphic child tables are cleaned up by services, not FKs** | `comments` and `audit_events` use `(entity_type, entity_id)` without a FK (one table for four parents). Every delete of a diary record removes its links, time entries, comments, and audit events in the same transaction via `DiaryChildCleaner`; `task_issue_links` and `time_entries` also have real FKs with `ON DELETE CASCADE`. |
+
+### 21.2 Background Jobs (Single Inventory)
+
+| Job | Schedule | Work |
+|---|---|---|
+| `SmtpHealthMonitor.check` | Startup + `app.mail.health-check-interval` (`PT15M`) | `testConnection()`; notification on change to failed. |
+| `ExpiredDataPurgeJob` | Hourly (`fixedDelay`) | One job, one transaction per step: expired `EMAIL_VERIFICATION` users, expired/consumed `mfa_challenges`, `password_reset_tokens` with no token and a past `sends_day`, expired TOTP setups (`pending_expires_at < now`: clear `pending_secret_encrypted`, and delete rows that were never confirmed). Replaces the separate hourly jobs in Sections 15–17. |
+
+All jobs are idempotent, log a single `INFO` summary line with counts, and never block startup.
+
+### 21.3 Domain Rules Spanning Features
+
+- **`BLOCKED` everywhere:** `TaskStatus` adds `BLOCKED`; the Task Log, board, dashboard, reports, and CSV gain a `Blocked` label and filter pill. Completion % stays `COMPLETED / published`, with `BLOCKED` counted as published.
+- **Locking across aggregates:** Resolving an issue or publishing a task may change several tasks; `TaskBlockingService` loads affected tasks ordered by `id` with `PESSIMISTIC_WRITE` (deadlock-free ordering), and bumps their `version`. A Recruit editing one of those tasks at the same moment gets the normal `409 OPTIMISTIC_LOCK_CONFLICT` and reloads.
+- **Deletes:** V1 rules stand (drafts only) plus the V2 Manager delete of an untouched `TODO` task (Section 11.20.2). Draft tasks may have links and time entries; ADR-27 removes them. Published records are never deleted, so comments and audit history are never orphaned.
+- **Draft/private privacy in children:** Links (Manager view), comments, history, and time entries pass through the parent's `AccessScopeResolver` check first; `audit_events.draft = true` rows (changes while `DRAFT`/`PRIVATE`) are filtered for everyone except the creator.
+- **Overdue:** `due_date < today(app.business-time-zone) AND status <> COMPLETED`; never stored, so no job updates it.
+- **Reference data in diary rules:** Category selection (Section 19) is validated in `TaskService` for both Recruit- and Manager-created tasks, using the assignee's department.
+
+### 21.4 Security Review Notes
+
+- **Security filter chain (consolidated V2):** Public — signup, login, login challenge steps, password-reset request/lookup/confirm. Restricted tier (`EMAIL_VERIFICATION`, `PENDING`) — logout, `/api/account/**` (including `POST /api/account/verify-email`). Everything else as V1, plus `/api/admin/**` for Admin notifications, departments, categories.
+- **Secrets inventory:** `APP_JWT_SECRET`, `APP_SECURITY_TOTP_ENCRYPTION_KEY`, `APP_MAIL_PASSWORD` — environment only, never logged, never in notifications or audit rows; startup fails if a required one is missing.
+- **Account-takeover paths and their guards:** password reset (email + TOTP if enrolled, session revocation), Admin set password (Admin re-auth, 24 h expiry, forced change), Admin TOTP reset (Admin re-auth, session revocation), email verification (session + password + token). All four revoke sessions via `tokens_valid_after`.
+- **Known gaps (accepted for V2):** No login rate limit beyond TOTP attempt limits (V1 tradeoff stands); Admin security actions (role change, TOTP reset, set password, deletes) are logged at `INFO` with actor and target IDs but are not in `audit_events`, which covers diary records only.
+
+### 21.5 Implementation Order & Dependencies
+
+| Phase | Scope | Depends on | Why this order |
+|---|---|---|---|
+| 1 | `Clock` bean, `MailGateway`, `ExpiredDataPurgeJob`, Admin notifications (Sections 16, 21) | — | Shared by every email and expiry feature. |
+| 2 | Allowed domains, TOTP (Section 15) | 1 | Introduces login challenges reused by 3. |
+| 3 | Email verification, password reset, temporary passwords (Sections 16–17) | 1, 2 | Extends the challenge flow and mail gateway. |
+| 4 | Admin departments & categories (Section 19) | — | Independent; needed before 5 so category rules apply to Manager-created tasks. |
+| 5 | Creator/assignee refactor (Section 20.1) | — | Intentionally breaks all task code; land alone, fix every call site, full regression run. |
+| 6 | Links/`BLOCKED`, Manager-assigned tasks, due dates & time, comments, audit, board (Section 20) | 4, 5 | Builds on the new task model. |
+| 7 | Dashboard System row & pie charts (Sections 11.17–11.18, 18) | 1, 3, 6 | Shows counts produced by earlier phases. |
+
+Each phase is one or more PRs into `rakhitha/main`, each with its own Liquibase changesets; changeset numbers are assigned in merge order, and a merged changeset is never edited.
+
+### 21.6 Configuration Additions
+
+- `APP_BUSINESS_TIME_ZONE` — `UTC` (ADR-26).
+- Fixed (not configurable in V2): mail bulkhead 3 permits / 2 s wait, `mailExecutor` 2 threads / queue 100, on-demand SMTP probe at most once per minute.
