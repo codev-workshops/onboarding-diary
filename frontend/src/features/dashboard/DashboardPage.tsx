@@ -246,6 +246,14 @@ export function DashboardPage() {
                   to="/admin/users?role=PENDING"
                 />
               )}
+              {isAdmin && summary.unverifiedUsersCount != null && (
+                <KpiCard
+                  title="Awaiting Email Verification"
+                  value={summary.unverifiedUsersCount}
+                  caption="Signed up, email not verified"
+                  to="/admin/users?role=EMAIL_VERIFICATION"
+                />
+              )}
               <KpiCard
                 title="Tasks"
                 value={summary.tasks.total}

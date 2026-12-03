@@ -4,10 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { appTheme } from './theme/theme';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { RequireAuth, RequireRole } from './auth/RouteGuards';
+import { landingPathFor } from './auth/loginChallenge';
 import { AppLayout } from './components/AppLayout';
 import { LoginPage } from './features/auth/LoginPage';
 import { ForcedEnrollmentPage } from './features/auth/ForcedEnrollmentPage';
 import { SignupPage } from './features/auth/SignupPage';
+import { ForcedPasswordChangePage } from './features/auth/ForcedPasswordChangePage';
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from './features/auth/ResetPasswordPage';
+import { VerifyEmailPage } from './features/auth/VerifyEmailPage';
+import { UserAccountDetailPage } from './features/admin/UserAccountDetailPage';
 import { AccountPage } from './features/account/AccountPage';
 import { ManageUsersPage } from './features/admin/ManageUsersPage';
 import { NotificationsPage } from './features/admin/NotificationsPage';
@@ -44,7 +50,7 @@ function HomeRedirect() {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  return <Navigate to={user.role === 'PENDING' ? '/account' : '/dashboard'} replace />;
+  return <Navigate to={landingPathFor(user.role)} replace />;
 }
 
 export function AppRoutes() {
@@ -53,6 +59,10 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
       <Route path="/login/enroll" element={<ForcedEnrollmentPage />} />
+      <Route path="/login/change-password" element={<ForcedPasswordChangePage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
@@ -73,6 +83,7 @@ export function AppRoutes() {
 
           <Route element={<RequireRole allowedRoles={['ADMIN']} />}>
             <Route path="/admin/users" element={<ManageUsersPage />} />
+            <Route path="/admin/users/:id" element={<UserAccountDetailPage />} />
             <Route path="/admin/notifications" element={<NotificationsPage />} />
           </Route>
         </Route>

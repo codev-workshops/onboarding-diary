@@ -19,5 +19,10 @@ export function getLoginChallenge(): LoginChallenge | null {
 }
 
 export function landingPathFor(role: string): string {
-  return role === 'PENDING' ? '/account' : '/dashboard';
+  return role === 'PENDING' || role === 'EMAIL_VERIFICATION' ? '/account' : '/dashboard';
+}
+
+/** Only same-origin app paths may be used as a post-login return target. */
+export function safeNextPath(next: string | null | undefined): string | null {
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : null;
 }

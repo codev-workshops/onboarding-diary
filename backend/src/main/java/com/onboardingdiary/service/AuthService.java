@@ -69,7 +69,7 @@ public class AuthService {
         Instant now = businessTime.now();
         userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(existing -> {
             if (!isExpiredUnverified(existing, now)) {
-                throw new ConflictException("EMAIL_ALREADY_REGISTERED", "An account with this email already exists.");
+                throw new ConflictException("DUPLICATE_EMAIL", "An account with this email already exists.");
             }
             userRepository.delete(existing);
             userRepository.flush();

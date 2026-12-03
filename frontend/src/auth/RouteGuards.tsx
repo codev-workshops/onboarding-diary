@@ -30,7 +30,7 @@ export function RequireRole({
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (user.role === 'PENDING') {
+  if (user.role === 'PENDING' || user.role === 'EMAIL_VERIFICATION') {
     return <Navigate to="/account" replace />;
   }
   if (!allowedRoles.includes(user.role)) {

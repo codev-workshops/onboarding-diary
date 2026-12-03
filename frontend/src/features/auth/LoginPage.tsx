@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link as RouterLink, Navigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -13,10 +13,11 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { login, verifyLogin, type AuthResponse } from '../../api/authApi';
+import { getAuthOptions, login, verifyLogin } from '../../api/authApi';
 import { extractErrorCode, extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
-import { landingPathFor, setLoginChallenge } from '../../auth/loginChallenge';
+import { landingPathFor, safeNextPath } from '../../auth/loginChallenge';
+import { useAuthResult } from '../../auth/useAuthResult';
 import {
   VerificationCodeField,
   emptyVerification,
@@ -33,8 +34,22 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const { user, setSession } = useAuth();
+  const { user } = useAuth();
+  const handleResult = useAuthResult();
+  const [searchParams] = useSearchParams();
+  const next = safeNextPath(searchParams.get('next'));
+  const [email, setEmail] = useState('');
+  const [passwordResetAvailable, setPasswordResetAvailable] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAuthOptions()
+      .then((o) => !cancelled && setPasswordResetAvailable(o.passwordResetAvailable))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [serverError, setServerError] = useState<string | null>(null);
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [verification, setVerification] = useState<VerificationValue>(emptyVerification);
@@ -51,20 +66,8 @@ export function LoginPage() {
   });
 
   if (user) {
-    return <Navigate to={landingPathFor(user.role)} replace />;
+    return <Navigate to={next ?? landingPathFor(user.role)} replace />;
   }
-
-  const finish = (result: AuthResponse) => {
-    setLoginChallenge(null);
-    setSession(result.token, result.user);
-    navigate(landingPathFor(result.user.role), {
-      replace: true,
-      state:
-        result.recoveryCodesRemaining !== undefined
-          ? { recoveryCodesRemaining: result.recoveryCodesRemaining }
-          : undefined,
-    });
-  };
 
   const backToPassword = (message: string | null) => {
     setChallengeToken(null);
@@ -83,16 +86,8 @@ export function LoginPage() {
         setCodeError(null);
         return;
       }
-      if (result.status === 'ENROLLMENT_REQUIRED' && result.challengeToken) {
-        setLoginChallenge({
-          token: result.challengeToken,
-          expiresAt: result.challengeExpiresAt,
-          email: values.email.trim(),
-        });
-        navigate('/login/enroll', { replace: true });
-        return;
-      }
-      finish(result);
+      setEmail(values.email.trim());
+      handleResult(result, { email: values.email.trim(), next });
     } catch (err) {
       setServerError(extractErrorMessage(err, 'Unable to sign in. Please check your credentials.'));
     }
@@ -112,7 +107,7 @@ export function LoginPage() {
     setVerifying(true);
     setCodeError(null);
     try {
-      finish(await verifyLogin({ challengeToken, ...toPayload(verification) }));
+      handleResult(await verifyLogin({ challengeToken, ...toPayload(verification) }), { email, next });
     } catch (err) {
       if (extractErrorCode(err) === 'MFA_CHALLENGE_INVALID') {
         backToPassword(extractErrorMessage(err, 'Your sign-in session has expired. Please sign in again.'));
@@ -217,6 +212,17 @@ export function LoginPage() {
                 error={Boolean(errors.password)}
                 helperText={errors.password?.message}
               />
+              {passwordResetAvailable && (
+                <Link
+                  component={RouterLink}
+                  to="/forgot-password"
+                  underline="hover"
+                  variant="body2"
+                  sx={{ alignSelf: 'flex-end' }}
+                >
+                  Forgot password?
+                </Link>
+              )}
               <Button
                 type="submit"
                 variant="contained"

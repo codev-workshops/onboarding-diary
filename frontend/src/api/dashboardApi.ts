@@ -31,6 +31,7 @@ export interface DashboardSummary {
   notes: { total: number; drafts: number };
   recentEntries: DashboardRecentEntry[];
   pendingUsersCount?: number | null;
+  unverifiedUsersCount?: number | null;
 }
 
 export async function getDashboard(params?: {

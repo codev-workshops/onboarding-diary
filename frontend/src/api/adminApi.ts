@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { AccountStatus, PageResponse, UserRole } from './types';
+import type { AccountStatus, PageResponse, TwoFactorStatus, UserRole } from './types';
 
 export interface ReferenceItem {
   id: string;
@@ -30,6 +30,25 @@ export interface AdminUserItem {
   version: number;
   createdAt: string;
   twoFactorEnrolled?: boolean;
+  verificationExpiresAt?: string | null;
+}
+
+export interface AdminUserDetail {
+  user: AdminUserItem;
+  lastLoginAt: string | null;
+  emailVerifiedAt: string | null;
+  passwordChangedAt: string | null;
+  temporaryPasswordPending: boolean;
+  temporaryPasswordExpiresAt: string | null;
+  lastSessionRevocationAt: string | null;
+  twoFactor: TwoFactorStatus;
+  verificationLinksSentToday: number | null;
+}
+
+export interface AdminVerificationPayload {
+  code?: string;
+  recoveryCode?: string;
+  password?: string;
 }
 
 export async function listDepartments(): Promise<ReferenceItem[]> {
@@ -91,7 +110,27 @@ export async function enableAdminUser(id: string, payload: { version: number }):
 
 export async function resetUserTwoFactor(
   userId: string,
-  payload: { code?: string; recoveryCode?: string; password?: string },
+  payload: AdminVerificationPayload,
 ): Promise<void> {
   await apiClient.post(`/api/admin/users/${userId}/totp/reset`, payload);
+}
+
+export async function getAdminUser(id: string): Promise<AdminUserDetail> {
+  const res = await apiClient.get<AdminUserDetail>(`/api/admin/users/${id}`);
+  return res.data;
+}
+
+export async function resendUserVerification(id: string): Promise<void> {
+  await apiClient.post(`/api/admin/users/${id}/resend-verification`);
+}
+
+export async function deleteUnverifiedUser(id: string): Promise<void> {
+  await apiClient.delete(`/api/admin/users/${id}`);
+}
+
+export async function setTemporaryPassword(
+  id: string,
+  payload: AdminVerificationPayload & { newPassword: string },
+): Promise<void> {
+  await apiClient.post(`/api/admin/users/${id}/password`, payload);
 }
