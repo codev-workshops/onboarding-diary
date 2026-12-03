@@ -800,7 +800,7 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 |---|---|---|
 | **ADR-15** | **`EMAIL_VERIFICATION` is a `UserRole` value before `PENDING`** | Reuses the single lifecycle field and the existing role-gate machinery: `@PreAuthorize` rules that already exclude `PENDING` also exclude `EMAIL_VERIFICATION`. `account_status` stays orthogonal. `users.role` is a `VARCHAR`, so no column change is needed. |
 | **ADR-16** | **Verification needs a signed-in session, the link token, *and* the password** | The token proves control of the mailbox; the session and the re-entered password (BCrypt-checked) prove knowledge of that account's password, so a left-open session alone cannot verify. A link only works for the account it was issued to, so a third party cannot activate an address they do not own. Tokens are 256-bit random values stored only as SHA-256 hashes (same pattern as ADR-12). |
-| **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 10 s. |
+| **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 30 s. |
 | **ADR-18** | **Admin notifications persist in their own transaction** | `AdminNotificationService.record` uses `Propagation.REQUIRES_NEW`, so the failure record commits even though the surrounding signup rolls back. The notification table is generic (`type` + `description`) so later V2/V3 sources add enum values, not tables. |
 | **ADR-19** | **SMTP health state is in-process; notifications are durable** | A `@Scheduled` monitor keeps the latest check result in memory (single application instance, ADR-10 — no Redis) and writes a notification only on a change to failed. A restart re-checks at startup, so lost in-memory state is rebuilt within seconds. |
 
@@ -809,7 +809,7 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 | Layer | Component | Responsibility |
 |---|---|---|
 | `config/` | `MailProperties` | `@Validated` binding of `app.mail.*` and `app.public-base-url`; derives the port from `security` when unset; when `app.security.email-verification.enabled=true`, requires host, username, password, from address, and an absolute base URL, else fails startup. |
-| `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 10 s connect/read/write timeouts. Only created when verification is enabled. |
+| `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 30 s connect/read/write timeouts. Only created when verification is enabled. |
 | `service/` | `EmailVerificationService` | Issues/rotates tokens, sends the email via `VerificationMailer`, enforces resend limits, verifies (`token` hash + caller ID), and runs the hourly purge of expired accounts. |
 | `service/` | `VerificationMailer` | Renders the plain-text + HTML verification email (link, sender name, expiry time) and maps `MailException` to `ApiException(503, EMAIL_DELIVERY_FAILED)` after recording a notification. |
 | `service/` | `SmtpHealthMonitor` | Runs `JavaMailSenderImpl.testConnection()` on `ApplicationReadyEvent` and every `app.mail.health-check-interval` (`fixedDelayString`); holds `SmtpStatus(status, lastCheckedAt, message)`; records `SMTP_CONNECTIVITY_FAILURE` on `UNKNOWN`/`OK` → `FAILED`. Exceptions never propagate, so startup is never blocked. |
@@ -902,7 +902,7 @@ Full table in `doc/REQUIREMENTS.md` Section 11.1:
 - `APP_MAIL_SECURITY` — `STARTTLS`; `APP_MAIL_PORT` — derived (`465` / `587` / `25`).
 - `APP_MAIL_FROM_NAME` — `Onboarding Diary`; `APP_MAIL_HEALTH_CHECK_INTERVAL` — `PT15M`.
 - `APP_PUBLIC_BASE_URL`, `APP_MAIL_HOST`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_FROM_ADDRESS` — empty; required when enabled. `APP_MAIL_PASSWORD` is a secret: never logged, never returned by any API.
-- Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, hourly purge, 10 s SMTP timeouts.
+- Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, hourly purge, 30 s SMTP timeouts.
 
 ### 16.7 Testing Focus (Extends Section 12.2)
 
@@ -919,7 +919,7 @@ Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-proce
 
 ### 16.8 Known Tradeoffs (V2)
 
-- **Synchronous send:** Signup latency includes the SMTP round trip (bounded by 10 s timeouts); in exchange no account exists without a delivered message to the SMTP server.
+- **Synchronous send:** Signup latency includes the SMTP round trip (bounded by 30 s timeouts); in exchange no account exists without a delivered message to the SMTP server.
 - **Bounces are not tracked:** Only SMTP connection/send failures are detected; a later bounce leaves the account to expire after 24 hours.
 - **Single-instance health state:** With several application instances, each would check and report independently; acceptable for the single-instance deployment.
 - **Notifications are not pushed:** Admins see counts on page load / query refetch; no email or WebSocket alerts in V2.
