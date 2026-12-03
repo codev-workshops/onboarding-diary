@@ -50,13 +50,13 @@ public class TaskController {
             @RequestParam(name = "category_id", required = false) UUID categoryId,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(name = "recruit_id", required = false) UUID recruitId,
+            @RequestParam(name = "assignee_id", required = false) UUID assigneeId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return taskService.listTasks(
-                currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query, pageable
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, pageable
         );
     }
 
@@ -68,12 +68,12 @@ public class TaskController {
             @RequestParam(name = "category_id", required = false) UUID categoryId,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(name = "recruit_id", required = false) UUID recruitId,
+            @RequestParam(name = "assignee_id", required = false) UUID assigneeId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query
     ) {
         byte[] csv = taskService.exportTasksCsv(
-                currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query
         );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));

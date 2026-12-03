@@ -17,7 +17,15 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Task extends OwnedDiaryEntry {
+public class Task extends ScopedDiaryEntry {
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "creator_id", nullable = false, updatable = false)
+    private User creator;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "assignee_id", nullable = false, updatable = false)
+    private User assignee;
 
     @Column(name = "title", length = 200, nullable = false)
     private String title;

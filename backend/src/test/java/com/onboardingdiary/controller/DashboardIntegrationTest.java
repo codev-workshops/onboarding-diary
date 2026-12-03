@@ -172,7 +172,7 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.recentEntries.length()").value(10))
                 .andExpect(jsonPath("$.recentEntries[0].title").value("Shared reflections"))
                 .andExpect(jsonPath("$.recentEntries[0].entryType").value("NOTE"))
-                .andExpect(jsonPath("$.recentEntries[*].ownerName",
+                .andExpect(jsonPath("$.recentEntries[*].recruitName",
                         Matchers.everyItem(Matchers.is("Rohan Recruit"))));
     }
 
@@ -270,6 +270,14 @@ class DashboardIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken)
                         .param("recruit_id", "not-a-uuid"))
                 .andExpect(status().isBadRequest());
+    }
+
+    private void stamp(Task task, User recruit) {
+        task.setCreator(recruit);
+        task.setAssignee(recruit);
+        task.setEntryDate(LocalDate.of(2026, 12, 1));
+        task.setDepartment(recruit.getDepartment());
+        task.setManager(recruit.getManager());
     }
 
     private void stamp(OwnedDiaryEntry entry, User owner) {

@@ -21,19 +21,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificationExecutor<Task> {
 
-    @EntityGraph(attributePaths = {"owner", "category", "department", "manager"})
+    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
     Optional<Task> findWithRelationsById(UUID id);
 
     @Override
-    @EntityGraph(attributePaths = {"owner", "category", "department", "manager"})
+    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
     Page<Task> findAll(Specification<Task> spec, Pageable pageable);
 
     @Override
-    @EntityGraph(attributePaths = {"owner", "category", "department", "manager"})
+    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
     List<Task> findAll(Specification<Task> spec, Sort sort);
 
-    @Query("select distinct t.owner.id from Task t where t.manager.id = :managerId")
-    List<UUID> findDistinctOwnerIdsByManagerId(@Param("managerId") UUID managerId);
+    @Query("select distinct t.assignee.id from Task t where t.manager.id = :managerId")
+    List<UUID> findDistinctAssigneeIdsByManagerId(@Param("managerId") UUID managerId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Task t set t.manager = :newManager, t.version = t.version + 1 where t.manager.id = :oldManagerId and t.status in :statuses")
@@ -44,9 +44,9 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update Task t set t.manager = :newManager, t.department = :newDepartment, t.version = t.version + 1 where t.owner.id in :ownerIds and t.status in :statuses")
-    int reassignManagerAndDepartmentForOwners(
-            @Param("ownerIds") Collection<UUID> ownerIds,
+    @Query("update Task t set t.manager = :newManager, t.department = :newDepartment, t.version = t.version + 1 where t.assignee.id in :assigneeIds and t.status in :statuses")
+    int reassignManagerAndDepartmentForAssignees(
+            @Param("assigneeIds") Collection<UUID> assigneeIds,
             @Param("newManager") User newManager,
             @Param("newDepartment") Department newDepartment,
             @Param("statuses") Collection<TaskStatus> statuses

@@ -42,8 +42,8 @@ public record DashboardResponse(
             String title,
             String status,
             LocalDate entryDate,
-            UUID ownerId,
-            String ownerName,
+            UUID recruitId,
+            String recruitName,
             Instant updatedAt
     ) {
     }

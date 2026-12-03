@@ -1,0 +1,16 @@
+# Production changelog up to 014, used to migrate a legacy schema before applying 015.
+databaseChangeLog:
+  - include: { file: db/changelog/001-create-reference-tables.yaml }
+  - include: { file: db/changelog/002-seed-reference-data.yaml }
+  - include: { file: db/changelog/003-create-users.yaml }
+  - include: { file: db/changelog/004-create-tasks.yaml }
+  - include: { file: db/changelog/005-create-issues.yaml }
+  - include: { file: db/changelog/006-create-feedback.yaml }
+  - include: { file: db/changelog/007-create-additional-notes.yaml }
+  - include: { file: db/changelog/008-create-note-tags.yaml }
+  - include: { file: db/changelog/009-create-admin-notifications.yaml }
+  - include: { file: db/changelog/010-create-two-factor.yaml }
+  - include: { file: db/changelog/011-create-email-verification.yaml }
+  - include: { file: db/changelog/012-create-password-reset.yaml }
+  - include: { file: db/changelog/013-user-account-detail.yaml }
+  - include: { file: db/changelog/014-reference-data-admin.yaml }

@@ -99,7 +99,8 @@ class LiquibaseSchemaAndSeedTest {
         assertThat(recruit.getCreatedAt()).isNotNull();
 
         Task task = new Task();
-        task.setOwner(recruit);
+        task.setCreator(recruit);
+        task.setAssignee(recruit);
         task.setEntryDate(LocalDate.of(2026, 12, 3));
         task.setTitle("Setup workstation");
         task.setDescription("Install JDK 17 and Node");

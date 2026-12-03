@@ -27,3 +27,5 @@ databaseChangeLog:
       file: db/changelog/013-user-account-detail.yaml
   - include:
       file: db/changelog/014-reference-data-admin.yaml
+  - include:
+      file: db/changelog/015-task-creator-assignee.yaml

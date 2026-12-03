@@ -6,9 +6,11 @@ export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export interface TaskItem {
   id: string;
-  ownerId: string;
-  ownerName: string;
-  ownerEmail: string;
+  creatorId: string;
+  creatorName: string;
+  assigneeId: string;
+  assigneeName: string;
+  assigneeEmail: string;
   entryDate: string;
   title: string;
   description: string;
@@ -31,7 +33,7 @@ export interface TaskListParams {
   category_id?: string;
   from?: string;
   to?: string;
-  recruit_id?: string;
+  assignee_id?: string;
   department_id?: string;
   q?: string;
   page?: number;
@@ -64,7 +66,7 @@ function buildTaskQueryParams(params: TaskListParams): Record<string, string | n
   if (params.category_id) query.category_id = params.category_id;
   if (params.from) query.from = params.from;
   if (params.to) query.to = params.to;
-  if (params.recruit_id) query.recruit_id = params.recruit_id;
+  if (params.assignee_id) query.assignee_id = params.assignee_id;
   if (params.department_id) query.department_id = params.department_id;
   if (params.q?.trim()) query.q = params.q.trim();
   if (params.page !== undefined) query.page = params.page;

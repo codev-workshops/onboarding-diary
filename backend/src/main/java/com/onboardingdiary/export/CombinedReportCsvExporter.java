@@ -41,7 +41,7 @@ public class CombinedReportCsvExporter {
     ) {
         List<Row> rows = new ArrayList<>();
         for (TaskResponse t : tasks) {
-            rows.add(row(t.entryDate(), t.createdAt(), "Task", t.ownerName(), t.title(),
+            rows.add(row(t.entryDate(), t.createdAt(), "Task", t.assigneeName(), t.title(),
                     t.categoryName(), label(t.priority()), label(t.status()), t.description(), ""));
         }
         for (IssueResponse i : issues) {

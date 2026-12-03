@@ -39,12 +39,12 @@ public class RecruitLookupService {
             String query,
             UUID departmentId
     ) {
-        Set<UUID> historicalOwnerIds = new HashSet<>();
+        Set<UUID> historicalRecruitIds = new HashSet<>();
         if (currentUser.role() == UserRole.MANAGER) {
-            historicalOwnerIds.addAll(taskRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
-            historicalOwnerIds.addAll(issueRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
-            historicalOwnerIds.addAll(feedbackRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
-            historicalOwnerIds.addAll(additionalNoteRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+            historicalRecruitIds.addAll(taskRepository.findDistinctAssigneeIdsByManagerId(currentUser.id()));
+            historicalRecruitIds.addAll(issueRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+            historicalRecruitIds.addAll(feedbackRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+            historicalRecruitIds.addAll(additionalNoteRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
         }
 
         Specification<User> spec = (root, cq, cb) -> {
@@ -65,10 +65,10 @@ public class RecruitLookupService {
 
             if (currentUser.role() == UserRole.MANAGER) {
                 Predicate assignedToMe = cb.equal(root.get("manager").get("id"), currentUser.id());
-                if (historicalOwnerIds.isEmpty()) {
+                if (historicalRecruitIds.isEmpty()) {
                     predicates.add(assignedToMe);
                 } else {
-                    predicates.add(cb.or(assignedToMe, root.get("id").in(historicalOwnerIds)));
+                    predicates.add(cb.or(assignedToMe, root.get("id").in(historicalRecruitIds)));
                 }
             }
 

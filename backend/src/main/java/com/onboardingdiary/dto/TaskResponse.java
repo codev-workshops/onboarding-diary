@@ -8,9 +8,11 @@ import java.util.UUID;
 
 public record TaskResponse(
         UUID id,
-        UUID ownerId,
-        String ownerName,
-        String ownerEmail,
+        UUID creatorId,
+        String creatorName,
+        UUID assigneeId,
+        String assigneeName,
+        String assigneeEmail,
         LocalDate entryDate,
         String title,
         String description,

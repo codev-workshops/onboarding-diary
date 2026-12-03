@@ -58,6 +58,7 @@ public class TaskService {
     private final UserRepository userRepository;
     private final TaskCsvExporter taskCsvExporter;
     private final EntityManager entityManager;
+    private final TaskPermissionPolicy permissionPolicy;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -67,7 +68,7 @@ public class TaskService {
             UUID categoryId,
             LocalDate from,
             LocalDate to,
-            UUID recruitId,
+            UUID assigneeId,
             UUID departmentId,
             String query,
             Pageable pageable
@@ -75,7 +76,7 @@ public class TaskService {
         validateDateRange(from, to);
         Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query
         );
         Page<Task> page = taskRepository.findAll(spec, sanitized);
         return PageResponse.from(page.map(this::toResponse));
@@ -89,13 +90,13 @@ public class TaskService {
             UUID categoryId,
             LocalDate from,
             LocalDate to,
-            UUID recruitId,
+            UUID assigneeId,
             UUID departmentId,
             String query
     ) {
         validateDateRange(from, to);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query
         );
         return taskRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
@@ -111,11 +112,11 @@ public class TaskService {
             UUID categoryId,
             LocalDate from,
             LocalDate to,
-            UUID recruitId,
+            UUID assigneeId,
             UUID departmentId,
             String query
     ) {
-        List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query);
+        List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return taskCsvExporter.export(rows, includeRecruitColumn);
     }
@@ -124,7 +125,7 @@ public class TaskService {
     public TaskResponse getTask(AuthenticatedUser currentUser, UUID taskId) {
         Task task = taskRepository.findWithRelationsById(taskId)
                 .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
-        if (!canView(currentUser, task)) {
+        if (!permissionPolicy.canView(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
         }
         return toResponse(task);
@@ -143,12 +144,13 @@ public class TaskService {
             );
         }
 
-        User owner = userRepository.findWithRelationsById(currentUser.id())
+        User recruit = userRepository.findWithRelationsById(currentUser.id())
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        TaskCategory category = selectableCategory(request.categoryId(), owner);
+        TaskCategory category = selectableCategory(request.categoryId(), recruit);
 
         Task task = new Task();
-        task.setOwner(owner);
+        task.setCreator(recruit);
+        task.setAssignee(recruit);
         task.setEntryDate(request.entryDate());
         task.setTitle(request.title().trim());
         task.setDescription(request.description().trim());
@@ -157,8 +159,8 @@ public class TaskService {
         task.setStatus(initialStatus);
 
         if (initialStatus.isPublished()) {
-            task.setDepartment(owner.getDepartment());
-            task.setManager(owner.getManager());
+            task.setDepartment(recruit.getDepartment());
+            task.setManager(recruit.getManager());
         }
 
         Task saved = taskRepository.saveAndFlush(task);
@@ -172,7 +174,7 @@ public class TaskService {
         }
         Task task = taskRepository.findWithRelationsById(taskId)
                 .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
-        if (!task.getOwner().getId().equals(currentUser.id())) {
+        if (!permissionPolicy.canView(currentUser, task) || !permissionPolicy.canChangeStatus(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
         }
         if (task.getStatus().isTerminal()) {
@@ -188,6 +190,9 @@ public class TaskService {
             );
         }
 
+        if (changesDetails(task, request) && !permissionPolicy.canEditDetails(currentUser, task)) {
+            throw new ForbiddenException("TASK_FIELD_NOT_EDITABLE", "Only the task creator can edit its details.");
+        }
         if (request.entryDate() != null) {
             task.setEntryDate(request.entryDate());
         }
@@ -207,7 +212,7 @@ public class TaskService {
         }
         // Keeping a now-inactive category is allowed; only a change must pick a selectable one (US-56).
         if (request.categoryId() != null && !request.categoryId().equals(task.getCategory().getId())) {
-            task.setCategory(selectableCategory(request.categoryId(), task.getOwner()));
+            task.setCategory(selectableCategory(request.categoryId(), task.getAssignee()));
         }
         if (request.priority() != null) {
             task.setPriority(request.priority());
@@ -223,10 +228,10 @@ public class TaskService {
                 );
             }
             if (!currentStatus.isPublished() && targetStatus.isPublished()) {
-                User owner = userRepository.findWithRelationsById(currentUser.id())
+                User assignee = userRepository.findWithRelationsById(task.getAssignee().getId())
                         .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-                task.setDepartment(owner.getDepartment());
-                task.setManager(owner.getManager());
+                task.setDepartment(assignee.getDepartment());
+                task.setManager(assignee.getManager());
             }
             task.setStatus(targetStatus);
         }
@@ -242,7 +247,7 @@ public class TaskService {
         }
         Task task = taskRepository.findWithRelationsById(taskId)
                 .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
-        if (!task.getOwner().getId().equals(currentUser.id())) {
+        if (!permissionPolicy.canView(currentUser, task) || !permissionPolicy.canDelete(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
         }
         if (task.getStatus() != TaskStatus.DRAFT) {
@@ -262,7 +267,7 @@ public class TaskService {
             UUID categoryId,
             LocalDate from,
             LocalDate to,
-            UUID recruitId,
+            UUID assigneeId,
             UUID departmentId,
             String query
     ) {
@@ -270,7 +275,11 @@ public class TaskService {
             List<Predicate> predicates = new ArrayList<>();
 
             if (currentUser.role() == UserRole.RECRUIT) {
-                predicates.add(cb.equal(root.get("owner").get("id"), currentUser.id()));
+                predicates.add(cb.equal(root.get("assignee").get("id"), currentUser.id()));
+                predicates.add(cb.or(
+                        cb.notEqual(root.get("status"), TaskStatus.DRAFT),
+                        cb.equal(root.get("creator").get("id"), currentUser.id())
+                ));
             } else if (currentUser.role() == UserRole.MANAGER) {
                 predicates.add(cb.notEqual(root.get("status"), TaskStatus.DRAFT));
                 predicates.add(cb.equal(root.get("manager").get("id"), currentUser.id()));
@@ -296,8 +305,8 @@ public class TaskService {
                 predicates.add(cb.lessThanOrEqualTo(root.get("entryDate"), to));
             }
             if (currentUser.role() != UserRole.RECRUIT) {
-                if (recruitId != null) {
-                    predicates.add(cb.equal(root.get("owner").get("id"), recruitId));
+                if (assigneeId != null) {
+                    predicates.add(cb.equal(root.get("assignee").get("id"), assigneeId));
                 }
                 if (departmentId != null) {
                     predicates.add(cb.equal(root.get("department").get("id"), departmentId));
@@ -310,12 +319,12 @@ public class TaskService {
                         .replace("_", "\\_");
                 String pattern = "%" + escaped + "%";
                 if (currentUser.role() != UserRole.RECRUIT) {
-                    Join<Task, User> ownerJoin = root.join("owner", JoinType.LEFT);
+                    Join<Task, User> assigneeJoin = root.join("assignee", JoinType.LEFT);
                     predicates.add(cb.or(
                             cb.like(cb.lower(root.get("title")), pattern, '\\'),
                             cb.like(cb.lower(root.get("description")), pattern, '\\'),
-                            cb.like(cb.lower(ownerJoin.get("name")), pattern, '\\'),
-                            cb.like(cb.lower(ownerJoin.get("email")), pattern, '\\')
+                            cb.like(cb.lower(assigneeJoin.get("name")), pattern, '\\'),
+                            cb.like(cb.lower(assigneeJoin.get("email")), pattern, '\\')
                     ));
                 } else {
                     predicates.add(cb.or(
@@ -329,15 +338,12 @@ public class TaskService {
         };
     }
 
-    private boolean canView(AuthenticatedUser currentUser, Task task) {
-        return switch (currentUser.role()) {
-            case RECRUIT -> task.getOwner().getId().equals(currentUser.id());
-            case MANAGER -> task.getStatus().isPublished()
-                    && task.getManager() != null
-                    && task.getManager().getId().equals(currentUser.id());
-            case ADMIN -> task.getStatus().isPublished();
-            case PENDING, EMAIL_VERIFICATION -> false;
-        };
+    private static boolean changesDetails(Task task, UpdateTaskRequest request) {
+        return (request.entryDate() != null && !request.entryDate().equals(task.getEntryDate()))
+                || (request.title() != null && !request.title().trim().equals(task.getTitle()))
+                || (request.description() != null && !request.description().trim().equals(task.getDescription()))
+                || (request.categoryId() != null && !request.categoryId().equals(task.getCategory().getId()))
+                || (request.priority() != null && request.priority() != task.getPriority());
     }
 
     private void validateDateRange(LocalDate from, LocalDate to) {
@@ -380,9 +386,11 @@ public class TaskService {
     private TaskResponse toResponse(Task task) {
         return new TaskResponse(
                 task.getId(),
-                task.getOwner().getId(),
-                task.getOwner().getName(),
-                task.getOwner().getEmail(),
+                task.getCreator().getId(),
+                task.getCreator().getName(),
+                task.getAssignee().getId(),
+                task.getAssignee().getName(),
+                task.getAssignee().getEmail(),
                 task.getEntryDate(),
                 task.getTitle(),
                 task.getDescription(),

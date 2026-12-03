@@ -323,7 +323,8 @@ class ReferenceDataAdminIntegrationTest {
 
     private void saveTask(User recruit, TaskCategory category) {
         Task task = new Task();
-        task.setOwner(recruit);
+        task.setCreator(recruit);
+        task.setAssignee(recruit);
         task.setEntryDate(java.time.LocalDate.of(2026, 12, 1));
         task.setTitle(PREFIX + "seeded");
         task.setDescription("Seeded");
