@@ -33,9 +33,10 @@ export function MultiToggleFilter<T extends string>({
       <Typography variant="caption" color="text.secondary" fontWeight={600}>
         {label}:
       </Typography>
-      <ButtonGroup size="small" variant="outlined">
+      <ButtonGroup size="small" variant="outlined" role="group" aria-label={`${label} filter`}>
         <Button
           variant={isAll ? 'contained' : 'outlined'}
+          aria-pressed={isAll}
           onClick={() => onChange([])}
           sx={{ px: 1.25, py: 0.25, fontSize: '0.75rem' }}
         >
@@ -47,6 +48,7 @@ export function MultiToggleFilter<T extends string>({
             <Button
               key={opt.value}
               variant={active ? 'contained' : 'outlined'}
+              aria-pressed={active}
               onClick={() => toggle(opt.value)}
               sx={{ px: 1.25, py: 0.25, fontSize: '0.75rem' }}
             >
