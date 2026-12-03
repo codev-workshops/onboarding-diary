@@ -583,7 +583,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | Future Scope | How V1 Architecture Accommodates It Cleanly |
 |---|---|
 | **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks (Section 20). |
-| **V2: Self-Signup Toggle & Email Verification** | Email verification is refined in Section 16: configuration-driven (no `system_settings` table), `EMAIL_VERIFICATION` role value, `email_verifications` and `admin_notifications` tables, and a Spring Mail adapter. The self-signup toggle remains a backlog item. |
+| **V2: Self-Signup Toggle & Email Verification** | Email verification is refined in Section 16: configuration-driven (no `system_settings` table), `EMAIL_VERIFICATION` role value, `email_verifications` and `admin_notifications` tables, and a Spring Mail adapter. The self-signup toggle and Admin user creation (backlog A.1) are dropped. |
 | **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
 | **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
 | **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); Admin CRUD, deactivation, and selectable-category rules are specified in Section 19. |
@@ -622,7 +622,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | `config/` | `SecurityPolicyProperties` | `@Validated` binding of `app.security.signup.*` and `app.security.totp.*`; normalizes domains (trim, lowercase, drop empties) and rejects `*`, `@`, whitespace, unknown policy values, blank issuer, or a missing/invalid encryption key in `postgres`/`mariadb` profiles. |
 | `config/` | `TotpResetRunner` | `ApplicationRunner` for `APP_SECURITY_TOTP_RESET_EMAIL`: deletes the user's `user_totp` and `user_recovery_codes` rows, bumps `tokens_valid_after`, logs `WARN`; logs a warning and continues if the email is unknown. |
 | `security/` | `TotpPolicyResolver` | Computes the effective policy for a user (Section 15.4). |
-| `security/` | `TotpCodeVerifier` | RFC 6238 generation/verification (SHA-1, 6 digits, 30 s, ±1 step) via a maintained library (e.g. `dev.samstevens.totp`); returns the matched time step for replay protection. |
+| `security/` | `TotpCodeVerifier` | In-house RFC 6238 generation/verification (SHA-1, 6 digits, 30 s, ±1 step) using JDK `javax.crypto.Mac` (`HmacSHA1`) and constant-time comparison (`MessageDigest.isEqual`) — no third-party TOTP library; Base32 secrets via Apache Commons Codec. Unit-tested against the RFC 6238 Appendix B test vectors. Returns the matched time step for replay protection. |
 | `security/` | `SecretCipher` | AES-256-GCM encrypt/decrypt of TOTP secrets with a random 96-bit IV per value (`base64(iv ‖ ciphertext ‖ tag)`). |
 | `service/` | `AuthService` (extended) | Signup domain check (before duplicate-email check), login result `AUTHENTICATED` / `TOTP_REQUIRED` / `ENROLLMENT_REQUIRED`, second-step verify and forced-enrollment flows. |
 | `service/` | `MfaChallengeService` | Issues, validates, counts failures on, and consumes login challenges; expired rows are removed by `ExpiredDataPurgeJob` (Section 21.2). |
@@ -1153,7 +1153,7 @@ All jobs are idempotent, log a single `INFO` summary line with counts, and never
 - **Security filter chain (consolidated V2):** Public — signup, login, login challenge steps, password-reset request/lookup/confirm. Restricted tier (`EMAIL_VERIFICATION`, `PENDING`) — logout, `/api/account/**` (including `POST /api/account/verify-email`). Everything else as V1, plus `/api/admin/**` for Admin notifications, departments, categories.
 - **Secrets inventory:** `APP_JWT_SECRET`, `APP_SECURITY_TOTP_ENCRYPTION_KEY`, `APP_MAIL_PASSWORD` — environment only, never logged, never in notifications or audit rows; startup fails if a required one is missing.
 - **Account-takeover paths and their guards:** password reset (email + TOTP if enrolled, session revocation), Admin set password (Admin re-auth, 24 h expiry, forced change), Admin TOTP reset (Admin re-auth, session revocation), email verification (session + password + token). All four revoke sessions via `tokens_valid_after`.
-- **Known gaps (accepted for V2):** No login rate limit beyond TOTP attempt limits (V1 tradeoff stands); Admin security actions (role change, TOTP reset, set password, deletes) are logged at `INFO` with actor and target IDs but are not in `audit_events`, which covers diary records only.
+- **Known gaps (accepted for V2):** No in-app login rate limit beyond TOTP attempt limits (V1 tradeoff stands) — mitigated at deployment by an edge proxy / WAF (e.g. Cloudflare) rate-limiting `/api/auth/**`; Admin security actions (role change, TOTP reset, set password, deletes) are logged at `INFO` with actor and target IDs but are not in `audit_events`, which covers diary records only.
 
 ### 21.5 Implementation Order & Dependencies
 

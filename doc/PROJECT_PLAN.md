@@ -215,6 +215,8 @@ flowchart LR
     M9 --> M10
 ```
 
+**Not in V2:** additional reports, global search, onboarding checklists and trend charts are future work (REQUIREMENTS 8.D); the self-signup toggle / Admin user creation (A.1) and task hierarchies (C.11) are dropped.
+
 M8 has no dependency on M6/M7 and can run in parallel. Epic 14 lands alone (intentional compile break, Section 20.1) before any Epic 15 story starts.
 
 ## 7. V2 Definition of Done (in addition to Section 2)
@@ -334,7 +336,7 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 | **Account takeover via recovery paths** | Low | High | Re-authentication, single-use expiring tokens, session revocation on every path (Section 21.4). |
 | **Liquibase drift across H2 / PostgreSQL / MariaDB** | Medium | Medium | Explicit `columnDataType` on renames; database matrix in every migration PR. |
 | **Lockout of the only Admin** (lost device and codes) | Low | High | `APP_SECURITY_TOTP_RESET_EMAIL` runbook (US-39, V2QA-02). |
-| **Accepted gaps** — no login rate limit; Admin security actions only in `INFO` logs | — | Medium | Recorded in ARCHITECTURE 21.4; revisit after V2. |
+| **Accepted gaps** — no in-app login rate limit; Admin security actions only in `INFO` logs | — | Medium | Accepted for V2 (ARCHITECTURE 21.4); login rate limiting at an edge proxy / WAF (e.g. Cloudflare) on `/api/auth/**`. |
 
 ## 10. V2 Execution & PR Cadence
 

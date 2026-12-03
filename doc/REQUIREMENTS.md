@@ -366,7 +366,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 The PDF brief requires building **at least two extensions** in Step 3 once the V1 core app is working. The agreed backlog below is grouped by theme so we can select our Step 3 extensions cleanly after V1:
 
 ### A. Security, Identity & Admin Governance
-1. **Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.
+1. ~~**Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.~~ *(Dropped — not planned.)*
 2. **Allowed Signup Email Domain(s):** Configuration setting to restrict self-signup to an allowlist of email domains (e.g., `company.com`); unrestricted when empty. *(Refined in Section 11.2.)*
 3. **Optional Email Verification:** Configuration setting to require email verification on self-signup, backed by configurable SMTP settings, with SMTP connectivity monitoring and Admin notifications. *(Refined in Sections 11.7 – 11.8.)*
 4. **TOTP Two-Factor Authentication (2FA):** Per-role configuration policy (`NOT_AVAILABLE` / `OPTIONAL` / `MANDATORY` for Admins, Managers, and Recruits); one authenticator device per user with recovery codes; enrolled users verify TOTP at login, password change, device change, and unenroll; unenroll only when optional; Admins can reset another user's enrollment. *(Refined in Section 11.3.)*
@@ -387,7 +387,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 11. ~~**Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.~~ *(Removed from V2 — Section 11.20.)*
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
-### D. Discovery, Analytics & Additional Reports
+### D. Discovery, Analytics & Additional Reports *(Future — not in V2 scope, except the priority/severity pie charts in Section 11.18)*
 13. **Additional Management Reports (CSV; PDF only if layout requires it):**
     - *(No PDF reports until a specific report requires formatting/layout that CSV cannot support)*
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
@@ -434,7 +434,9 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
+- **Future (beyond V2):** Additional management reports, global search / multi-tag filtering / tag cloud, onboarding checklists, and dashboard trend charts (Section 8.D).
+- **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
 ---
