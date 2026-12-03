@@ -50,8 +50,8 @@ flowchart LR
     subgraph Backend["Backend (Spring Boot 3.4 / Java 17+)"]
         Sec["Spring Security + JWT Filter\n(DB check: account_status & tokens_valid_after)"]
         API["REST Controllers + OpenAPI 3.1\n(@RestControllerAdvice Error Envelope)"]
+        Exp["Export Engine (Presentation Layer)\n(OpenPDF + Apache Commons CSV — DTOs → PDF/CSV)"]
         Svc["Domain Services\n(State Machines, Scoping, Handover Tx)"]
-        Exp["Export Engine\n(OpenPDF + Apache Commons CSV)"]
         JPA["Spring Data JPA\n(Repositories + Specifications, Zero Native SQL)"]
         LB["Liquibase YAML Runner"]
     end
@@ -62,9 +62,8 @@ flowchart LR
     Query -->|"HTTPS / REST JSON + Bearer JWT"| Sec
     Sec --> API
     API --> Svc
-    API --> Exp
+    API -->|"Scoped DTOs"| Exp
     Svc --> JPA
-    Exp --> JPA
     JPA --> DB
     LB -->|"Startup Schema & Seed"| DB
 ```
@@ -167,6 +166,7 @@ onboarding-diary/
 
 ### 5.2 Backend Layering Rules
 - **Controllers** handle HTTP binding, `@Valid` DTO validation, OpenAPI annotations, and HTTP status mapping only. No business logic or repository access.
+- **Export Engine (Presentation Layer)** sits alongside Controllers as a stateless renderer (`DTOs → PDF/CSV`). `ReportController` fetches the exact same scoped Response DTOs from the Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) that power the JSON API and passes them to the Export Engine — **zero repository or JPA entity dependency** in export code, guaranteeing 100% parity with what users see in the UI.
 - **Services** own `@Transactional` boundaries, authorization/ownership checks, state-machine validation, manager stamping, and handover workflows.
 - **Repositories** extend `JpaRepository<Entity, UUID>` and `JpaSpecificationExecutor<Entity>`. Only derived queries, JPA `Specification`, and portable JPQL are permitted — **never** `nativeQuery = true`.
 - **Entities** are persistence models only; they are never serialized directly in controller responses or accepted directly as request bodies.
@@ -487,8 +487,9 @@ Every error response uses one consistent JSON shape:
   - Pending users count (returned for `ADMIN` only).
 
 ### 10.2 PDF & CSV Export Pipeline (`GET /api/reports/export`)
+- **Presentation-layer design (no repository access):** `ReportController` calls the exact same Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) used by the JSON endpoints to retrieve already-scoped Response DTOs, then passes those DTOs into the stateless `PdfReportWriter` / `CsvReportWriter`. Privacy filtering (`DRAFT`/`PRIVATE` exclusion) and role scoping therefore have one single source of truth.
 - Serves both the dedicated `/reports` screen (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`) and the inline **Export PDF / Export CSV** buttons on `/tasks`, `/issues`, `/feedback`, and `/notes` (accepting optional entity filters like `category_id`, `status`, `severity`, `type`, `tag` alongside `date_from`, `date_to`, `recruit_id`, `include_notes`, `include_drafts`).
-- Enforces the same `AccessScopeResolver` rules (`include_drafts` is ignored for Manager/Admin; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
+- `include_drafts` is honored only for `RECRUIT` exports (ignored for `MANAGER`/`ADMIN`; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
 - **PDF Writer (OpenPDF):** Renders branded header metadata (report title, date range, scope/recruit, UTC generated timestamp), summary counts block, and styled tables with page numbers.
 - **CSV Writer (Apache Commons CSV):** UTF-8 with BOM-safe standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
 - Sets `Content-Type` (`application/pdf` or `text/csv; charset=UTF-8`) and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.<ext>"`.
