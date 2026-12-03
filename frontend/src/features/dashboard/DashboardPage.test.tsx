@@ -95,10 +95,10 @@ describe('DashboardPage (US-23..US-25)', () => {
     expect(screen.getByLabelText('Open Issues by Severity Critical')).toHaveTextContent('1');
     expect(screen.getByLabelText('Open Issues by Severity High')).toHaveTextContent('0');
     expect(
-      screen.getByRole('img', { name: 'Tasks by Priority: High 2, Medium 1, Low 0' })
+      screen.getByRole('group', { name: 'Tasks by Priority: High 2, Medium 1, Low 0' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('img', { name: 'Open Issues by Severity: Critical 1, High 0, Medium 0, Low 1' })
+      screen.getByRole('group', { name: 'Open Issues by Severity: Critical 1, High 0, Medium 0, Low 1' })
     ).toBeInTheDocument();
     expect(screen.getByText('Total 3')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Shared reflections' })).toHaveAttribute('href', '/notes/note-1');
@@ -170,9 +170,11 @@ describe('DashboardPage (US-23..US-25)', () => {
     });
     renderPage();
 
-    expect(await screen.findByRole('img', { name: 'Tasks by Priority: no data' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Open Issues by Severity: no data' })).toBeInTheDocument();
-    expect(screen.getAllByText('No data yet')).toHaveLength(2);
+    expect(await screen.findByRole('group', { name: 'Tasks by Priority: No tasks' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Open Issues by Severity: No open issues' })).toBeInTheDocument();
+    expect(screen.getByText('No tasks')).toBeInTheDocument();
+    expect(screen.getByText('No open issues')).toBeInTheDocument();
+    expect(screen.queryByText(/^Total/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Open Issues by Severity Critical')).toHaveTextContent('0');
   });
 });
