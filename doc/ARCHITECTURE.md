@@ -30,7 +30,7 @@ Core principles:
 | **ADR-04** | **UUID primary keys across all entities** | Avoids auto-increment dialect quirks, prevents ID enumeration in REST URLs, and simplifies future data merges. Because UUIDs are non-sequential, the least-reports Manager auto-assignment tie-breaker selects whichever tied Manager the query returns first. |
 | **ADR-05** | **JWT + DB-backed `account_status` & `tokens_valid_after` validation** | Every authenticated request validates the JWT signature/expiry **and** loads the user's `account_status`, `role`, and `tokens_valid_after` from the DB. This gives immediate session revocation on Admin disablement, password change, logout, or user-triggered "Sign out all sessions" — with zero Redis/session-store overhead. |
 | **ADR-06** | **Strict Entity ↔ DTO separation & service-layer state machines** | Prevents over-posting (`role`, `owner_id`, `manager_id` cannot be tampered with) and guarantees consistent `409 Conflict` / `400 Bad Request` enforcement regardless of client. |
-| **ADR-07** | **Pure-Java exports (OpenPDF + Apache Commons CSV)** | Zero external binaries or headless-browser overhead; streams PDF/CSV directly from Spring MVC with CSV formula-injection neutralization. |
+| **ADR-07** | **CSV-only exports in V1 via Apache Commons CSV (PDF in V2)** | The original brief requests *"Download as PDF or CSV"*. CSV fits tabular onboarding logs natively, avoids PDF layout dependencies in V1, and includes CSV formula-injection neutralization. A `PdfReportWriter` can be plugged into the same presentation-layer Export Engine in V2. |
 | **ADR-08** | **Single-call transactional REST API (no client-side orchestration)** | Every state-changing REST endpoint executes inside one `@Transactional` service method; every atomic user action (e.g., manager disable + handover, role activation + auto-assignment/auto-claim, issue update + resolve) is exposed as a single endpoint so partial failures roll back completely. |
 
 ---
@@ -50,7 +50,7 @@ flowchart LR
     subgraph Backend["Backend (Spring Boot 3.4 / Java 17+)"]
         Sec["Spring Security + JWT Filter\n(DB check: account_status & tokens_valid_after)"]
         API["REST Controllers + OpenAPI 3.1\n(@RestControllerAdvice Error Envelope)"]
-        Exp["Export Engine (Presentation Layer)\n(OpenPDF + Apache Commons CSV — DTOs → PDF/CSV)"]
+        Exp["Export Engine (Presentation Layer)\n(Apache Commons CSV — DTOs → CSV; PDF in V2)"]
         Svc["Domain Services\n(State Machines, Scoping, Handover Tx)"]
         JPA["Spring Data JPA\n(Repositories + Specifications, Zero Native SQL)"]
         LB["Liquibase YAML Runner"]
@@ -85,7 +85,7 @@ flowchart LR
 | **Boilerplate Reduction** | Lombok | `@Getter`, `@Setter`, `@Builder`, `@RequiredArgsConstructor` (avoid `@Data` on JPA entities) |
 | **Migrations** | Liquibase Core (`liquibase-core`) | YAML changelogs only — zero raw SQL |
 | **Auth & Crypto** | `jjwt` (JJWT 0.12.x) + Spring `BCryptPasswordEncoder` | HMAC-SHA256 (`HS256`) signed JWTs + BCrypt password hashing (cost 10+) |
-| **PDF / CSV Export** | OpenPDF (`com.github.librepdf:openpdf`) + Apache Commons CSV | Streaming `byte[]` / `StreamingResponseBody` exports |
+| **CSV Export** | Apache Commons CSV | Streaming UTF-8 CSV exports with formula-injection neutralization (PDF deferred to V2) |
 | **Database (Exercise)** | H2 Database | File-based (`dev`) / in-memory (`test`) — **chosen strictly to reduce exercise resource consumption** |
 | **Database (Prod-Ready)** | PostgreSQL / MariaDB | Supported via Spring Profiles + JDBC driver dependency (zero code/changelog changes) |
 | **Frontend Runtime** | Node.js LTS | **Node 20+ LTS** (v24 available on VM) |
@@ -127,7 +127,7 @@ onboarding-diary/
 │       │   │   ├── feedback/        # Feedback entity, FeedbackType, FeedbackStatus, Specification, Controller, Service, DTOs
 │       │   │   ├── note/            # AdditionalNote, NoteTag, NoteStatus, Specification, Controller, Service, DTOs
 │       │   │   ├── dashboard/       # DashboardController, DashboardService, DashboardResponse DTOs
-│       │   │   └── report/          # ReportController, ReportService, PdfReportWriter, CsvReportWriter
+│       │   │   └── report/          # ReportController, CsvReportWriter (PDF writer pluggable in V2)
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       ├── application-dev.yml
@@ -166,7 +166,7 @@ onboarding-diary/
 
 ### 5.2 Backend Layering Rules
 - **Controllers** handle HTTP binding, `@Valid` DTO validation, OpenAPI annotations, and HTTP status mapping only. No business logic or repository access.
-- **Export Engine (Presentation Layer)** sits alongside Controllers as a stateless renderer (`DTOs → PDF/CSV`). `ReportController` fetches the exact same scoped Response DTOs from the Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) that power the JSON API and passes them to the Export Engine — **zero repository or JPA entity dependency** in export code, guaranteeing 100% parity with what users see in the UI.
+- **Export Engine (Presentation Layer)** sits alongside Controllers as a stateless renderer (`DTOs → CSV`; pluggable for PDF in V2). `ReportController` fetches the exact same scoped Response DTOs from the Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) that power the JSON API and passes them to the Export Engine — **zero repository or JPA entity dependency** in export code, guaranteeing 100% parity with what users see in the UI.
 - **Services** own `@Transactional` boundaries, authorization/ownership checks, state-machine validation, manager stamping, and handover workflows.
 - **Repositories** extend `JpaRepository<Entity, UUID>` and `JpaSpecificationExecutor<Entity>`. Only derived queries, JPA `Specification`, and portable JPQL are permitted — **never** `nativeQuery = true`.
 - **Entities** are persistence models only; they are never serialized directly in controller responses or accepted directly as request bodies.
@@ -486,13 +486,13 @@ Every error response uses one consistent JSON shape:
   - Recent entries feed (top N most recently updated records across all 4 categories, merged and sorted in memory).
   - Pending users count (returned for `ADMIN` only).
 
-### 10.2 PDF & CSV Export Pipeline (`GET /api/reports/export`)
-- **Presentation-layer design (no repository access):** `ReportController` calls the exact same Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) used by the JSON endpoints to retrieve already-scoped Response DTOs, then passes those DTOs into the stateless `PdfReportWriter` / `CsvReportWriter`. Privacy filtering (`DRAFT`/`PRIVATE` exclusion) and role scoping therefore have one single source of truth.
-- Serves both the dedicated `/reports` screen (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`) and the inline **Export PDF / Export CSV** buttons on `/tasks`, `/issues`, `/feedback`, and `/notes` (accepting optional entity filters like `category_id`, `status`, `severity`, `type`, `tag` alongside `date_from`, `date_to`, `recruit_id`, `include_notes`, `include_drafts`).
+### 10.2 CSV Export Pipeline (`GET /api/reports/export`)
+- **Presentation-layer design (no repository access):** `ReportController` calls the exact same Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) used by the JSON endpoints to retrieve already-scoped Response DTOs, then passes those DTOs into the stateless `CsvReportWriter`. Privacy filtering (`DRAFT`/`PRIVATE` exclusion) and role scoping therefore have one single source of truth.
+- Serves both the dedicated `/reports` screen (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`) and the inline **Export CSV** buttons on `/tasks`, `/issues`, `/feedback`, and `/notes` (accepting optional entity filters like `category_id`, `status`, `severity`, `type`, `tag` alongside `date_from`, `date_to`, `recruit_id`, `include_notes`, `include_drafts`).
 - `include_drafts` is honored only for `RECRUIT` exports (ignored for `MANAGER`/`ADMIN`; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
-- **PDF Writer (OpenPDF):** Renders branded header metadata (report title, date range, scope/recruit, UTC generated timestamp), summary counts block, and styled tables with page numbers.
-- **CSV Writer (Apache Commons CSV):** UTF-8 with BOM-safe standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
-- Sets `Content-Type` (`application/pdf` or `text/csv; charset=UTF-8`) and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.<ext>"`.
+- **CSV Writer (Apache Commons CSV):** UTF-8 with standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
+- Sets `Content-Type: text/csv; charset=UTF-8` and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.csv"`.
+- *(PDF export can be added in V2 by plugging a `PdfReportWriter` into the same presentation-layer renderer without touching Domain Services.)*
 
 ---
 
@@ -520,11 +520,11 @@ Every error response uses one consistent JSON shape:
 
 ### 12.2 Critical Invariant Test Matrix
 Every PR during implementation must keep automated tests green for:
-1. **Privacy isolation:** `DRAFT` / `PRIVATE` records never appear in Manager/Admin list, detail (`404`), dashboard, or PDF/CSV export responses.
+1. **Privacy isolation:** `DRAFT` / `PRIVATE` records never appear in Manager/Admin list, detail (`404`), dashboard, or CSV export responses.
 2. **JWT & `tokens_valid_after` revocation:** Revoking sessions, changing password, logging out, or disabling an account immediately rejects previously valid tokens.
 3. **State machines:** Every allowed transition succeeds; every disallowed transition, terminal edit, and published/shared delete returns `409 Conflict`.
 4. **Manager lifecycle & handover atomicity:** Least-reports auto-assignment, first-manager auto-claim of `manager_id IS NULL` recruits/records, `transfer_open_items` toggle, Manager disable handover (moving active recruits + non-closed records while preserving closed/completed history), and Last-Admin guard.
-5. **Export integrity:** Valid PDF/CSV generation, date-range validation, and CSV formula-injection neutralization.
+5. **Export integrity:** Valid CSV generation, date-range validation, and CSV formula-injection neutralization.
 
 ---
 

@@ -8,7 +8,7 @@
 
 ## 1. Product Overview
 
-The **Onboarding Diary Application** is a responsive web application enabling new recruits to document their onboarding journey across four structured categories — **Tasks**, **Issues**, **Feedback**, and **Additional Notes** — while giving **Managers** read-only visibility and downloadable PDF/CSV reports for the recruits they oversee, and giving **Admins** user/department management alongside full read-only visibility and reporting across all non-private data.
+The **Onboarding Diary Application** is a responsive web application enabling new recruits to document their onboarding journey across four structured categories — **Tasks**, **Issues**, **Feedback**, and **Additional Notes** — while giving **Managers** read-only visibility and downloadable CSV reports for the recruits they oversee, and giving **Admins** user/department management alongside full read-only visibility and reporting across all non-private data.
 
 ---
 
@@ -19,9 +19,9 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 | Role | Description | Access Scope |
 |---|---|---|
 | `PENDING` | Default state immediately after self-registration, before an Admin assigns a role. | Own Account / Profile page only (view/edit name & start date, change password, logout). Blocked from all other screens and APIs. |
-| `RECRUIT` | New hire documenting their onboarding. | Full CRUD on own Tasks, Issues, Feedback, and Additional Notes (subject to one-way publish/share rules); own Dashboard; own PDF/CSV Reports. |
-| `MANAGER` | Oversees assigned recruits within a department. | Read-only view of published Tasks, Issues, Feedback, and shared Additional Notes where `record.manager_id == manager.id`; Manager Dashboard; PDF/CSV Reports for one or all assigned recruits. |
-| `ADMIN` | System administrator. | Manages user roles, departments, and manager assignments; read-only view of all published/shared entries across all departments; Admin Dashboard; PDF/CSV Reports for any recruit or all recruits. |
+| `RECRUIT` | New hire documenting their onboarding. | Full CRUD on own Tasks, Issues, Feedback, and Additional Notes (subject to one-way publish/share rules); own Dashboard; own CSV Reports. |
+| `MANAGER` | Oversees assigned recruits within a department. | Read-only view of published Tasks, Issues, Feedback, and shared Additional Notes where `record.manager_id == manager.id`; Manager Dashboard; CSV Reports for one or all assigned recruits. |
+| `ADMIN` | System administrator. | Manages user roles, departments, and manager assignments; read-only view of all published/shared entries across all departments; Admin Dashboard; CSV Reports for any recruit or all recruits. |
 
 ### 2.2 Account Bootstrapping, Account Status & Safety Guards
 
@@ -60,11 +60,11 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 | View own `DRAFT` & `PRIVATE` records | No | Yes | No | No |
 | View published/shared records of assigned recruits (`record.manager_id == me`) | No | No | Read-only | Read-only (all) |
 | View Dashboard | No | Own data | Assigned recruits' published/shared | All published/shared |
-| Generate PDF/CSV Reports | No | Own data | Assigned recruit(s) | Any / all recruits |
+| Generate CSV Reports | No | Own data | Assigned recruit(s) | Any / all recruits |
 | List users, assign role, department & manager (with optional open-item transfer) | No | No | No | Yes |
 | Disable / re-enable user accounts (with replacement manager handover) | No | No | No | Yes |
 
-> **Privacy Invariant:** `DRAFT` Tasks/Issues/Feedback and `PRIVATE` Additional Notes are strictly private to their author. They **must never** appear in Manager or Admin views, search/filter results, dashboard counts, progress percentages, or PDF/CSV reports — they behave as if they do not exist to everyone except the Recruit.
+> **Privacy Invariant:** `DRAFT` Tasks/Issues/Feedback and `PRIVATE` Additional Notes are strictly private to their author. They **must never** appear in Manager or Admin views, search/filter results, dashboard counts, progress percentages, or CSV reports — they behave as if they do not exist to everyone except the Recruit.
 
 ---
 
@@ -252,12 +252,12 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 - **US-24 (Manager Dashboard):** As a Manager, I see aggregate summary counts, task completion progress, task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues at a glance with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), and recent entries across my assigned recruits' published/shared records, with a recruit filter dropdown.
 - **US-25 (Admin Dashboard):** As an Admin, I see organization-wide summary counts, task completion progress, task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), recent published/shared entries (filterable by department/recruit), plus a Pending Users count linking to User Management.
 
-### Epic 8 — Reports (PDF & CSV)
+### Epic 8 — Reports (CSV in V1; PDF in V2)
 
-- **US-26 (Generate & Download Report):** As a Recruit (own data), Manager (one assigned recruit or all assigned recruits), or Admin (any recruit or all recruits), I can select a **date range** (`date_from` to `date_to`), **report type** (`TASKS`, `ISSUES`, `FEEDBACK`, or `COMBINED`), and **format** (`PDF` or `CSV`) and download the generated file.
+- **US-26 (Generate & Download Report):** As a Recruit (own data), Manager (one assigned recruit or all assigned recruits), or Admin (any recruit or all recruits), I can select a **date range** (`date_from` to `date_to`) and **report type** (`TASKS`, `ISSUES`, `FEEDBACK`, or `COMBINED`) and download the generated **CSV** file.
   - *AC:* `date_from <= date_to` is enforced; `COMBINED` includes Tasks, Issues, Feedback, and (optionally via checkbox) Shared Additional Notes.
 - **US-27 (Report Privacy & Scoping):** Generated reports strictly enforce role scoping and never include `DRAFT` or `PRIVATE` records in Manager or Admin reports (Recruits' own reports exclude `DRAFT`/`PRIVATE` by default, with an optional toggle to include their own drafts if desired).
-- **US-28 (Clean Output Format):** PDF reports include header metadata (report type, date range, scope/recruit, generated timestamp), summary totals, and formatted tables; CSV reports use UTF-8 with standard escaping and consistent column headers (for `COMBINED` CSV, includes an `entry_type` column).
+- **US-28 (Clean Output Format):** CSV reports use UTF-8 with standard escaping, CSV formula-injection neutralization, and consistent column headers (for `COMBINED` CSV, includes an `entry_type` column). *(PDF format is deferred to V2; CSV satisfies the brief's "Download as PDF or CSV" requirement cleanly for tabular data.)*
 
 ---
 
@@ -274,12 +274,12 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
    - Recent entries feed across all 4 categories with quick links.
    - Manager/Admin recruit filter selector; Admin pending-users alert card.
 4. **Task Log (`/tasks`), Issue Log (`/issues`), Feedback (`/feedback`), Additional Notes (`/notes`):**
-   - Consistent list/table view with filter bar, inline **Export PDF / Export CSV** quick-export buttons (respecting active filters), and "+ New" button (Recruit only).
+   - Consistent list/table view with filter bar, inline **Export CSV** quick-export button (respecting active filters), and "+ New" button (Recruit only).
    - Clear `DRAFT` / `PRIVATE` visual badges for Recruits.
    - One-way confirmation dialogs when publishing out of `DRAFT` (first time), when clicking **Share with Manager** on a Note, and when clicking **Close** on `SUBMITTED` Feedback or a `SHARED_WITH_MANAGER` Note.
    - Manager/Admin see read-only views with a recruit/department filter and no create/edit/delete controls.
 5. **Reports (`/reports`):**
-   - Form: Report Type (`Tasks`, `Issues`, `Feedback`, `Combined`), Date Range (`From` – `To`), Recruit selector (Manager: All My Recruits or specific recruit; Admin: All or specific recruit; Recruit: self), optional "Include Shared Notes" for Combined, Format buttons (**Download PDF** / **Download CSV**).
+   - Form: Report Type (`Tasks`, `Issues`, `Feedback`, `Combined`), Date Range (`From` – `To`), Recruit selector (Manager: All My Recruits or specific recruit; Admin: All or specific recruit; Recruit: self), optional "Include Shared Notes" for Combined, and **Download CSV** button.
 6. **Admin User Management (`/admin/users`):**
    - Filterable table of users (filter by role, account status, department; Pending tab for quick triage).
    - Edit modal for `role`, `department`, and (for Recruits) optional `manager` dropdown filtered to **active** Managers in the chosen department, with helper text (*"Leave blank to auto-assign the active manager with the fewest active recruits in this department."*) and, when changing an existing Recruit's manager, an optional checkbox: *"Also move non-closed Tasks, Issues, Feedback, and Shared Notes to the new manager."*
@@ -342,7 +342,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 
 ### Dashboard & Reports
 - `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, task counts by priority (`LOW`/`MEDIUM`/`HIGH`), open issues count & breakdown by severity (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), recent entries across all 4 categories
-- `GET /api/reports/export?type=TASKS|ISSUES|FEEDBACK|COMBINED&format=PDF|CSV&date_from=&date_to=&recruit_id=&include_notes=` — Streams downloadable PDF or CSV with proper `Content-Type` and `Content-Disposition` headers
+- `GET /api/reports/export?type=TASKS|ISSUES|FEEDBACK|COMBINED&format=CSV&date_from=&date_to=&recruit_id=&include_notes=` — Streams downloadable CSV with proper `Content-Type` and `Content-Disposition` headers (`format` defaults to `CSV`; `PDF` pluggable in V2)
 
 ### Standard Error Contract
 - Consistent JSON envelope: `{ "error": { "code": "...", "message": "...", "details": [...] } }`
@@ -386,7 +386,8 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports
-13. **Additional Management Reports (PDF & CSV):**
+13. **PDF Export Format & Additional Management Reports (PDF & CSV):**
+    - Branded PDF report generation alongside CSV for all V1 and V2 reports
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
     - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
     - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
@@ -427,7 +428,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 | 10 | **`resolution_notes` required on `RESOLVED` Issues** | Issue Log includes `resolution notes` field | Prevents closing issues without documenting how they were resolved. |
 | 11 | **Seeded master data (`departments`, `task_categories` with nullable `department_id`)** | Task Log includes `category`; Profile includes `department` | Ensures consistent filtering/reporting in V1 and makes V2 Admin CRUD & per-department categories non-breaking. |
 | 12 | **Record-level `department_id` & `manager_id` stamping on publish/share** | Not specified in PDF | Preserves accurate historical ownership during V1 manager disablement/reassignment and establishes a non-breaking data-model provision for V3 org transfers. |
-| 13 | **Recruit self-export on PDF/CSV Reports** | PDF specifies Reports + *"Managers can generate reports for recruits they oversee"* | Lets recruits export their own onboarding diary while keeping Managers scoped to assigned recruits and Admins scoped to all non-private data. |
+| 13 | **Recruit self-export on CSV Reports** | PDF specifies Reports + *"Managers can generate reports for recruits they oversee"* | Lets recruits export their own onboarding diary while keeping Managers scoped to assigned recruits and Admins scoped to all non-private data. |
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
