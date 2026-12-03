@@ -245,12 +245,13 @@ class CommentIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DELETE_NOT_ALLOWED"));
 
-        // A comment its author withdrew no longer blocks deleting the untouched task.
+        // A withdrawn comment still counts: the task was discussed, so its history is kept.
         mockMvc.perform(delete("/api/comments/{id}", id).param("version", "0").header("Authorization", bearer(recruit)))
                 .andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/tasks/{id}", task.getId()).header("Authorization", bearer(manager)))
-                .andExpect(status().isNoContent());
-        assertThat(commentRepository.findAll()).isEmpty();
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("DELETE_NOT_ALLOWED"));
+        assertThat(commentRepository.findById(UUID.fromString(id))).isPresent();
     }
 
     @Test
@@ -284,7 +285,7 @@ class CommentIntegrationTest {
             pool.shutdownNow();
         }
         assertThat(taskRepository.findById(task.getId())).isPresent();
-        assertThat(commentRepository.existsActiveForEntity(DiaryEntityType.TASK, task.getId())).isTrue();
+        assertThat(commentRepository.existsForEntity(DiaryEntityType.TASK, task.getId())).isTrue();
     }
 
     // ---- US-61 Manager acknowledge & close ----
@@ -317,7 +318,7 @@ class CommentIntegrationTest {
         acknowledge("notes", note.getId(), manager, Map.of("version", 0))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
-        assertThat(commentRepository.existsActiveForEntity(DiaryEntityType.NOTE, note.getId())).isFalse();
+        assertThat(commentRepository.existsForEntity(DiaryEntityType.NOTE, note.getId())).isFalse();
         acknowledge("notes", note(NoteStatus.PRIVATE).getId(), manager, Map.of("version", 0))
                 .andExpect(status().isNotFound());
         acknowledge("feedback", feedback(FeedbackStatus.SUBMITTED).getId(), manager,

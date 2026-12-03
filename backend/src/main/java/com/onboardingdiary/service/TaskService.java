@@ -320,7 +320,7 @@ public class TaskService {
         }
         if (TaskPermissionPolicy.isManagerAssigned(task)) {
             if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)
-                    || commentRepository.existsActiveForEntity(DiaryEntityType.TASK, taskId)) {
+                    || commentRepository.existsForEntity(DiaryEntityType.TASK, taskId)) {
                 throw new ConflictException(
                         "DELETE_NOT_ALLOWED",
                         "Only untouched To Do tasks without links or comments can be deleted."

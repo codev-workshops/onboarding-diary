@@ -22,9 +22,9 @@ public interface CommentRepository extends JpaRepository<Comment, UUID> {
     @Query("select c from Comment c where c.id = :id and c.deletedAt is null")
     Optional<Comment> findActiveById(@Param("id") UUID id);
 
-    @Query("select count(c) > 0 from Comment c where c.entityType = :type and c.entityId = :entityId"
-            + " and c.deletedAt is null")
-    boolean existsActiveForEntity(@Param("type") DiaryEntityType type, @Param("entityId") UUID entityId);
+    /** Includes withdrawn (soft-deleted) comments: a record that was ever discussed keeps its history. */
+    @Query("select count(c) > 0 from Comment c where c.entityType = :type and c.entityId = :entityId")
+    boolean existsForEntity(@Param("type") DiaryEntityType type, @Param("entityId") UUID entityId);
 
     @Modifying(flushAutomatically = true)
     @Query("delete from Comment c where c.entityType = :type and c.entityId = :entityId")
