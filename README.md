@@ -1,2 +1,120 @@
-# onboarding-diary
-Onboarding Diary Application - A web application for new recruits to document their onboarding journey
+# Onboarding Diary
+
+A web application for new recruits to document their onboarding journey (tasks, issues, feedback, and notes), for managers to follow their recruits' progress, and for admins to manage users and export reports.
+
+| Layer | Stack |
+|---|---|
+| Backend | Java 17, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA, Liquibase (YAML) |
+| Frontend | React 18, TypeScript, Vite 6, MUI 6, React Query |
+| Database | H2 (file, `dev` profile) by default; PostgreSQL and MariaDB supported |
+
+Specs live in [`doc/`](doc): [Requirements](doc/REQUIREMENTS.md), [Architecture](doc/ARCHITECTURE.md), [UX](doc/UX.md) ([clickable prototype](doc/ux-prototype.html)), [Project Plan](doc/PROJECT_PLAN.md), [QA Report](doc/QA_REPORT.md), and the original [requirements PDF](doc/reference/Onboarding_Diary_App_Requirements.pdf).
+
+## Prerequisites
+
+- JDK 17+ (Maven is bundled via `./mvnw`)
+- Node.js 20+ and npm
+
+No database server is needed for local development.
+
+## Run locally
+
+```bash
+# 1. Backend (http://localhost:8080) - dev profile, file-based H2 in backend/data/
+cd backend
+./mvnw spring-boot:run
+
+# 2. Frontend (http://localhost:5173) - proxies /api to the backend
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and sign in with the bootstrap Admin:
+
+| Email | Password |
+|---|---|
+| `admin@onboardingdiary.local` | `Admin123!` |
+
+The bootstrap Admin is created only when no active Admin exists. New sign-ups get the `PENDING` role until an Admin assigns a role, department, and (for Recruits) a manager under **Manage Users**.
+
+To reset local data, stop the backend and delete `backend/data/`.
+
+### Useful URLs (backend running)
+
+| URL | Purpose |
+|---|---|
+| http://localhost:8080/swagger-ui.html | Swagger UI |
+| http://localhost:8080/v3/api-docs | OpenAPI JSON |
+| http://localhost:8080/actuator/health | Health check |
+| http://localhost:8080/h2-console | H2 console, only when `APP_H2_CONSOLE_ENABLED=true` (JDBC URL `jdbc:h2:file:./data/onboarding-diary`, user `sa`, empty password) |
+
+## Configuration
+
+| Variable | Default (`dev`) | Notes |
+|---|---|---|
+| `APP_JWT_SECRET` | dev-only secret | **Required** outside `dev`; at least 32 characters |
+| `APP_JWT_EXPIRATION_MS` | `86400000` (24 h) | |
+| `APP_BOOTSTRAP_ADMIN_EMAIL` | `admin@onboardingdiary.local` | Set outside `dev` for the first start; without it no Admin is created (a warning is logged) |
+| `APP_BOOTSTRAP_ADMIN_PASSWORD` | `Admin123!` | Same as above |
+| `APP_BOOTSTRAP_ADMIN_NAME` | `System Admin` | |
+| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated |
+| `APP_H2_CONSOLE_ENABLED` | `false` | `dev` profile only |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` | `localhost` / `5432` or `3306` / `onboarding_diary` | `postgres` / `mariadb` profiles |
+| `DB_USERNAME` / `DB_PASSWORD` | none | **Required** for `postgres` / `mariadb` profiles |
+
+### PostgreSQL or MariaDB
+
+Liquibase creates the schema on startup. Select the database with a Spring profile:
+
+```bash
+cd backend
+./mvnw -q package -DskipTests
+
+export APP_JWT_SECRET='change-me-to-a-long-random-secret-at-least-32-chars'
+export APP_BOOTSTRAP_ADMIN_EMAIL='admin@example.com'
+export APP_BOOTSTRAP_ADMIN_PASSWORD='ChangeMe123!'
+export DB_USERNAME=od DB_PASSWORD=secret
+
+java -jar target/onboarding-diary-backend-*.jar --spring.profiles.active=postgres   # or mariadb
+```
+
+Throwaway databases for local testing:
+
+```bash
+docker run -d --rm --name od-pg -e POSTGRES_USER=od -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=onboarding_diary -p 5432:5432 postgres:16
+docker run -d --rm --name od-maria -e MARIADB_ROOT_PASSWORD=secret -e MARIADB_USER=od -e MARIADB_PASSWORD=secret -e MARIADB_DATABASE=onboarding_diary -p 3306:3306 mariadb:11
+```
+
+## Tests
+
+```bash
+# Backend: JUnit 5 + MockMvc + in-memory H2; JaCoCo report at backend/target/site/jacoco/index.html
+cd backend
+./mvnw verify
+
+# Frontend: Vitest + Testing Library, type check + production build
+cd frontend
+npm test
+npm run test:coverage   # report at frontend/coverage/index.html
+npm run build
+```
+
+To run the backend suite against a real PostgreSQL or MariaDB instance (use an empty database: the bootstrap Admin is only created when none exists):
+
+```bash
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/onboarding_diary \
+SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver \
+SPRING_DATASOURCE_USERNAME=od SPRING_DATASOURCE_PASSWORD=secret \
+./mvnw test
+# MariaDB: jdbc:mariadb://localhost:3306/onboarding_diary with org.mariadb.jdbc.Driver
+```
+
+## Project layout
+
+```
+backend/   Spring Boot API (controller, service, repository, domain, dto, mapper, export, security, exception, config)
+           Liquibase changelogs: src/main/resources/db/changelog/
+frontend/  React app (src/api, src/auth, src/components, src/features/<area>)
+doc/       Requirements, architecture, UX, project plan, QA report
+```
