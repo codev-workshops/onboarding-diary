@@ -584,7 +584,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | **V2: Self-Signup Toggle & Email Verification** | Email verification is refined in Section 16: configuration-driven (no `system_settings` table), `EMAIL_VERIFICATION` role value, `email_verifications` and `admin_notifications` tables, and a Spring Mail adapter. The self-signup toggle remains a backlog item. |
 | **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
 | **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
-| **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); simply populate and filter by user's department. |
+| **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); Admin CRUD, deactivation, and selectable-category rules are specified in Section 19. |
 | **V2: Dashboard Tag Cloud & Multi-Tag Filtering** | Normalized `note_tags(note_id, tag)` with index on `tag` directly supports `GROUP BY tag` frequency queries scoped by `AccessScopeResolver`. |
 | **V2: Comments, Audit Log & Additional Reports** | Modular `report/` writer registry and UUID PKs allow adding new report types, `comments`, and `audit_events` tables cleanly. |
 | **V3: Voluntary Recruit/Manager Department Transfers** | Record-level `department_id` and `manager_id` stamping on all published/shared records is already in place from V1, keeping historical ownership and reporting intact. |
@@ -1026,3 +1026,40 @@ Implements `doc/REQUIREMENTS.md` Section 11.18 (US-53). Frontend only; `GET /api
 - **Component:** `features/dashboard/BreakdownPieChart` (`title`, ordered `{ key, label, count, color }[]`, `emptyText`) used by both breakdown cards; colors come from the shared priority/severity palette used by status chips.
 - **Legend:** Rendered by the component as an MUI list (`label — count`) rather than the chart's built-in legend, so zero-count categories still appear and the text is readable by screen readers; the SVG has `aria-hidden` plus a card-level `aria-label` summary.
 - **Testing:** Vitest + Testing Library for legend counts (including zeros), category order, empty state, and filter-driven re-render; chart internals are not snapshot-tested.
+
+---
+
+## 19. V2 Architecture — Admin-Managed Departments & Task Categories
+
+Implements `doc/REQUIREMENTS.md` Section 11.19 (US-54 – US-56). Uses the V1 `departments` / `task_categories` tables (`active`, nullable `task_categories.department_id`); no new tables.
+
+### 19.1 Data Model Changes (Liquibase `012-reference-data-admin.yaml`)
+
+- Add `version bigint` (optimistic locking, ADR-09) and `updated_at` to both tables.
+- Category name uniqueness per scope `(department_id, lower(name))` is enforced in the service with a portable `lower(name)` lookup, because `NULL` `department_id` values never collide in unique indexes on H2/PostgreSQL/MariaDB. Existing `uk_departments_code`, `uk_departments_name`, and `uk_task_categories_code` constraints are kept.
+- In-use checks reuse the existing `tasks(category_id)` and `users(department_id, role, account_status)` indexes.
+
+### 19.2 Components
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `service/` | `DepartmentAdminService`, `TaskCategoryAdminService` | CRUD, deactivate/reactivate, in-use checks (`EXISTS` queries on users, diary tables' `department_id`, `task_categories`, `tasks.category_id`), scope-lock check; `@CacheEvict(allEntries = true)` on `departments` / `taskCategories` caches after every mutation. |
+| `service/` | `ReferenceDataService` (extended) | `selectableCategoriesFor(user)` = active global ∪ active categories of the user's department when that department is active; `include_inactive` lists for filters. |
+| `service/` | `TaskService`, `AdminUserService` (extended) | Reject inactive/unavailable categories on create or category change (unchanged inactive category on update is allowed); reject inactive departments on user assignment. |
+| `controller/` | `AdminDepartmentController`, `AdminTaskCategoryController` | HTTP binding for Section 11.19.6. |
+| Frontend `features/admin/` | `DepartmentsPage`, `TaskCategoriesPage`, `DepartmentFormDialog`, `TaskCategoryFormDialog` | Tables, filters, dialogs; Delete disabled with a tooltip when the row's usage count is non-zero (server still enforces). |
+| Frontend `components/` | `ReferenceOption` | Renders an *Inactive* chip next to inactive departments/categories in filters and on task details. |
+
+### 19.3 Transactions & Concurrency
+
+- Each mutation is one transaction with `@Version` checks. Delete runs the in-use `EXISTS` checks and the `DELETE` in the same transaction; a concurrent insert referencing the item fails on the FK constraint, which is mapped to `409 REFERENCE_DATA_IN_USE`.
+- Deactivation does not touch referencing rows, so it never conflicts with diary edits.
+
+### 19.4 Testing Focus
+
+1. CRUD validation (code format/immutability, name uniqueness per scope, scope lock).
+2. Delete vs. in-use for every reference type, including the FK race mapping.
+3. Selectable-category matrix: global/department × active/inactive category × active/inactive department.
+4. Task create/update with inactive category (new vs. unchanged), user assignment to inactive department.
+5. Cache eviction after each mutation; filters with `include_inactive=true`.
+6. Frontend pages, dialogs, disabled Delete tooltip, *Inactive* chips (MSW-backed).

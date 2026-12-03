@@ -372,7 +372,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 4. **TOTP Two-Factor Authentication (2FA):** Per-role configuration policy (`NOT_AVAILABLE` / `OPTIONAL` / `MANDATORY` for Admins, Managers, and Recruits); one authenticator device per user with recovery codes; enrolled users verify TOTP at login, password change, device change, and unenroll; unenroll only when optional; Admins can reset another user's enrollment. *(Refined in Section 11.3.)*
 
 ### B. Master-Data Evolution
-5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
+5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories). *(Refined in Section 11.19.)*
 
 ### C. Work Management & Collaboration
 6. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
@@ -765,3 +765,57 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - **Empty state:** When every count is `0`, the card shows *"No tasks"* / *"No open issues"* instead of an empty chart.
 - **US-53 (Dashboard Pie Charts):** As any Dashboard user, I see Tasks by Priority and Open Issues by Severity as pie charts with count legends.
   - *AC:* Charts respect the current filters; legends list all categories with counts (including zero); tooltips show count and percentage; all-zero data shows the empty-state text; no API change.
+
+### 11.19 Admin-Managed Departments & Task Categories (Refines Backlog B.5)
+
+#### 11.19.1 Pages
+
+- **Departments (`/admin/departments`, `ADMIN` only):** Table with `Name`, `Code`, `Status` (`Active` / `Inactive`), `Users` (count), `Actions`; Name/Code search and Status pills; standard pagination (default 20, options 10/20/50). Actions: **Create**, **Edit**, **Deactivate** / **Reactivate**, and **Delete** (only when unused).
+- **Task Categories (`/admin/task-categories`, `ADMIN` only):** Table with `Name`, `Code`, `Scope` (`Global` or a department), `Status`, `Tasks` (count), `Actions`; Scope and Status filters; same actions and pagination.
+
+#### 11.19.2 Fields & Validation
+
+- **Department:** `code` — uppercase letters, digits, `_`; unique; immutable after creation. `name` — unique (case-insensitive); editable.
+- **Task Category:** `code` — same format; unique; immutable. `name` — unique (case-insensitive) within its scope; editable. `scope` — `Global` (`department_id = NULL`) or one department; changeable only while the category has no tasks.
+
+#### 11.19.3 Delete vs. Deactivate
+
+- **Delete** is allowed only for unused items; otherwise `409 REFERENCE_DATA_IN_USE` and the UI offers **Deactivate** instead.
+  - A department is in use if any user, any published/shared record (`department_id` stamp), or any task category references it.
+  - A category is in use if any task (including drafts) references it.
+- **Deactivate / Reactivate** never changes existing data. There is no last-active guard: Admins can always create or reactivate items, so deactivating everything is not a dead end.
+
+#### 11.19.4 Effects of Deactivation
+
+- **Inactive department:**
+  - Not offered when assigning a role/department to a user (`400 DEPARTMENT_INACTIVE` if submitted); existing users stay in it and keep working.
+  - Its department-scoped categories are not offered for tasks, even if those categories are active.
+  - Still listed in Dashboard, log, report, and Manage Users filters, labeled *Inactive*, so history stays reachable.
+- **Inactive category:**
+  - Not offered when creating a task or changing a task's category (`400 CATEGORY_INACTIVE` if submitted).
+  - Existing tasks keep it and show it with an *Inactive* label; saving a task without changing its category is allowed.
+  - Still listed in Task Log and report filters, labeled *Inactive*.
+- **Category choices for a task:** Active global categories plus active categories of the Recruit's department, only while that department is active.
+
+#### 11.19.5 User Stories & Acceptance Criteria
+
+- **US-54 (Manage Departments):** As an Admin, I can create, rename, deactivate, reactivate, and delete departments.
+  - *AC:* Code unique and immutable; name unique; delete only when unused (`409 REFERENCE_DATA_IN_USE`); inactive departments are not assignable to users but existing users are unaffected; inactive departments stay in filters labeled *Inactive*.
+- **US-55 (Manage Task Categories):** As an Admin, I can create, rename, rescope, deactivate, reactivate, and delete global or department task categories.
+  - *AC:* Name unique within scope; scope change only without tasks; delete only when unused; inactive categories are not selectable for new or re-categorized tasks; existing tasks keep and display them.
+- **US-56 (Category Choices for Tasks):** As a Recruit, I only see usable categories when creating or editing a task.
+  - *AC:* Active global categories plus active categories of my department while my department is active; a task's current inactive category is shown read-only until changed.
+
+#### 11.19.6 Logical REST API Additions
+
+- `GET /api/departments?include_inactive=` — Existing endpoint; default unchanged (active only); `include_inactive=true` for filters (each item gains `active`).
+- `GET /api/task-categories?include_inactive=` — Existing endpoint; default returns categories selectable by the caller (Section 11.19.4); `include_inactive=true` returns all for filters.
+- `GET /api/admin/departments?q=&active=&page=&size=` / `POST /api/admin/departments` / `PATCH /api/admin/departments/{id}` (`name`, `version`) / `POST /api/admin/departments/{id}/deactivate` / `POST /api/admin/departments/{id}/reactivate` / `DELETE /api/admin/departments/{id}` — `ADMIN` only.
+- `GET /api/admin/task-categories?q=&department_id=&global=&active=&page=&size=` / `POST /api/admin/task-categories` / `PATCH /api/admin/task-categories/{id}` (`name`, `department_id`, `version`) / `POST …/{id}/deactivate` / `POST …/{id}/reactivate` / `DELETE /api/admin/task-categories/{id}` — `ADMIN` only.
+
+#### 11.19.7 Error Codes
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `DEPARTMENT_INACTIVE`, `CATEGORY_INACTIVE`, `CATEGORY_NOT_AVAILABLE` (department category of another or inactive department) |
+| `409 Conflict` | `REFERENCE_DATA_IN_USE`, `DUPLICATE_CODE`, `DUPLICATE_NAME`, `CATEGORY_SCOPE_LOCKED` (scope change with tasks), existing `OPTIMISTIC_LOCK_CONFLICT` |
