@@ -172,6 +172,8 @@ public class AdminUserService {
 
     @Transactional(rollbackFor = Exception.class)
     public AdminUserResponse disableUser(UUID userId, DisableUserRequest request) {
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
         User user = userRepository.findWithRelationsById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
 
@@ -245,11 +247,32 @@ public class AdminUserService {
         }
 
         user.setAccountStatus(AccountStatus.ACTIVE);
-        userRepository.saveAndFlush(user);
 
         boolean bulkModified = false;
+        if (user.getRole() == UserRole.RECRUIT && user.getDepartment() != null) {
+            User currentManager = user.getManager();
+            boolean managerInvalid = currentManager == null
+                    || currentManager.getAccountStatus() != AccountStatus.ACTIVE
+                    || currentManager.getRole() != UserRole.MANAGER
+                    || currentManager.getDepartment() == null
+                    || !user.getDepartment().getId().equals(currentManager.getDepartment().getId());
+            if (managerInvalid) {
+                User replacement = selectLeastLoadedManager(user.getDepartment().getId(), user.getId());
+                user.setManager(replacement);
+                userRepository.saveAndFlush(user);
+                reassignOpenRecordsForOwners(List.of(user.getId()), replacement, user.getDepartment());
+                bulkModified = true;
+            } else {
+                userRepository.saveAndFlush(user);
+            }
+        } else {
+            userRepository.saveAndFlush(user);
+        }
+
         if (user.getRole() == UserRole.MANAGER && user.getDepartment() != null) {
-            bulkModified = autoClaimUnassignedRecruits(user, user.getDepartment());
+            if (autoClaimUnassignedRecruits(user, user.getDepartment())) {
+                bulkModified = true;
+            }
         }
 
         User fresh = bulkModified
@@ -268,8 +291,10 @@ public class AdminUserService {
     }
 
     private void ensureNotLastActiveAdmin() {
-        long activeAdmins = userRepository.countByRoleAndAccountStatus(UserRole.ADMIN, AccountStatus.ACTIVE);
-        if (activeAdmins <= 1) {
+        List<User> activeAdmins = userRepository.findByRoleAndAccountStatusForUpdate(
+                UserRole.ADMIN, AccountStatus.ACTIVE
+        );
+        if (activeAdmins.size() <= 1) {
             throw new ConflictException(
                     "LAST_ADMIN_GUARD",
                     "Cannot demote or disable the last active administrator."
@@ -302,6 +327,11 @@ public class AdminUserService {
                     "A user cannot be assigned as their own manager."
             );
         }
+        userRepository.findByIdForUpdate(managerId)
+                .orElseThrow(() -> new BadRequestException(
+                        "INVALID_MANAGER_ASSIGNMENT",
+                        "Selected manager does not exist."
+                ));
         User manager = userRepository.findWithRelationsById(managerId)
                 .orElseThrow(() -> new BadRequestException(
                         "INVALID_MANAGER_ASSIGNMENT",
