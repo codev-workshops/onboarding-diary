@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Locale;
 import java.util.OptionalLong;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -49,7 +50,7 @@ public class TotpCodeVerifier {
                     | ((hash[offset + 2] & 0xff) << 8)
                     | (hash[offset + 3] & 0xff);
             int otp = binary % (int) Math.pow(10, digits);
-            return String.format("%0" + digits + "d", otp);
+            return String.format(Locale.ROOT, "%0" + digits + "d", otp);
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("TOTP generation failed", ex);
         }
