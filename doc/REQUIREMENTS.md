@@ -365,34 +365,35 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ### A. Security, Identity & Admin Governance
 1. **Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.
-2. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
-3. **TOTP Two-Factor Authentication (2FA):** Optional by default, configurable as mandatory by Admin; users can enroll/unenroll multiple authenticator devices (at least one required if mandatory) with recovery codes; Admins can unenroll users; changing password or unenrolling requires TOTP or recovery code verification.
+2. **Allowed Signup Email Domain(s):** Admin setting to restrict self-signup to a configured allowlist of corporate email domains (e.g., `@company.com`); unrestricted when empty.
+3. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
+4. **TOTP Two-Factor Authentication (2FA):** Optional by default, configurable as mandatory by Admin; users can enroll/unenroll multiple authenticator devices (at least one required if mandatory) with recovery codes; Admins can unenroll users; changing password or unenrolling requires TOTP or recovery code verification.
 
 ### B. Master-Data Evolution
-4. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
+5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
 
 ### C. Work Management & Collaboration
-5. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
+6. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
    - Many-to-many link between Tasks and Issues (allowing both task-specific blockers and standalone general issues).
    - Connecting an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task automatically moves the task to `BLOCKED`; manually moving a task to `BLOCKED` requires connecting an existing open issue or creating a new connected `OPEN` issue.
    - A task must remain `BLOCKED` while any connected open issue exists; when all connected open issues are `RESOLVED` or disconnected, the task automatically unblocks to `IN_PROGRESS` (and `BLOCKED` → `COMPLETED` is also supported once unblocked).
    - Task Details displays a list of connected issues (title + state); Issue Details displays a list of connected tasks (title + state).
-6. **Comments & Manager-Driven Close Workflows:** Threaded discussion between Recruit and Manager on published tasks/issues, plus Manager acknowledgement/close workflows for Feedback and Shared Notes.
-7. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
-8. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
-9. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
-10. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
-11. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
+7. **Comments & Manager-Driven Close Workflows:** Threaded discussion between Recruit and Manager on published tasks/issues, plus Manager acknowledgement/close workflows for Feedback and Shared Notes.
+8. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
+9. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
+10. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
+11. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
+12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports
-12. **Additional Management Reports (PDF & CSV):**
+13. **Additional Management Reports (PDF & CSV):**
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
     - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
     - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
-13. **Global Search & Tag Filtering:** Cross-entity keyword search and tag-based filtering.
-14. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
-15. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
+14. **Global Search & Tag Filtering:** Cross-entity keyword search and tag-based filtering.
+15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
+16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
 
 ---
 
@@ -430,5 +431,5 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search & tag filtering, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, allowed signup email domain(s) allowlist, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search & tag filtering, Onboarding checklists, and Dashboard analytics charts.
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
