@@ -36,6 +36,19 @@ class TwoFactorCryptoTest {
     }
 
     @Test
+    void generatesAsciiDigitsUnderNonLatinDefaultLocale() {
+        java.util.Locale previous = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"));
+            byte[] key = "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
+            assertThat(TotpCodeVerifier.generate(key, TotpCodeVerifier.stepAt(Instant.ofEpochSecond(59)), 8, "HmacSHA1"))
+                    .isEqualTo("94287082");
+        } finally {
+            java.util.Locale.setDefault(previous);
+        }
+    }
+
+    @Test
     void verifyAcceptsOneStepDriftAndReturnsMatchedStep() {
         String secret = verifier.newSecret();
         assertThat(new Base32().decode(secret)).hasSize(TotpCodeVerifier.SECRET_BYTES);

@@ -57,6 +57,7 @@ class TwoFactorIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
     @Autowired private UserTotpRepository totpRepository;
+    @Autowired private com.onboardingdiary.repository.MfaChallengeRepository challengeRepository;
     @Autowired private UserRecoveryCodeRepository recoveryCodeRepository;
     @Autowired private SecurityPolicyProperties policy;
     @Autowired private TotpCodeVerifier verifier;
@@ -273,6 +274,58 @@ class TwoFactorIntegrationTest {
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("MFA_CHALLENGE_INVALID"));
         postJson("/api/auth/login/verify", null, Map.of("challengeToken", "not-a-real-token", "code", "123456"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("MFA_CHALLENGE_INVALID"));
+    }
+
+    @Test
+    void outstandingChallengeDiesWhenSessionsAreRevoked() throws Exception {
+        String email = email("cutoff");
+        Enrollment enrollment = enroll(signup(email).get("token").asText());
+        allowStepReuse(email);
+        String challenge = login(email).get("challengeToken").asText();
+        Thread.sleep(5);
+        JsonNode changed = json(postJson("/api/account/change-password", enrollment.token(),
+                Map.of("currentPassword", PASSWORD, "newPassword", PASSWORD,
+                        "recoveryCode", enrollment.recoveryCodes().get(0))).andExpect(status().isOk()));
+        assertThat(changed.get("token").asText()).isNotBlank();
+        allowStepReuse(email);
+        postJson("/api/auth/login/verify", null, Map.of("challengeToken", challenge, "code", code(enrollment.secret(), 0)))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("MFA_CHALLENGE_INVALID"));
+    }
+
+    @Test
+    void lockedChallengeCannotBeConsumedAndCounterIsNotOverwritten() throws Exception {
+        String email = email("atomic");
+        enroll(signup(email).get("token").asText());
+        String challenge = login(email).get("challengeToken").asText();
+        UUID userId = userRepository.findByEmailIgnoreCase(email).orElseThrow().getId();
+        String id = jdbcTemplate.queryForObject(
+                "select id from mfa_challenges where user_id = ? and consumed_at is null", String.class, userId.toString());
+        for (int i = 0; i < 2; i++) {
+            postJson("/api/auth/login/verify", null, Map.of("challengeToken", challenge, "code", "000000"))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(jdbcTemplate.queryForObject("select failed_attempts from mfa_challenges where id = ?", Integer.class, id))
+                .isEqualTo(2);
+        jdbcTemplate.update("update mfa_challenges set failed_attempts = 5 where id = ?", id);
+        Integer consumed = new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .execute(tx -> challengeRepository.consume(UUID.fromString(id), Instant.now(), 5));
+        assertThat(consumed).isZero();
+    }
+
+    @Test
+    void deviceChangeConfirmationGuessesCountTowardStepUpLimit() throws Exception {
+        String email = email("devguess");
+        Enrollment enrollment = enroll(signup(email).get("token").asText());
+        String token = enrollment.token();
+        postJson("/api/account/totp/device-change/start", token,
+                Map.of("recoveryCode", enrollment.recoveryCodes().get(0))).andExpect(status().isOk());
+        for (int i = 1; i <= 4; i++) {
+            postJson("/api/account/totp/device-change/confirm", token, Map.of("code", "000000"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("VERIFICATION_FAILED"));
+        }
+        postJson("/api/account/totp/device-change/confirm", token, Map.of("code", "000000"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("SESSION_REVOKED"));
+        expectRevoked(token);
     }
 
     // ---------------------------------------------------------------- policies (US-30, US-32)
