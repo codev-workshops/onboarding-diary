@@ -71,19 +71,20 @@ Liquibase creates the schema on startup. Select the database with a Spring profi
 cd backend
 ./mvnw -q package -DskipTests
 
-export APP_JWT_SECRET='change-me-to-a-long-random-secret-at-least-32-chars'
-export APP_BOOTSTRAP_ADMIN_EMAIL='admin@example.com'
-export APP_BOOTSTRAP_ADMIN_PASSWORD='ChangeMe123!'
-export DB_USERNAME=od DB_PASSWORD=secret
+# Replace every <...> value; never reuse the example or dev defaults on a reachable server.
+export APP_JWT_SECRET="$(openssl rand -base64 48)"
+export APP_BOOTSTRAP_ADMIN_EMAIL='<admin-email>'
+export APP_BOOTSTRAP_ADMIN_PASSWORD='<strong-unique-password>'
+export DB_USERNAME='<db-user>' DB_PASSWORD='<db-password>'
 
 java -jar target/onboarding-diary-backend-*.jar --spring.profiles.active=postgres   # or mariadb
 ```
 
-Throwaway databases for local testing:
+Throwaway databases for local testing (bound to `127.0.0.1` only):
 
 ```bash
-docker run -d --rm --name od-pg -e POSTGRES_USER=od -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=onboarding_diary -p 5432:5432 postgres:16
-docker run -d --rm --name od-maria -e MARIADB_ROOT_PASSWORD=secret -e MARIADB_USER=od -e MARIADB_PASSWORD=secret -e MARIADB_DATABASE=onboarding_diary -p 3306:3306 mariadb:11
+docker run -d --rm --name od-pg -e POSTGRES_USER=od -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=onboarding_diary -p 127.0.0.1:5432:5432 postgres:16
+docker run -d --rm --name od-maria -e MARIADB_ROOT_PASSWORD=secret -e MARIADB_USER=od -e MARIADB_PASSWORD=secret -e MARIADB_DATABASE=onboarding_diary -p 127.0.0.1:3306:3306 mariadb:11
 ```
 
 ## Tests
