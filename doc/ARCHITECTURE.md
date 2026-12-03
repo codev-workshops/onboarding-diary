@@ -462,7 +462,9 @@ All multi-entity Admin operations execute inside a single ACID database transact
 
 ### 9.2 Exception-Driven Error Handling & Unified Error Envelope (`@RestControllerAdvice`)
 
-All domain, validation, authorization, and persistence errors are raised as exceptions (custom unchecked `RuntimeException` subclasses such as `DomainValidationException`, `ResourceNotFoundException`, `ForbiddenOperationException`, and `DomainConflictException`). Services never swallow domain errors or return error flags — letting an exception propagate out of a `@Transactional(rollbackFor = Exception.class)` method guarantees transaction rollback before `GlobalExceptionHandler` (`@RestControllerAdvice`) translates it into the standard JSON error envelope (with a catch-all `500 Internal Server Error` handler that logs the stack trace server-side without leaking internals).
+All domain, validation, authorization, and persistence errors are raised as exceptions (a compact `ApiException` unchecked `RuntimeException` hierarchy with `HttpStatus`, `code`, user-facing `message`, and optional field `details`). Services never swallow domain errors or return error flags — letting an exception propagate out of a `@Transactional(rollbackFor = Exception.class)` method guarantees transaction rollback before `GlobalExceptionHandler` (`@RestControllerAdvice`) translates it into the standard JSON error envelope (with a catch-all `500 Internal Server Error` handler that logs the stack trace server-side without leaking internals).
+
+**Human-Readable Error Message Contract:** Every business-rule, validation, and state-machine exception **must** carry a clear, human-readable `error.message` (and field-level `details` where applicable) safe to display directly in the client UI (e.g., *"Completed tasks cannot be modified or reopened."* or *"Resolution notes are required when marking an issue as Resolved."*). This complements — rather than replaces — proactive client-side validation.
 
 Every error response uses one consistent JSON shape:
 ```json
@@ -514,6 +516,7 @@ Every error response uses one consistent JSON shape:
   - *Server state:* **TanStack Query** (`useQuery` / `useMutation`) with structured query keys (`['tasks', filters]`, `['dashboard', scope]`, `['admin-users', filters]`) and targeted invalidation on mutations.
   - *Auth/session state:* Lightweight `AuthContext` backed by `GET /api/account/me` on boot.
   - *Form state:* **React Hook Form + Zod** schemas enforcing required/non-empty text fields (no artificial minimum lengths), max lengths, tag normalization (up to 20 lowercase deduplicated tags ≤ 30 chars), and conditional `resolution_notes` when `status === 'RESOLVED'`.
+- **Proactive Client-Side Validation + Server Message Surfacing:** Forms validate client-side via **React Hook Form + Zod** (and disable/hide impossible actions such as deleting published items or invalid state transitions) for immediate UX feedback *before* calling the server. Whenever the server still rejects a request (e.g., race condition, `OPTIMISTIC_LOCK_CONFLICT`, or business-rule violation), the UI renders the server's human-readable `error.message` (and field-level `details`) directly in inline alerts/snackbars.
 - **HTTP & Error Handling:** Centralized Axios instance attaches `Authorization: Bearer <token>`, parses the standard `{ error: { code, message, details } }` envelope, and automatically clears auth state + redirects to `/login` on `401` (`SESSION_REVOKED` / `INVALID_TOKEN`) or `403` (`ACCOUNT_DISABLED`).
 - **Route Guards:**
   - `PublicOnlyRoute`: `/login`, `/signup` (redirects authenticated users to `/account` if `PENDING`, else `/dashboard`).
