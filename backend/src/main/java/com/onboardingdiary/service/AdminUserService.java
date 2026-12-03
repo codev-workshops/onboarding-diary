@@ -24,8 +24,10 @@ import com.onboardingdiary.repository.FeedbackRepository;
 import com.onboardingdiary.repository.IssueRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
+import com.onboardingdiary.repository.UserTotpRepository;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -58,6 +60,7 @@ public class AdminUserService {
     private final IssueRepository issueRepository;
     private final FeedbackRepository feedbackRepository;
     private final AdditionalNoteRepository additionalNoteRepository;
+    private final UserTotpRepository userTotpRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<AdminUserResponse> listUsers(
@@ -95,7 +98,10 @@ public class AdminUserService {
         };
 
         Page<User> page = userRepository.findAll(spec, sanitized);
-        return PageResponse.from(page.map(this::toAdminUserResponse));
+        Set<UUID> enrolled = page.isEmpty()
+                ? Set.of()
+                : new HashSet<>(userTotpRepository.findEnrolledUserIds(page.map(User::getId).getContent()));
+        return PageResponse.from(page.map(u -> toAdminUserResponse(u, enrolled.contains(u.getId()))));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -417,6 +423,10 @@ public class AdminUserService {
     }
 
     private AdminUserResponse toAdminUserResponse(User user) {
+        return toAdminUserResponse(user, !userTotpRepository.findEnrolledUserIds(List.of(user.getId())).isEmpty());
+    }
+
+    private AdminUserResponse toAdminUserResponse(User user, boolean twoFactorEnrolled) {
         long activeReportCount = user.getRole() == UserRole.MANAGER
                 ? userRepository.countByManagerIdAndRoleAndAccountStatus(
                         user.getId(), UserRole.RECRUIT, AccountStatus.ACTIVE)
@@ -434,7 +444,8 @@ public class AdminUserService {
                 user.getStartDate(),
                 activeReportCount,
                 user.getVersion() != null ? user.getVersion() : 0L,
-                user.getCreatedAt()
+                user.getCreatedAt(),
+                twoFactorEnrolled
         );
     }
 }

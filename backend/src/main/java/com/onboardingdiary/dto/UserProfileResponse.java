@@ -16,6 +16,7 @@ public record UserProfileResponse(
         UUID managerId,
         String managerName,
         LocalDate startDate,
-        Long version
+        Long version,
+        TwoFactorStatusResponse twoFactor
 ) {
 }

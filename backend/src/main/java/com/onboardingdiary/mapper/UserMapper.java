@@ -1,11 +1,23 @@
 package com.onboardingdiary.mapper;
 
 import com.onboardingdiary.domain.User;
+import com.onboardingdiary.domain.UserTotp;
+import com.onboardingdiary.dto.TwoFactorStatusResponse;
 import com.onboardingdiary.dto.UserProfileResponse;
+import com.onboardingdiary.repository.UserRecoveryCodeRepository;
+import com.onboardingdiary.repository.UserTotpRepository;
+import com.onboardingdiary.security.TotpPolicyResolver;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class UserMapper {
+
+    private final TotpPolicyResolver policyResolver;
+    private final UserTotpRepository totpRepository;
+    private final UserRecoveryCodeRepository recoveryCodeRepository;
 
     public UserProfileResponse toProfileResponse(User user) {
         return new UserProfileResponse(
@@ -19,7 +31,18 @@ public class UserMapper {
                 user.getManager() != null ? user.getManager().getId() : null,
                 user.getManager() != null ? user.getManager().getName() : null,
                 user.getStartDate(),
-                user.getVersion()
+                user.getVersion(),
+                twoFactorStatus(user)
+        );
+    }
+
+    public TwoFactorStatusResponse twoFactorStatus(User user) {
+        Optional<UserTotp> totp = totpRepository.findByUserId(user.getId()).filter(UserTotp::isEnrolled);
+        return new TwoFactorStatusResponse(
+                policyResolver.effectivePolicy(user.getRole()),
+                totp.isPresent(),
+                totp.map(UserTotp::getEnrolledAt).orElse(null),
+                totp.isPresent() ? recoveryCodeRepository.countByUserIdAndUsedAtIsNull(user.getId()) : 0
         );
     }
 }

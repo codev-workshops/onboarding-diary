@@ -60,7 +60,9 @@ public class SecurityConfig {
                         auth.requestMatchers("/h2-console/**").permitAll();
                     }
                     auth
-                            .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login",
+                                    "/api/auth/login/verify", "/api/auth/login/enrollment/start",
+                                    "/api/auth/login/enrollment/confirm").permitAll()
                             .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                             .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
