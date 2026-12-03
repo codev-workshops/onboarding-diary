@@ -1,0 +1,341 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
+import {
+  Alert,
+  Box,
+  Card,
+  CardActionArea,
+  CardContent,
+  CircularProgress,
+  LinearProgress,
+  Link,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { useAuth } from '../../auth/AuthContext';
+import { listDepartments, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
+import { getDashboard, type DashboardRecentEntry, type DashboardSummary } from '../../api/dashboardApi';
+import { extractErrorMessage } from '../../api/client';
+import { displayLabel } from '../../api/types';
+import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
+import { StatusChip } from '../../components/StatusChip';
+
+const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
+const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+
+const ENTRY_TYPE_META: Record<DashboardRecentEntry['entryType'], { label: string; path: string }> = {
+  TASK: { label: 'Task', path: '/tasks' },
+  ISSUE: { label: 'Issue', path: '/issues' },
+  FEEDBACK: { label: 'Feedback', path: '/feedback' },
+  NOTE: { label: 'Note', path: '/notes' },
+};
+
+const numberSx = { fontVariantNumeric: 'tabular-nums', fontWeight: 700 } as const;
+
+function KpiCard({
+  title,
+  value,
+  caption,
+  to,
+  children,
+}: {
+  title: string;
+  value: number | string;
+  caption?: string;
+  to?: string;
+  children?: ReactNode;
+}) {
+  const content = (
+    <CardContent>
+      <Typography variant="body2" color="text.secondary" fontWeight={600}>
+        {title}
+      </Typography>
+      <Typography variant="h4" sx={numberSx} aria-label={`${title} value`}>
+        {value}
+      </Typography>
+      {caption && (
+        <Typography variant="caption" color="text.secondary">
+          {caption}
+        </Typography>
+      )}
+      {children}
+    </CardContent>
+  );
+  return (
+    <Card variant="outlined" sx={{ flex: '1 1 200px', minWidth: 200 }}>
+      {to ? (
+        <CardActionArea component={RouterLink} to={to}>
+          {content}
+        </CardActionArea>
+      ) : (
+        content
+      )}
+    </Card>
+  );
+}
+
+function BreakdownCard({
+  title,
+  keys,
+  counts,
+}: {
+  title: string;
+  keys: string[];
+  counts: Record<string, number>;
+}) {
+  return (
+    <Card variant="outlined" sx={{ flex: '1 1 280px', minWidth: 260 }}>
+      <CardContent>
+        <Typography variant="subtitle1" fontWeight={700} gutterBottom>
+          {title}
+        </Typography>
+        <Stack spacing={1}>
+          {keys.map((k) => (
+            <Stack key={k} direction="row" justifyContent="space-between" alignItems="center">
+              <StatusChip code={k} />
+              <Typography sx={numberSx} aria-label={`${title} ${displayLabel(k)}`}>
+                {counts[k] ?? 0}
+              </Typography>
+            </Stack>
+          ))}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function DashboardPage() {
+  const { user } = useAuth();
+  const isRecruit = user?.role === 'RECRUIT';
+  const isAdmin = user?.role === 'ADMIN';
+  const isViewer = user?.role === 'MANAGER' || isAdmin;
+
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
+  const [departmentId, setDepartmentId] = useState('');
+  const [departments, setDepartments] = useState<ReferenceItem[]>([]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      listDepartments().then(setDepartments).catch(() => setDepartments([]));
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    getDashboard({
+      recruit_id: selectedRecruit?.id,
+      department_id: isAdmin && departmentId ? departmentId : undefined,
+    })
+      .then((res) => {
+        if (active) setSummary(res);
+      })
+      .catch((err) => {
+        if (active) setError(extractErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedRecruit, departmentId, isAdmin]);
+
+  const pendingCount = summary?.pendingUsersCount ?? 0;
+
+  return (
+    <Box>
+      <Typography variant="h5" component="h1" fontWeight={700} gutterBottom>
+        Dashboard
+      </Typography>
+
+      {isViewer && (
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+          <RecruitAutocomplete
+            value={selectedRecruit}
+            departmentId={departmentId || undefined}
+            onChange={setSelectedRecruit}
+          />
+          {isAdmin && (
+            <TextField
+              select
+              size="small"
+              label="Department"
+              value={departmentId}
+              onChange={(e) => {
+                setDepartmentId(e.target.value);
+                setSelectedRecruit(null);
+              }}
+              sx={{ width: 190 }}
+            >
+              <MenuItem value="">All Departments</MenuItem>
+              {departments.map((d) => (
+                <MenuItem key={d.id} value={d.id}>
+                  {d.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+        </Stack>
+      )}
+
+      {isAdmin && summary && pendingCount > 0 && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Link component={RouterLink} to="/admin/users?role=PENDING" fontWeight={600}>
+              Review
+            </Link>
+          }
+        >
+          {pendingCount === 1
+            ? '1 account is awaiting role activation.'
+            : `${pendingCount} accounts are awaiting role activation.`}
+        </Alert>
+      )}
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {loading && !summary ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        summary && (
+          <Stack spacing={2}>
+            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+              {isAdmin && (
+                <KpiCard
+                  title="Pending Accounts"
+                  value={pendingCount}
+                  caption="Awaiting role activation"
+                  to="/admin/users?role=PENDING"
+                />
+              )}
+              <KpiCard
+                title="Tasks"
+                value={summary.tasks.total}
+                caption={isRecruit ? `${summary.tasks.drafts} draft(s)` : 'Published tasks'}
+                to="/tasks"
+              >
+                <Box sx={{ mt: 1 }}>
+                  <LinearProgress
+                    variant="determinate"
+                    value={summary.tasks.completionPercent}
+                    aria-label="Task completion"
+                    sx={{ height: 8, borderRadius: 4 }}
+                  />
+                  <Typography variant="caption" color="text.secondary">
+                    {summary.tasks.completed} of {summary.tasks.total} completed (
+                    {summary.tasks.completionPercent}%)
+                  </Typography>
+                </Box>
+              </KpiCard>
+              <KpiCard
+                title="Open Issues"
+                value={summary.issues.open}
+                caption={
+                  isRecruit
+                    ? `${summary.issues.total} published · ${summary.issues.drafts} draft(s)`
+                    : `${summary.issues.total} published`
+                }
+                to="/issues"
+              />
+              <KpiCard
+                title="Feedback"
+                value={summary.feedback.total}
+                caption={isRecruit ? `${summary.feedback.drafts} draft(s)` : 'Submitted feedback'}
+                to="/feedback"
+              />
+              <KpiCard
+                title="Notes"
+                value={summary.notes.total}
+                caption={isRecruit ? `Shared · ${summary.notes.drafts} private` : 'Shared notes'}
+                to="/notes"
+              />
+            </Stack>
+
+            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+              <BreakdownCard title="Tasks by Priority" keys={PRIORITIES} counts={summary.tasks.byPriority} />
+              <BreakdownCard
+                title="Open Issues by Severity"
+                keys={SEVERITIES}
+                counts={summary.issues.openBySeverity}
+              />
+            </Stack>
+
+            <Paper variant="outlined">
+              <Typography variant="subtitle1" fontWeight={700} sx={{ px: 2, pt: 2 }}>
+                Recent Entries
+              </Typography>
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Date</TableCell>
+                      <TableCell>Type</TableCell>
+                      {isViewer && <TableCell>Recruit</TableCell>}
+                      <TableCell>Title</TableCell>
+                      <TableCell>Status</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {summary.recentEntries.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={isViewer ? 5 : 4} align="center" sx={{ py: 3 }}>
+                          <Typography color="text.secondary">No entries yet.</Typography>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      summary.recentEntries.map((entry) => {
+                        const meta = ENTRY_TYPE_META[entry.entryType];
+                        return (
+                          <TableRow key={`${entry.entryType}-${entry.id}`} hover>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>{entry.entryDate}</TableCell>
+                            <TableCell>{meta.label}</TableCell>
+                            {isViewer && <TableCell>{entry.ownerName}</TableCell>}
+                            <TableCell>
+                              <Link
+                                component={RouterLink}
+                                to={`${meta.path}/${entry.id}`}
+                                fontWeight={600}
+                                underline="hover"
+                              >
+                                {entry.title}
+                              </Link>
+                            </TableCell>
+                            <TableCell>
+                              <StatusChip code={entry.status} />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Paper>
+          </Stack>
+        )
+      )}
+    </Box>
+  );
+}

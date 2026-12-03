@@ -1,0 +1,140 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { ThemeProvider } from '@mui/material';
+import { appTheme } from '../../theme/theme';
+import { DashboardPage } from './DashboardPage';
+import type { DashboardSummary } from '../../api/dashboardApi';
+import type { UserProfile } from '../../api/types';
+
+const mockUseAuth = vi.fn();
+vi.mock('../../auth/AuthContext', () => ({
+  useAuth: () => mockUseAuth(),
+}));
+
+const mockGetDashboard = vi.fn();
+vi.mock('../../api/dashboardApi', () => ({
+  getDashboard: (...args: unknown[]) => mockGetDashboard(...args),
+}));
+
+vi.mock('../../api/adminApi', () => ({
+  listDepartments: vi.fn().mockResolvedValue([{ id: 'dept-1', name: 'Engineering' }]),
+  listRecruits: vi.fn().mockResolvedValue([]),
+}));
+
+const recruitUser: UserProfile = {
+  id: 'u-recruit',
+  email: 'recruit@example.com',
+  name: 'Rohan Recruit',
+  role: 'RECRUIT',
+  accountStatus: 'ACTIVE',
+  departmentId: 'dept-1',
+  departmentName: 'Engineering',
+  managerId: 'u-mgr',
+  managerName: 'Maya Manager',
+  startDate: '2026-12-01',
+  version: 0,
+};
+
+const summary: DashboardSummary = {
+  tasks: { total: 3, completed: 1, completionPercent: 33, drafts: 1, byPriority: { HIGH: 2, MEDIUM: 1, LOW: 0 } },
+  issues: { total: 3, open: 2, drafts: 1, openBySeverity: { CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 1 } },
+  feedback: { total: 1, drafts: 1 },
+  notes: { total: 1, drafts: 2 },
+  recentEntries: [
+    {
+      entryType: 'NOTE',
+      id: 'note-1',
+      title: 'Shared reflections',
+      status: 'SHARED_WITH_MANAGER',
+      entryDate: '2026-12-03',
+      ownerId: 'u-recruit',
+      ownerName: 'Rohan Recruit',
+      updatedAt: '2026-12-03T10:00:00Z',
+    },
+    {
+      entryType: 'TASK',
+      id: 'task-1',
+      title: 'Set up laptop',
+      status: 'IN_PROGRESS',
+      entryDate: '2026-12-02',
+      ownerId: 'u-recruit',
+      ownerName: 'Rohan Recruit',
+      updatedAt: '2026-12-02T10:00:00Z',
+    },
+  ],
+  pendingUsersCount: null,
+};
+
+function renderPage() {
+  return render(
+    <ThemeProvider theme={appTheme}>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <DashboardPage />
+      </MemoryRouter>
+    </ThemeProvider>
+  );
+}
+
+describe('DashboardPage (US-23..US-25)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetDashboard.mockResolvedValue(summary);
+  });
+
+  it('shows recruit KPIs, completion %, breakdowns, and recent entries linking to detail pages', async () => {
+    mockUseAuth.mockReturnValue({ user: recruitUser });
+    renderPage();
+
+    expect(await screen.findByText('1 of 3 completed (33%)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tasks value')).toHaveTextContent('3');
+    expect(screen.getByLabelText('Open Issues value')).toHaveTextContent('2');
+    expect(screen.getAllByText('1 draft(s)')).toHaveLength(2);
+    expect(screen.getByText('Shared · 2 private')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tasks by Priority High')).toHaveTextContent('2');
+    expect(screen.getByLabelText('Open Issues by Severity Critical')).toHaveTextContent('1');
+    expect(screen.getByLabelText('Open Issues by Severity High')).toHaveTextContent('0');
+    expect(screen.getByRole('link', { name: 'Shared reflections' })).toHaveAttribute('href', '/notes/note-1');
+    expect(screen.getByRole('link', { name: 'Set up laptop' })).toHaveAttribute('href', '/tasks/task-1');
+    expect(screen.getByText('Shared')).toBeInTheDocument();
+    expect(screen.queryByText('Pending Accounts')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Recruit')).not.toBeInTheDocument();
+    expect(mockGetDashboard).toHaveBeenCalledWith({ recruit_id: undefined, department_id: undefined });
+  });
+
+  it('shows manager recruit filter and recruit column without pending accounts', async () => {
+    mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-mgr', role: 'MANAGER' } });
+    renderPage();
+
+    expect(await screen.findByText('Published tasks')).toBeInTheDocument();
+    expect(screen.getByLabelText('Recruit')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Recruit' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Department')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pending Accounts')).not.toBeInTheDocument();
+  });
+
+  it('shows admin pending accounts card and alert linking to Manage Users filtered to Pending', async () => {
+    mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
+    mockGetDashboard.mockResolvedValue({ ...summary, pendingUsersCount: 2 });
+    renderPage();
+
+    expect(await screen.findByText('2 accounts are awaiting role activation.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Pending Accounts value')).toHaveTextContent('2');
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/admin/users?role=PENDING');
+    expect(screen.getByText('Pending Accounts').closest('a')).toHaveAttribute('href', '/admin/users?role=PENDING');
+    await waitFor(() => expect(screen.getByLabelText('Department')).toBeInTheDocument());
+  });
+
+  it('hides the pending alert when no accounts are pending and shows server errors', async () => {
+    mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
+    mockGetDashboard.mockResolvedValue({ ...summary, pendingUsersCount: 0, recentEntries: [] });
+    const { unmount } = renderPage();
+    expect(await screen.findByText('No entries yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/awaiting role activation\./)).not.toBeInTheDocument();
+    unmount();
+
+    mockGetDashboard.mockRejectedValue(new Error('Network down'));
+    renderPage();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+});

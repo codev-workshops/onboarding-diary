@@ -35,6 +35,8 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmailIgnoreCase(String email);
 
+    long countByRole(UserRole role);
+
     long countByRoleAndAccountStatus(UserRole role, AccountStatus accountStatus);
 
     long countByManagerIdAndRoleAndAccountStatus(UUID managerId, UserRole role, AccountStatus accountStatus);
