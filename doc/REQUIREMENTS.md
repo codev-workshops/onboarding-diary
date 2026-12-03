@@ -389,3 +389,32 @@ These organizational workflows are intentionally **not** in V1 or V2 scope, but 
 - **Recruit Department Transfers:** Moving a recruit to a new department while keeping historical published/shared records anchored to their original department and manager.
 - **Per-Record "Transfer to New Manager":** Selective Admin action to transfer an individual published/shared record to a recruit's new manager when relevant.
 - **Manager Department Moves / Role-Change Handover:** Moving an active manager across departments or changing their role with structured handover *(note: Manager **disablement** handover is already covered in V1)*.
+
+---
+
+## 10. Traceability: Additions, Variations & Extensions Beyond the Original PDF Brief
+
+To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf), every capability that refines or extends the original 2-page brief is explicitly cataloged below with its rationale.
+
+### 10.1 V1 Operational Additions & Refinements (Included in V1 to Prevent Data-Flow Dead Ends & Security Gaps)
+
+| # | Addition / Refinement | PDF Baseline | Why Added in V1 |
+|---|---|---|---|
+| 1 | **`PENDING` role gate on self-signup** | Sign up with email/password + 3 roles (`Recruit`, `Manager`, `Admin`) | Allows Managers and Admins to self-register and be promoted by an Admin without needing a separate Admin user-creation form in V1, while blocking unapproved accounts from accessing app data. |
+| 2 | **Seeded initial Admin & Last-Admin lockout guard** | Admin manages users | Prevents bootstrap dead end (first Admin) and accidental total admin lockout (cannot demote or disable the last active Admin). |
+| 3 | **Change Password (requiring current password)** | Auth with email/password | Essential basic account hygiene so users (including seeded Admin) can rotate passwords safely. |
+| 4 | **Account Disablement (`ACTIVE` / `DISABLED`) & Manager Handover Invariant** | Admin manages users | Prevents dead ends when a Manager leaves/becomes inactive: disabled users cannot log in, disabled Managers cannot receive recruits, and disabling a Manager atomically hands over active recruits and non-closed items to an active replacement Manager while preserving closed history. |
+| 5 | **Same-Department Manager Scoping + Least-Reports Auto-Assignment** | Managers view recruits they oversee | Defines concrete, deterministic scoping (multiple managers per department, same-department rule) and keeps Admin manager selection optional via balanced auto-assignment. |
+| 6 | **Optional Open-Item Transfer on Manager Reassignment (`transfer_open_items`)** | Admin manages users | Avoids orphaned in-progress work when an Admin reassigns a Recruit to another Manager while keeping closed/completed history intact. |
+| 7 | **`DRAFT` / `PRIVATE` initial state & one-way publish/share** | CRUD on Tasks, Issues, Feedback, Notes | Gives recruits private workspace to draft entries before managers see them, while preventing recruits from pulling published items back to manipulate management reports. |
+| 8 | **Delete restricted to `DRAFT` / `PRIVATE` only** | Task Log lists create/edit/delete | Preserves housekeeping deletion before publish while preventing post-publish tampering with manager views and reports. |
+| 9 | **Recruit-owned `CLOSED` state on Feedback & Shared Notes** | Feedback has no status; Notes have no lifecycle | Gives every entity a clear closed/terminal state so the Manager-disable handover rule cleanly distinguishes open work (transfers) from completed/closed history (stays anchored). |
+| 10 | **`resolution_notes` required on `RESOLVED` Issues** | Issue Log includes `resolution notes` field | Prevents closing issues without documenting how they were resolved. |
+| 11 | **Seeded master data (`departments`, `task_categories` with nullable `department_id`)** | Task Log includes `category`; Profile includes `department` | Ensures consistent filtering/reporting in V1 and makes V2 Admin CRUD & per-department categories non-breaking. |
+| 12 | **Record-level `department_id` & `manager_id` stamping on publish/share** | Not specified in PDF | Preserves accurate historical ownership during V1 manager disablement/reassignment and establishes a non-breaking data-model provision for V3 org transfers. |
+| 13 | **Recruit self-export on PDF/CSV Reports** | PDF specifies Reports + *"Managers can generate reports for recruits they oversee"* | Lets recruits export their own onboarding diary while keeping Managers scoped to assigned recruits and Admins scoped to all non-private data. |
+
+### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
+
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Issue-to-Task linking, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search & tag filtering, Onboarding checklists, and Dashboard analytics charts.
+- **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
