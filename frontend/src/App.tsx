@@ -11,6 +11,8 @@ import { AccountPage } from './features/account/AccountPage';
 import { ManageUsersPage } from './features/admin/ManageUsersPage';
 import { TaskLogPage } from './features/tasks/TaskLogPage';
 import { TaskDetailPage } from './features/tasks/TaskDetailPage';
+import { IssueLogPage } from './features/issues/IssueLogPage';
+import { IssueDetailPage } from './features/issues/IssueDetailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -63,8 +65,8 @@ export function AppRoutes() {
             <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" />} />
             <Route path="/tasks" element={<TaskLogPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
-            <Route path="/issues" element={<PlaceholderPage title="Issue Log" />} />
-            <Route path="/issues/:id" element={<PlaceholderPage title="Issue Detail" />} />
+            <Route path="/issues" element={<IssueLogPage />} />
+            <Route path="/issues/:id" element={<IssueDetailPage />} />
             <Route path="/feedback" element={<PlaceholderPage title="Feedback" />} />
             <Route path="/feedback/:id" element={<PlaceholderPage title="Feedback Detail" />} />
             <Route path="/notes" element={<PlaceholderPage title="Additional Notes" />} />
