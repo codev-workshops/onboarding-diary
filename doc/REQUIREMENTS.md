@@ -171,7 +171,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
   - `title` (required, non-empty, max 150 chars)
   - `content` (required, non-empty, max 10,000 chars)
-  - `tags` (optional list of up to 10 tags; each tag trimmed, non-empty, lowercase, max 30 chars, deduplicated)
+  - `tags` (optional list of up to 20 tags; each tag trimmed, non-empty, lowercase, max 30 chars, deduplicated)
   - `status` (required, enum: `PRIVATE`, `SHARED_WITH_MANAGER`, `CLOSED`; default `PRIVATE`)
   - `department_id` / `manager_id` (system-managed; `NULL` while `PRIVATE`, stamped when shared)
 - **Lifecycle Transition & UI Control:**
