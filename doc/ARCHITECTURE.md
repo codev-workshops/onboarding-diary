@@ -1,6 +1,6 @@
 # Onboarding Diary Application — Software Architecture Document
 
-**Status:** Draft for Review  
+**Status:** Approved (Finalized for UX & Development)  
 **Requirements Baseline:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md)  
 **Original Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)
 
@@ -128,8 +128,8 @@ onboarding-diary/
 │       │   │   ├── service/         # AuthService, AccountService, AdminUserService, ReferenceService,
 │       │   │   │                    # TaskService, IssueService, FeedbackService, NoteService, DashboardService
 │       │   │   ├── repository/      # Spring Data JPA repositories & Specifications (zero native SQL)
-│       │   │   └── domain/          # JPA entities (BaseEntity, User, Department, TaskCategory, Task, Issue,
-│       │   │                        # Feedback, AdditionalNote, NoteTag) & state-machine enums
+│       │   │   └── domain/          # @MappedSuperclass (BaseEntity, OwnedDiaryEntry), JPA entities (User, Department,
+│       │   │                        # TaskCategory, Task, Issue, Feedback, AdditionalNote, NoteTag) & state-machine enums
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       ├── application-dev.yml
@@ -171,7 +171,9 @@ onboarding-diary/
 - **Export Engine (Presentation Layer)** sits alongside Controllers as a stateless renderer (`DTOs → CSV`; pluggable for PDF in V2). `ReportController` fetches the exact same scoped Response DTOs from the Domain Services (`TaskService`, `IssueService`, `FeedbackService`, `NoteService`) that power the JSON API and passes them to the Export Engine — **zero repository or JPA entity dependency** in export code, guaranteeing 100% parity with what users see in the UI.
 - **Services** own `@Transactional` boundaries, authorization/ownership checks, state-machine validation, manager stamping, and handover workflows.
 - **Repositories** extend `JpaRepository<Entity, UUID>` and `JpaSpecificationExecutor<Entity>`. Only derived queries, JPA `Specification`, and portable JPQL are permitted — **never** `nativeQuery = true`.
-- **Entities** are persistence models only; they are never serialized directly in controller responses or accepted directly as request bodies.
+- **Entities** are persistence models only; they are never serialized directly in controller responses or accepted directly as request bodies. Common fields are abstracted via JPA `@MappedSuperclass` + Spring Data JPA Auditing (`@EnableJpaAuditing`):
+  - `BaseEntity` (`@MappedSuperclass`): `id` (UUID), `version` (`@Version`), `createdAt` (`@CreatedDate`, non-updatable), `updatedAt` (`@LastModifiedDate`) — inherited by `User` and all diary entities.
+  - `OwnedDiaryEntry extends BaseEntity` (`@MappedSuperclass`): `owner` (`owner_id`, immutable), `entryDate` (`entry_date`), `department` (`department_id`), `manager` (`manager_id`) — inherited by `Task`, `Issue`, `Feedback`, and `AdditionalNote`, giving `AccessScopeResolver` uniform scoping across all four diary types without duplication.
 
 ---
 
