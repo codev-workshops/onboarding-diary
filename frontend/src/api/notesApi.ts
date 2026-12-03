@@ -97,8 +97,8 @@ export async function closeNote(id: string, payload: UpdateNotePayload): Promise
   return response.data;
 }
 
-export async function deleteNote(id: string): Promise<void> {
-  await apiClient.delete(`/api/notes/${id}`);
+export async function deleteNote(id: string, version: number): Promise<void> {
+  await apiClient.delete(`/api/notes/${id}`, { params: { version } });
 }
 
 export async function downloadNotesCsv(params: NoteListParams): Promise<void> {

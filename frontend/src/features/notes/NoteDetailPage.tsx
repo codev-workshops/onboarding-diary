@@ -140,9 +140,12 @@ export function NoteDetailPage() {
     setSaving(true);
     setError(null);
     try {
-      await deleteNote(note.id);
+      await deleteNote(note.id, note.version);
       navigate('/notes');
     } catch (err) {
+      if (axios.isAxiosError<ApiErrorEnvelope>(err) && err.response?.data?.error?.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+        setConflict(true);
+      }
       setError(extractErrorMessage(err));
       setSaving(false);
     }

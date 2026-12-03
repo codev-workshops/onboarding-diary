@@ -173,7 +173,8 @@ class AdditionalNoteIntegrationTest {
 
         // Shared note cannot be deleted
         mockMvc.perform(delete("/api/notes/" + noteId)
-                        .header("Authorization", "Bearer " + recruitToken))
+                        .header("Authorization", "Bearer " + recruitToken)
+                        .param("version", String.valueOf(v1)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DELETE_NOT_ALLOWED"));
 
@@ -251,9 +252,30 @@ class AdditionalNoteIntegrationTest {
                         ))))
                 .andExpect(status().isCreated())
                 .andReturn();
-        String deletableId = objectMapper.readTree(deletable.getResponse().getContentAsString()).get("id").asText();
+        JsonNode deletableJson = objectMapper.readTree(deletable.getResponse().getContentAsString());
+        String deletableId = deletableJson.get("id").asText();
+        long dv0 = deletableJson.get("version").asLong();
+        MvcResult edited = mockMvc.perform(patch("/api/notes/" + deletableId)
+                        .header("Authorization", "Bearer " + recruitToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "content", "Newer edit from another tab",
+                                "version", dv0
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long dv1 = objectMapper.readTree(edited.getResponse().getContentAsString()).get("version").asLong();
+
+        // Stale delete from an older view is rejected
         mockMvc.perform(delete("/api/notes/" + deletableId)
-                        .header("Authorization", "Bearer " + recruitToken))
+                        .header("Authorization", "Bearer " + recruitToken)
+                        .param("version", String.valueOf(dv0)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("OPTIMISTIC_LOCK_CONFLICT"));
+
+        mockMvc.perform(delete("/api/notes/" + deletableId)
+                        .header("Authorization", "Bearer " + recruitToken)
+                        .param("version", String.valueOf(dv1)))
                 .andExpect(status().isNoContent());
     }
 

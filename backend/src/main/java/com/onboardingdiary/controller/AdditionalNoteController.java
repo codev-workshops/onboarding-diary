@@ -131,8 +131,9 @@ public class AdditionalNoteController {
     @PreAuthorize("hasRole('RECRUIT')")
     public void deleteNote(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
-            @PathVariable("id") UUID id
+            @PathVariable("id") UUID id,
+            @RequestParam(name = "version") Long version
     ) {
-        noteService.deleteNote(currentUser, id);
+        noteService.deleteNote(currentUser, id, version);
     }
 }
