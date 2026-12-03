@@ -24,6 +24,17 @@ public interface UserTotpRepository extends JpaRepository<UserTotp, UUID> {
     int advanceLastUsedStep(@Param("id") UUID id, @Param("step") long step);
 
     @Modifying(flushAutomatically = true)
+    @Query("update UserTotp t set t.stepUpFailures = t.stepUpFailures + 1 where t.id = :id")
+    int incrementStepUpFailures(@Param("id") UUID id);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update UserTotp t set t.stepUpFailures = 0 where t.id = :id and t.stepUpFailures >= :min")
+    int resetStepUpFailures(@Param("id") UUID id, @Param("min") int min);
+
+    @Query("select t.stepUpFailures from UserTotp t where t.id = :id")
+    int findStepUpFailures(@Param("id") UUID id);
+
+    @Modifying(flushAutomatically = true)
     @Query("delete from UserTotp t where t.userId = :userId")
     int deleteByUserIdBulk(@Param("userId") UUID userId);
 

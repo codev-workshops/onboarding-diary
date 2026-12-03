@@ -137,23 +137,26 @@ public class TwoFactorService {
                     "Enter the code from your authenticator app or a recovery code.");
         }
         if (outcome == VerificationOutcome.FAILED) {
-            int failures = totp.getStepUpFailures() + 1;
-            if (failures >= MAX_STEP_UP_FAILURES) {
-                totp.setStepUpFailures(0);
-                totpRepository.saveAndFlush(totp);
-                user.setTokensValidAfter(businessTime.now().plusMillis(1));
-                userRepository.saveAndFlush(user);
-                throw new CommittingApiException(HttpStatus.UNAUTHORIZED, "SESSION_REVOKED",
-                        "Too many incorrect codes. You have been signed out on all devices.");
-            }
-            totp.setStepUpFailures(failures);
-            totpRepository.saveAndFlush(totp);
-            throw new CommittingApiException(HttpStatus.BAD_REQUEST, "VERIFICATION_FAILED", INVALID_CODE);
+            throw recordFailure(user, totp);
         }
-        if (totp.getStepUpFailures() != 0) {
-            totp.setStepUpFailures(0);
-            totpRepository.saveAndFlush(totp);
+        totpRepository.resetStepUpFailures(totp.getId(), 1);
+        totp.setStepUpFailures(0);
+    }
+
+    /**
+     * Atomically counts a wrong authenticated-action code; the 5th revokes every session
+     * ({@code 401 SESSION_REVOKED}), earlier ones are {@code 400 VERIFICATION_FAILED}.
+     */
+    private CommittingApiException recordFailure(User user, UserTotp totp) {
+        totpRepository.incrementStepUpFailures(totp.getId());
+        if (totpRepository.findStepUpFailures(totp.getId()) >= MAX_STEP_UP_FAILURES
+                && totpRepository.resetStepUpFailures(totp.getId(), MAX_STEP_UP_FAILURES) == 1) {
+            user.setTokensValidAfter(businessTime.now().plusMillis(1));
+            userRepository.saveAndFlush(user);
+            return new CommittingApiException(HttpStatus.UNAUTHORIZED, "SESSION_REVOKED",
+                    "Too many incorrect codes. You have been signed out on all devices.");
         }
+        return new CommittingApiException(HttpStatus.BAD_REQUEST, "VERIFICATION_FAILED", INVALID_CODE);
     }
 
     /** Revokes every existing session and returns a fresh token for the acting user. */
@@ -206,7 +209,7 @@ public class TwoFactorService {
         return startPendingSetup(user);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, noRollbackFor = CommittingApiException.class)
     public AuthResponse confirmDeviceChange(UUID userId, String code) {
         User user = loadUser(userId);
         requireAvailable(user);
@@ -214,7 +217,7 @@ public class TwoFactorService {
         String secret = requirePendingSecret(totp);
         OptionalLong step = verifyAgainst(secret, code);
         if (step.isEmpty()) {
-            throw new BadRequestException("VERIFICATION_FAILED", INVALID_CODE);
+            throw recordFailure(user, totp);
         }
         totp.setSecretEncrypted(cipher.encrypt(secret));
         totp.setLastUsedStep(step.getAsLong());
