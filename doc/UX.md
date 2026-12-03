@@ -28,6 +28,7 @@
 ### 1.2 Navigation Shell & Responsive Behavior
 - **Desktop (`md+`, ≥ 900px):** Persistent **240px left sidebar** + **56px top AppBar** showing the current page title, active user name + Role chip (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`), Account link, and Sign Out button.
 - **Mobile & Tablet (`xs` / `sm`, < 900px):** Top AppBar gains a hamburger icon opening the sidebar as a temporary slide-over MUI `Drawer`. Filter bars stack cleanly; tables scroll horizontally with sticky first column (`Title` / `Subject` / `Name`).
+- **Filter Bar Layout:** Filter bars above tables (Task Log, Issue Log, Feedback, Additional Notes, Manage Users) are **left-aligned** with compact inline controls and tight spacing (`gap: 8px`) — never stretched across the full width with large gaps between fields.
 - **Create & Detail Pattern:**
   - **Create:** Slide-over **Right Drawer** (520px desktop, full-screen mobile) over the list tables so Recruits never lose their active filter bar when adding a new entry.
   - **Detail & Edit:** Dedicated **Detail Pages** (`/tasks/:id`, `/issues/:id`, `/feedback/:id`, `/notes/:id`) reachable by clicking directly on any record in the Task Log, Issue Log, Feedback, Additional Notes, or Dashboard Recent Entries feed. Each detail page shows a breadcrumb back to its log, full metadata (owner, stamped department & manager, status, priority/severity/type, `@Version`), inline editing for Recruits (read-only for terminal states and for Managers/Admins), and explicit lifecycle action buttons.
