@@ -22,6 +22,7 @@ const COLOR_MAP: Record<string, ChipProps['color']> = {
   ACTIVE: 'success',
   DISABLED: 'error',
   PENDING: 'warning',
+  EMAIL_VERIFICATION: 'warning',
   RECRUIT: 'primary',
   MANAGER: 'secondary',
   ADMIN: 'info',

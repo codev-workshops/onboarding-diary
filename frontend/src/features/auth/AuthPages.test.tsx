@@ -34,6 +34,7 @@ const recruitUser: UserProfile = {
 };
 
 const server = setupServer(
+  http.get('/api/auth/options', () => HttpResponse.json({ passwordResetAvailable: true })),
   http.post('/api/auth/login', async ({ request }) => {
     const body = (await request.json()) as { email: string; password: string };
     if (body.email === 'disabled@example.com') {

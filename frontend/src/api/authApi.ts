@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 import type { UserProfile } from './types';
 
-export type AuthStatus = 'AUTHENTICATED' | 'TOTP_REQUIRED' | 'ENROLLMENT_REQUIRED';
+export type AuthStatus = 'AUTHENTICATED' | 'TOTP_REQUIRED' | 'ENROLLMENT_REQUIRED' | 'PASSWORD_CHANGE_REQUIRED';
 
 export interface AuthResponse {
   status?: AuthStatus;
@@ -101,4 +101,41 @@ export async function regenerateRecoveryCodes(payload: VerificationPayload): Pro
 export async function unenrollTotp(payload: VerificationPayload): Promise<AuthResponse> {
   const res = await apiClient.post<AuthResponse>('/api/account/totp/unenroll', payload);
   return res.data;
+}
+
+export async function completePasswordChange(challengeToken: string, newPassword: string): Promise<AuthResponse> {
+  const res = await apiClient.post<AuthResponse>('/api/auth/login/password-change', { challengeToken, newPassword });
+  return res.data;
+}
+
+export async function getAuthOptions(): Promise<{ passwordResetAvailable: boolean }> {
+  const res = await apiClient.get<{ passwordResetAvailable: boolean }>('/api/auth/options');
+  return res.data;
+}
+
+export async function requestPasswordReset(email: string): Promise<string> {
+  const res = await apiClient.post<{ message: string }>('/api/auth/password-reset/request', { email });
+  return res.data.message;
+}
+
+export async function lookupPasswordReset(token: string): Promise<{ valid: boolean; totpRequired: boolean }> {
+  const res = await apiClient.get<{ valid: boolean; totpRequired: boolean }>(
+    `/api/auth/password-reset/${encodeURIComponent(token)}`,
+  );
+  return res.data;
+}
+
+export async function confirmPasswordReset(
+  payload: { token: string; newPassword: string } & VerificationPayload,
+): Promise<void> {
+  await apiClient.post('/api/auth/password-reset/confirm', payload);
+}
+
+export async function verifyEmail(payload: { token: string; password: string }): Promise<AuthResponse> {
+  const res = await apiClient.post<AuthResponse>('/api/account/verify-email', payload);
+  return res.data;
+}
+
+export async function resendVerification(): Promise<void> {
+  await apiClient.post('/api/account/resend-verification');
 }

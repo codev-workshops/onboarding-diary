@@ -94,7 +94,7 @@ export function AppLayout() {
   const unacknowledged = useUnacknowledgedCount(user?.role === 'ADMIN', location.pathname);
 
   const navItems: NavItem[] = [];
-  if (user && user.role !== 'PENDING') {
+  if (user && user.role !== 'PENDING' && user.role !== 'EMAIL_VERIFICATION') {
     navItems.push(
       { label: 'Dashboard', path: '/dashboard', icon: <DashboardIcon fontSize="small" /> },
       { label: 'Task Log', path: '/tasks', icon: <ChecklistIcon fontSize="small" /> },

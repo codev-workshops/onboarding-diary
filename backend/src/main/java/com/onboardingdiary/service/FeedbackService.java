@@ -341,7 +341,7 @@ public class FeedbackService {
                     && feedback.getManager() != null
                     && feedback.getManager().getId().equals(currentUser.id());
             case ADMIN -> feedback.getStatus().isPublished();
-            case PENDING -> false;
+            case PENDING, EMAIL_VERIFICATION -> false;
         };
     }
 

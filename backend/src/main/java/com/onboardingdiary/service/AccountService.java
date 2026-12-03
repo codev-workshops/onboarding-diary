@@ -78,6 +78,9 @@ public class AccountService {
         Instant newCutoff = businessTime.now().plusMillis(1);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setTokensValidAfter(newCutoff);
+        user.setPasswordChangedAt(businessTime.now());
+        user.setMustChangePassword(false);
+        user.setTempPasswordExpiresAt(null);
 
         User saved = userRepository.saveAndFlush(user);
         String freshToken = jwtService.generateToken(saved, newCutoff);

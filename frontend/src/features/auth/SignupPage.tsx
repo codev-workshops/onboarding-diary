@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -15,8 +15,7 @@ import {
 } from '@mui/material';
 import { signup } from '../../api/authApi';
 import { extractErrorCode, extractErrorMessage } from '../../api/client';
-import { useAuth } from '../../auth/AuthContext';
-import { setLoginChallenge } from '../../auth/loginChallenge';
+import { useAuthResult } from '../../auth/useAuthResult';
 
 const signupSchema = z
   .object({
@@ -43,8 +42,7 @@ const signupSchema = z
 type SignupFormValues = z.infer<typeof signupSchema>;
 
 export function SignupPage() {
-  const navigate = useNavigate();
-  const { setSession } = useAuth();
+  const handleResult = useAuthResult();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -65,17 +63,7 @@ export function SignupPage() {
         email: values.email.trim(),
         password: values.password,
       });
-      if (result.status === 'ENROLLMENT_REQUIRED' && result.challengeToken) {
-        setLoginChallenge({
-          token: result.challengeToken,
-          expiresAt: result.challengeExpiresAt,
-          email: values.email.trim(),
-        });
-        navigate('/login/enroll', { replace: true });
-        return;
-      }
-      setSession(result.token, result.user);
-      navigate('/account', { replace: true });
+      handleResult(result, { email: values.email.trim(), next: '/account' });
     } catch (err) {
       if (extractErrorCode(err) === 'EMAIL_DOMAIN_NOT_ALLOWED') {
         setError('email', { message: extractErrorMessage(err) });

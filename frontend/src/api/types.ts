@@ -1,4 +1,4 @@
-export type UserRole = 'PENDING' | 'RECRUIT' | 'MANAGER' | 'ADMIN';
+export type UserRole = 'EMAIL_VERIFICATION' | 'PENDING' | 'RECRUIT' | 'MANAGER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'DISABLED';
 
 export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'COMPLETED';
@@ -34,6 +34,7 @@ export interface UserProfile {
   startDate: string | null;
   version: number;
   twoFactor?: TwoFactorStatus;
+  emailVerificationExpiresAt?: string | null;
 }
 
 export interface PageResponse<T> {

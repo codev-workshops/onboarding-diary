@@ -1,0 +1,33 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-user-account-detail
+      author: onboarding-diary
+      changes:
+        - addColumn:
+            tableName: users
+            columns:
+              - column:
+                  name: last_login_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: password_changed_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: email_verified_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+        - update:
+            tableName: users
+            columns:
+              - column:
+                  name: password_changed_at
+                  valueComputed: created_at
+        - addNotNullConstraint:
+            tableName: users
+            columnName: password_changed_at
+            columnDataType: timestamp(6)

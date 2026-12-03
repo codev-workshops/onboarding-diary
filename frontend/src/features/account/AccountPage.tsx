@@ -15,7 +15,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { changePassword, revokeAllSessions, updateProfile } from '../../api/authApi';
+import { changePassword, resendVerification, revokeAllSessions, updateProfile } from '../../api/authApi';
 import { extractErrorCode, extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
@@ -125,6 +125,7 @@ export function AccountPage() {
     }
   };
 
+  const unverified = user.role === 'EMAIL_VERIFICATION';
   const twoFactorActive = Boolean(user.twoFactor?.enrolled && user.twoFactor.policy !== 'NOT_AVAILABLE');
 
   const onPasswordSubmit = async (values: PasswordFormValues) => {
@@ -177,6 +178,8 @@ export function AccountPage() {
           Manage your profile details, password, and active sessions.
         </Typography>
       </Box>
+
+      {user.role === 'EMAIL_VERIFICATION' && <VerificationBanner email={user.email} expiresAt={user.emailVerificationExpiresAt} />}
 
       {user.role === 'PENDING' && (
         <Alert severity="info">
@@ -289,6 +292,7 @@ export function AccountPage() {
         </Stack>
       </Paper>
 
+      {!unverified && (
       <Paper sx={{ p: 3 }}>
         <Stack spacing={2.5}>
           <Typography variant="h6">Change Password</Typography>
@@ -353,8 +357,11 @@ export function AccountPage() {
         </Stack>
       </Paper>
 
-      {user.twoFactor && <TwoFactorCard status={user.twoFactor} />}
+      )}
 
+      {user.twoFactor && !unverified && <TwoFactorCard status={user.twoFactor} />}
+
+      {!unverified && (
       <Paper sx={{ p: 3 }}>
         <Stack spacing={1.5}>
           <Typography variant="h6">Session Security</Typography>
@@ -373,6 +380,7 @@ export function AccountPage() {
           </Box>
         </Stack>
       </Paper>
+      )}
 
       <ConfirmDialog
         open={revokeOpen}
@@ -384,6 +392,47 @@ export function AccountPage() {
         onCancel={() => setRevokeOpen(false)}
         onConfirm={() => void handleRevokeAll()}
       />
+    </Stack>
+  );
+}
+
+function VerificationBanner({ email, expiresAt }: { email: string; expiresAt?: string | null }) {
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
+
+  const onResend = async () => {
+    setSending(true);
+    setResult(null);
+    try {
+      await resendVerification();
+      setResult({ severity: 'success', message: `We sent a new verification link to ${email}.` });
+    } catch (err) {
+      setResult({ severity: 'error', message: extractErrorMessage(err, 'Unable to send a new link.') });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Stack spacing={1}>
+      <Alert
+        severity="warning"
+        action={
+          <Button color="inherit" size="small" onClick={() => void onResend()} disabled={sending}>
+            {sending ? 'Sending...' : 'Resend verification email'}
+          </Button>
+        }
+      >
+        <strong>Check your email:</strong> we sent a verification link to <strong>{email}</strong>. Open it while
+        signed in to activate your account.
+        {expiresAt && (
+          <>
+            {' '}
+            Unverified accounts are deleted after {new Date(expiresAt).toLocaleString()}.
+          </>
+        )}
+      </Alert>
+      {result && <Alert severity={result.severity}>{result.message}</Alert>}
     </Stack>
   );
 }

@@ -1,0 +1,80 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-create-email-verification
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: email_verifications
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_email_verifications_user
+                    foreignKeyName: fk_email_verifications_user
+                    references: users(id)
+                    deleteCascade: true
+              - column:
+                  name: token_hash
+                  type: varchar(64)
+                  constraints:
+                    nullable: true
+                    unique: true
+                    uniqueConstraintName: uk_email_verifications_token
+              - column:
+                  name: expires_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_sent_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: failed_password_attempts
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sends_today
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sends_day
+                  type: date
+                  constraints:
+                    nullable: true
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: email_verifications
+            indexName: idx_email_verifications_expires_at
+            columns:
+              - column:
+                  name: expires_at

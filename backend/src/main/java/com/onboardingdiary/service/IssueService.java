@@ -327,7 +327,7 @@ public class IssueService {
                     && issue.getManager() != null
                     && issue.getManager().getId().equals(currentUser.id());
             case ADMIN -> issue.getStatus().isPublished();
-            case PENDING -> false;
+            case PENDING, EMAIL_VERIFICATION -> false;
         };
     }
 

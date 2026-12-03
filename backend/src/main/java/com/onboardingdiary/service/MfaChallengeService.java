@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 public class MfaChallengeService {
 
     public static final Duration TTL = Duration.ofMinutes(5);
+    public static final Duration PASSWORD_CHANGE_TTL = Duration.ofMinutes(10);
     public static final int MAX_ATTEMPTS = 5;
     static final String INVALID_MESSAGE = "Your sign-in session has expired. Please sign in again.";
 
@@ -45,7 +46,7 @@ public class MfaChallengeService {
         challenge.setTokenHash(hash(token));
         challenge.setPurpose(purpose);
         challenge.setCreatedAt(now);
-        challenge.setExpiresAt(now.plus(TTL));
+        challenge.setExpiresAt(now.plus(purpose == MfaChallengePurpose.PASSWORD_CHANGE ? PASSWORD_CHANGE_TTL : TTL));
         repository.save(challenge);
         return new Issued(token, challenge.getExpiresAt());
     }

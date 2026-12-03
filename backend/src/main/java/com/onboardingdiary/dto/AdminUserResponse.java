@@ -20,6 +20,7 @@ public record AdminUserResponse(
         long activeReportCount,
         long version,
         Instant createdAt,
-        boolean twoFactorEnrolled
+        boolean twoFactorEnrolled,
+        Instant verificationExpiresAt
 ) {
 }

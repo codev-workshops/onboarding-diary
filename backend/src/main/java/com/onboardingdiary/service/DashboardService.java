@@ -137,7 +137,8 @@ public class DashboardService {
 
         Long pendingUsersCount = role == UserRole.ADMIN ? userRepository.countByRole(UserRole.PENDING) : null;
 
-        return new DashboardResponse(tasks, issues, feedback, notes, recentEntries, pendingUsersCount);
+        Long unverifiedUsersCount = role == UserRole.ADMIN ? userRepository.countByRole(UserRole.EMAIL_VERIFICATION) : null;
+        return new DashboardResponse(tasks, issues, feedback, notes, recentEntries, pendingUsersCount, unverifiedUsersCount);
     }
 
     static int completionPercent(long completed, long total) {

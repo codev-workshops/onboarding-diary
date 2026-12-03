@@ -61,6 +61,8 @@ app:
       issuer: ${APP_SECURITY_TOTP_ISSUER:Onboarding-Diary}
       encryption-key: ${APP_SECURITY_TOTP_ENCRYPTION_KEY:}
       reset-email: ${APP_SECURITY_TOTP_RESET_EMAIL:}
+    email-verification:
+      enabled: ${APP_SECURITY_EMAIL_VERIFICATION_ENABLED:false}
   business-time-zone: ${APP_BUSINESS_TIME_ZONE:UTC}
   public-base-url: ${APP_PUBLIC_BASE_URL:}
   cleanup:

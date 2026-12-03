@@ -46,7 +46,9 @@ function apiError(status: number, code: string, message: string) {
   );
 }
 
-const server = setupServer();
+const server = setupServer(
+  http.get('/api/auth/options', () => HttpResponse.json({ passwordResetAvailable: false })),
+);
 const requests: Array<{ path: string; body: unknown }> = [];
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));

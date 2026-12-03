@@ -122,13 +122,18 @@ describe('DashboardPage (US-23..US-25)', () => {
 
   it('shows admin pending accounts card and alert linking to Manage Users filtered to Pending', async () => {
     mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
-    mockGetDashboard.mockResolvedValue({ ...summary, pendingUsersCount: 2 });
+    mockGetDashboard.mockResolvedValue({ ...summary, pendingUsersCount: 2, unverifiedUsersCount: 3 });
     renderPage();
 
     expect(await screen.findByText('2 accounts are awaiting role activation.')).toBeInTheDocument();
     expect(screen.getByLabelText('Pending Accounts value')).toHaveTextContent('2');
     expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/admin/users?role=PENDING');
     expect(screen.getByText('Pending Accounts').closest('a')).toHaveAttribute('href', '/admin/users?role=PENDING');
+    expect(screen.getByLabelText('Awaiting Email Verification value')).toHaveTextContent('3');
+    expect(screen.getByText('Awaiting Email Verification').closest('a')).toHaveAttribute(
+      'href',
+      '/admin/users?role=EMAIL_VERIFICATION',
+    );
     await waitFor(() => expect(screen.getByLabelText('Department')).toBeInTheDocument());
   });
 

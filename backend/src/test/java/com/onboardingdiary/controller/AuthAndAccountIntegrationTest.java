@@ -76,7 +76,7 @@ class AuthAndAccountIntegrationTest {
                                 "password", "Welcome1"
                         ))))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("EMAIL_ALREADY_REGISTERED"));
+                .andExpect(jsonPath("$.error.code").value("DUPLICATE_EMAIL"));
 
         // Weak password (missing number) -> 400
         mockMvc.perform(post("/api/auth/signup")

@@ -1,5 +1,7 @@
 package com.onboardingdiary.controller;
 
+import com.onboardingdiary.dto.VerifyEmailRequest;
+import com.onboardingdiary.service.AuthService;
 import com.onboardingdiary.dto.AuthResponse;
 import com.onboardingdiary.dto.ChangePasswordRequest;
 import com.onboardingdiary.dto.UpdateProfileRequest;
@@ -26,6 +28,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final AuthService authService;
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Verify the email address with the emailed token and the account password")
+    public ResponseEntity<AuthResponse> verifyEmail(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody VerifyEmailRequest request
+    ) {
+        return AuthController.noStore(authService.verifyEmail(currentUser.id(), request));
+    }
+
+    @PostMapping("/resend-verification")
+    @Operation(summary = "Send a new verification email (1 per minute, 5 per day)")
+    public ResponseEntity<Void> resendVerification(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        authService.resendVerification(currentUser.id());
+        return ResponseEntity.noContent().build();
+    }
 
     @GetMapping("/me")
     @Operation(summary = "Get current authenticated user's profile")

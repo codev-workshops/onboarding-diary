@@ -12,7 +12,8 @@ public record DashboardResponse(
         EntrySummary feedback,
         EntrySummary notes,
         List<RecentEntry> recentEntries,
-        Long pendingUsersCount
+        Long pendingUsersCount,
+        Long unverifiedUsersCount
 ) {
 
     public record TaskSummary(

@@ -1,5 +1,14 @@
 package com.onboardingdiary.controller;
 
+import com.onboardingdiary.dto.AuthOptionsResponse;
+import com.onboardingdiary.dto.LoginPasswordChangeRequest;
+import com.onboardingdiary.dto.MessageResponse;
+import com.onboardingdiary.dto.PasswordResetConfirmRequest;
+import com.onboardingdiary.dto.PasswordResetLookupResponse;
+import com.onboardingdiary.dto.PasswordResetRequest;
+import com.onboardingdiary.service.PasswordResetService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import com.onboardingdiary.dto.AuthResponse;
 import com.onboardingdiary.dto.ChallengeCodeRequest;
 import com.onboardingdiary.dto.ChallengeRequest;
@@ -29,6 +38,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
+
+    static final String RESET_REQUESTED_MESSAGE = "If an account exists for this email, we've sent a password reset "
+            + "link. Contact an administrator for help if you don't receive it.";
 
     @PostMapping("/signup")
     @Operation(summary = "Register a new PENDING user account")
@@ -59,6 +72,38 @@ public class AuthController {
     @Operation(summary = "Forced enrollment: confirm the first code, receive recovery codes and a session")
     public ResponseEntity<AuthResponse> confirmForcedEnrollment(@Valid @RequestBody ChallengeCodeRequest request) {
         return noStore(authService.confirmForcedEnrollment(request));
+    }
+
+    @PostMapping("/login/password-change")
+    @Operation(summary = "Forced password change for a PASSWORD_CHANGE_REQUIRED challenge (temporary password)")
+    public ResponseEntity<AuthResponse> completePasswordChange(@Valid @RequestBody LoginPasswordChangeRequest request) {
+        return noStore(authService.completePasswordChange(request));
+    }
+
+    @GetMapping("/options")
+    @Operation(summary = "Public sign-in options (whether password reset by email is available)")
+    public AuthOptionsResponse options() {
+        return new AuthOptionsResponse(passwordResetService.isAvailable());
+    }
+
+    @PostMapping("/password-reset/request")
+    @Operation(summary = "Request a password reset link; the response never reveals whether the email exists")
+    public ResponseEntity<MessageResponse> requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
+        passwordResetService.request(request.email());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(new MessageResponse(RESET_REQUESTED_MESSAGE));
+    }
+
+    @GetMapping("/password-reset/{token}")
+    @Operation(summary = "Check a password reset link without using it")
+    public ResponseEntity<PasswordResetLookupResponse> lookupPasswordReset(@PathVariable String token) {
+        return noStore(passwordResetService.lookup(token));
+    }
+
+    @PostMapping("/password-reset/confirm")
+    @Operation(summary = "Set a new password from a reset link (TOTP or recovery code when enrolled)")
+    public ResponseEntity<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
+        passwordResetService.confirm(request);
+        return ResponseEntity.noContent().build();
     }
 
     static <T> ResponseEntity<T> noStore(T body) {
