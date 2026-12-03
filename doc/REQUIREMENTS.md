@@ -1,6 +1,6 @@
 # Onboarding Diary Application — Detailed Requirements Specification
 
-**Status:** Draft for Stakeholder Review  
+**Status:** Approved (Finalized for Architecture & UX)  
 **Source Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
 **Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.
 
