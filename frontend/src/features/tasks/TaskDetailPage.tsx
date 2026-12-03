@@ -84,7 +84,9 @@ export function TaskDetailPage() {
     if (!id) return;
     setLoading(true);
     setError(null);
+    setSuccess(null);
     setConflict(false);
+    setConfirmAction(null);
     try {
       const data = await getTask(id);
       setTask(data);
