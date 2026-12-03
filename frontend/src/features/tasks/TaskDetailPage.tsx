@@ -26,10 +26,17 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { listTaskCategories, type ReferenceItem } from '../../api/adminApi';
 import { ReferenceOption } from '../../components/ReferenceOption';
+import { listIssues } from '../../api/issuesApi';
+import { LinkedRecordsList } from '../../components/LinkedRecordsList';
+import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteTask,
   getTask,
+  linkIssueToTask,
+  listTaskIssues,
+  unlinkIssueFromTask,
   updateTask,
+  type LinkedRecord,
   type TaskItem,
   type TaskPriority,
   type TaskStatus,
@@ -51,6 +58,7 @@ function nextStatusAction(status: TaskStatus): { target: TaskStatus; label: stri
       return { target: 'IN_PROGRESS', label: 'Start In Progress' };
     case 'IN_PROGRESS':
       return { target: 'COMPLETED', label: 'Mark Completed' };
+    case 'BLOCKED':
     case 'COMPLETED':
       return null;
   }
@@ -82,6 +90,21 @@ export function TaskDetailPage() {
   const [categoryId, setCategoryId] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
 
+  const [linkedIssues, setLinkedIssues] = useState<LinkedRecord[]>([]);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkIntro, setLinkIntro] = useState<string | undefined>(undefined);
+  const [issueCandidates, setIssueCandidates] = useState<LinkCandidate[]>([]);
+  const [unlinkTarget, setUnlinkTarget] = useState<LinkedRecord | null>(null);
+
+  const applyTask = (data: TaskItem) => {
+    setTask(data);
+    setEntryDate(data.entryDate);
+    setTitle(data.title);
+    setDescription(data.description);
+    setCategoryId(data.categoryId);
+    setPriority(data.priority);
+  };
+
   const loadTask = useCallback(async () => {
     if (!id) return;
     setLoading(true);
@@ -91,35 +114,103 @@ export function TaskDetailPage() {
     setConfirmAction(null);
     try {
       const data = await getTask(id);
-      setTask(data);
-      setEntryDate(data.entryDate);
-      setTitle(data.title);
-      setDescription(data.description);
-      setCategoryId(data.categoryId);
-      setPriority(data.priority);
+      applyTask(data);
+      setLinkedIssues(await listTaskIssues(id).catch(() => []));
+      if (user?.role === 'MANAGER') {
+        // Managers edit with the assignee's department categories (US-58).
+        listTaskCategories(false, data.departmentId)
+          .then(setCategories)
+          .catch(() => {});
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load task details.'));
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, user?.role]);
 
   useEffect(() => {
     void loadTask();
-    listTaskCategories()
-      .then(setCategories)
-      .catch(() => {});
+    if (user?.role === 'RECRUIT') {
+      listTaskCategories()
+        .then(setCategories)
+        .catch(() => {});
+    }
     listTaskCategories(true)
       .then(setAllCategories)
       .catch(() => {});
-  }, [loadTask]);
+  }, [loadTask, user?.role]);
 
   const currentCategoryActive = task ? allCategories.find((c) => c.id === task.categoryId)?.active : undefined;
 
   const canAdvance = Boolean(
     task && user?.role === 'RECRUIT' && task.assigneeId === user.id && task.status !== 'COMPLETED',
   );
-  const canEdit = canAdvance && task?.creatorId === user?.id;
+  const managerAssigned = Boolean(task && task.creatorId !== task.assigneeId);
+  const canEdit = Boolean(
+    task &&
+      task.status !== 'COMPLETED' &&
+      (managerAssigned
+        ? user?.role === 'MANAGER' && task.managerId === user.id
+        : canAdvance && task.creatorId === user?.id),
+  );
+  const canDelete = Boolean(
+    task && canEdit && (managerAssigned ? task.status === 'TODO' && linkedIssues.length === 0 : task.status === 'DRAFT'),
+  );
+  const canLink = canAdvance;
+
+  const openLinkDialog = async (intro?: string) => {
+    if (!task) return;
+    setLinkIntro(intro);
+    try {
+      const page = await listIssues({ status: ['OPEN', 'IN_PROGRESS'], size: 100 });
+      const linkedIds = new Set(linkedIssues.map((l) => l.id));
+      setIssueCandidates(
+        page.content.filter((i) => !linkedIds.has(i.id)).map((i) => ({ id: i.id, title: i.title, status: i.status })),
+      );
+    } catch {
+      setIssueCandidates([]);
+    }
+    setLinkOpen(true);
+  };
+
+  const handleLink = async (submission: LinkSubmission) => {
+    if (!task) return;
+    const updated = await linkIssueToTask(task.id, {
+      ...(submission.kind === 'existing' ? { issueId: submission.id } : {}),
+      ...(submission.kind === 'newIssue' ? { newIssue: submission.issue } : {}),
+      version: task.version,
+    });
+    applyTask(updated);
+    setLinkedIssues(await listTaskIssues(task.id));
+    setLinkOpen(false);
+    setError(null);
+    setSuccess(updated.status === 'BLOCKED' ? 'Issue linked. The task is now Blocked.' : 'Issue linked.');
+  };
+
+  const handleUnlink = async (record: LinkedRecord) => {
+    if (!task) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await unlinkIssueFromTask(task.id, record.id, task.version);
+      applyTask(updated);
+      setLinkedIssues(await listTaskIssues(task.id));
+      setSuccess(
+        task.status === 'BLOCKED' && updated.status !== 'BLOCKED'
+          ? `Issue unlinked. The task moved to ${formatTaskStatus(updated.status)}.`
+          : 'Issue unlinked.',
+      );
+    } catch (err) {
+      if (axios.isAxiosError<ApiErrorEnvelope>(err) && err.response?.data?.error?.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+        setConflict(true);
+      }
+      setError(extractErrorMessage(err, 'Failed to unlink issue.'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSave = async (nextStatus?: TaskStatus) => {
     if (!task) return;
@@ -145,12 +236,7 @@ export function TaskDetailPage() {
         status: nextStatus,
         version: task.version,
       });
-      setTask(updated);
-      setEntryDate(updated.entryDate);
-      setTitle(updated.title);
-      setDescription(updated.description);
-      setCategoryId(updated.categoryId);
-      setPriority(updated.priority);
+      applyTask(updated);
       setSuccess(
         nextStatus ? `Task moved to ${formatTaskStatus(updated.status)}.` : 'Task changes saved.',
       );
@@ -175,7 +261,7 @@ export function TaskDetailPage() {
       await deleteTask(task.id);
       navigate('/tasks', { replace: true });
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to delete draft task.'));
+      setError(extractErrorMessage(err, 'Failed to delete task.'));
       setSaving(false);
     }
   };
@@ -240,19 +326,31 @@ export function TaskDetailPage() {
             </Stack>
           </Box>
 
-          {canAdvance && (
+          {(canAdvance || canDelete) && (
             <Stack direction="row" spacing={1}>
-              {canEdit && task.status === 'DRAFT' && (
+              {canDelete && (
                 <Button
                   color="error"
                   variant="outlined"
                   onClick={() => setConfirmAction({ kind: 'DELETE' })}
                   disabled={saving}
                 >
-                  Delete Draft
+                  {task.status === 'DRAFT' ? 'Delete Draft' : 'Delete Task'}
                 </Button>
               )}
-              {transition && (
+              {canAdvance && (task.status === 'TODO' || task.status === 'IN_PROGRESS') && (
+                <Button
+                  variant="outlined"
+                  color="error"
+                  onClick={() =>
+                    void openLinkDialog('A task is blocked by an open issue. Link an existing issue or report a new one.')
+                  }
+                  disabled={saving}
+                >
+                  Mark Blocked
+                </Button>
+              )}
+              {canAdvance && transition && (
                 <Button
                   variant="contained"
                   onClick={() => {
@@ -303,6 +401,12 @@ export function TaskDetailPage() {
         {success && (
           <Alert severity="success" sx={{ mb: 2 }}>
             {success}
+          </Alert>
+        )}
+        {task.status === 'BLOCKED' && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            This task is blocked by an open linked issue. It moves back to In Progress automatically once every
+            linked issue is resolved or unlinked.
           </Alert>
         )}
 
@@ -451,14 +555,64 @@ export function TaskDetailPage() {
         )}
       </Paper>
 
+      <LinkedRecordsList
+        title="Linked issues"
+        records={linkedIssues}
+        basePath="/issues"
+        emptyText="No issues are linked to this task."
+        busy={saving}
+        actions={
+          canLink && task.status !== 'COMPLETED' ? (
+            <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
+              Link issue
+            </Button>
+          ) : undefined
+        }
+        canUnlink={(record) => canLink && task.status !== 'COMPLETED' && record.status !== 'RESOLVED'}
+        onUnlink={(record) => setUnlinkTarget(record)}
+      />
+
+      <LinkRecordDialog
+        open={linkOpen}
+        target="issue"
+        candidates={issueCandidates}
+        intro={linkIntro}
+        onClose={() => setLinkOpen(false)}
+        onSubmit={handleLink}
+      />
+
+      <Dialog open={Boolean(unlinkTarget)} onClose={() => setUnlinkTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Unlink Issue</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            Remove the link to &ldquo;{unlinkTarget?.title}&rdquo;? If no other open issue is linked, a Blocked task
+            moves back to In Progress.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setUnlinkTarget(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={() => {
+              const record = unlinkTarget;
+              setUnlinkTarget(null);
+              if (record) void handleUnlink(record);
+            }}
+          >
+            Unlink
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog open={Boolean(confirmAction)} onClose={() => setConfirmAction(null)} maxWidth="xs" fullWidth>
         <DialogTitle>
-          {confirmAction?.kind === 'DELETE' ? 'Delete Draft Task' : confirmAction?.label}
+          {confirmAction?.kind === 'DELETE' ? 'Delete Task' : confirmAction?.label}
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2">
             {confirmAction?.kind === 'DELETE'
-              ? 'Are you sure you want to permanently delete this draft task?'
+              ? 'Are you sure you want to permanently delete this task?'
               : confirmAction?.message}
           </Typography>
         </DialogContent>

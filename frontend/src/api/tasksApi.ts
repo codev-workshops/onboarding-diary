@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 import type { PageResponse } from './types';
 
-export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'COMPLETED';
+export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export interface TaskItem {
@@ -47,6 +47,24 @@ export interface CreateTaskPayload {
   categoryId: string;
   priority: TaskPriority;
   initialStatus?: 'DRAFT' | 'TODO';
+  /** Manager-assigned task: one of the Manager's recruits. */
+  assigneeId?: string;
+}
+
+/** A record on the other side of a task/issue link. */
+export interface LinkedRecord {
+  id: string;
+  title: string;
+  status: string;
+  entryDate: string;
+  linkedAt: string;
+}
+
+export interface NewLinkedIssuePayload {
+  entryDate: string;
+  title: string;
+  description: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 }
 
 export interface UpdateTaskPayload {
@@ -98,6 +116,24 @@ export async function updateTask(id: string, payload: UpdateTaskPayload): Promis
 
 export async function deleteTask(id: string): Promise<void> {
   await apiClient.delete(`/api/tasks/${id}`);
+}
+
+export async function listTaskIssues(id: string): Promise<LinkedRecord[]> {
+  const { data } = await apiClient.get<LinkedRecord[]>(`/api/tasks/${id}/issues`);
+  return data;
+}
+
+export async function linkIssueToTask(
+  id: string,
+  payload: { issueId?: string; newIssue?: NewLinkedIssuePayload; version: number },
+): Promise<TaskItem> {
+  const { data } = await apiClient.post<TaskItem>(`/api/tasks/${id}/links`, payload);
+  return data;
+}
+
+export async function unlinkIssueFromTask(id: string, issueId: string, version: number): Promise<TaskItem> {
+  const { data } = await apiClient.delete<TaskItem>(`/api/tasks/${id}/links/${issueId}`, { params: { version } });
+  return data;
 }
 
 export async function downloadTasksCsv(params: Omit<TaskListParams, 'page' | 'size'>): Promise<void> {

@@ -7,6 +7,7 @@ const COLOR_MAP: Record<string, ChipProps['color']> = {
   TODO: 'primary',
   OPEN: 'warning',
   IN_PROGRESS: 'info',
+  BLOCKED: 'error',
   COMPLETED: 'success',
   RESOLVED: 'success',
   SUBMITTED: 'primary',

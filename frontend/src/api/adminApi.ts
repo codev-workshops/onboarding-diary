@@ -86,9 +86,15 @@ export async function listDepartments(includeInactive = false): Promise<Referenc
 }
 
 /** Categories the caller may pick for a task; `includeInactive` returns all of them, for filters. */
-export async function listTaskCategories(includeInactive = false): Promise<ReferenceItem[]> {
+export async function listTaskCategories(
+  includeInactive = false,
+  departmentId?: string | null,
+): Promise<ReferenceItem[]> {
+  const params: Record<string, string | boolean> = {};
+  if (includeInactive) params.include_inactive = true;
+  if (departmentId) params.department_id = departmentId;
   const res = await apiClient.get<ReferenceItem[]>('/api/task-categories', {
-    params: includeInactive ? { include_inactive: true } : undefined,
+    params: Object.keys(params).length > 0 ? params : undefined,
   });
   return res.data;
 }

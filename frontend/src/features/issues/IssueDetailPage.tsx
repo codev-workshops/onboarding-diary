@@ -24,9 +24,16 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
+import { listTaskCategories, type ReferenceItem } from '../../api/adminApi';
+import { listTasks, type LinkedRecord } from '../../api/tasksApi';
+import { LinkedRecordsList } from '../../components/LinkedRecordsList';
+import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteIssue,
   getIssue,
+  linkTaskToIssue,
+  listIssueTasks,
+  unlinkTaskFromIssue,
   updateIssue,
   type IssueItem,
   type IssueSeverity,
@@ -64,6 +71,12 @@ export function IssueDetailPage() {
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<IssueSeverity>('MEDIUM');
 
+  const [linkedTasks, setLinkedTasks] = useState<LinkedRecord[]>([]);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [taskCandidates, setTaskCandidates] = useState<LinkCandidate[]>([]);
+  const [categories, setCategories] = useState<ReferenceItem[]>([]);
+  const [unlinkTarget, setUnlinkTarget] = useState<LinkedRecord | null>(null);
+
   const loadIssue = useCallback(async () => {
     if (!id) return;
     setLoading(true);
@@ -81,6 +94,7 @@ export function IssueDetailPage() {
       setDescription(data.description);
       setSeverity(data.severity);
       setResolveNotes(data.resolutionNotes ?? '');
+      setLinkedTasks(await listIssueTasks(id).catch(() => []));
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -94,6 +108,55 @@ export function IssueDetailPage() {
 
   const isOwnerRecruit = Boolean(issue && user && user.role === 'RECRUIT' && user.id === issue.ownerId);
   const isEditable = Boolean(isOwnerRecruit && issue && issue.status !== 'RESOLVED');
+  const canLink = Boolean(isOwnerRecruit && issue && (issue.status === 'OPEN' || issue.status === 'IN_PROGRESS'));
+
+  const openLinkDialog = async () => {
+    try {
+      const [page, cats] = await Promise.all([
+        listTasks({ status: ['DRAFT', 'TODO', 'IN_PROGRESS', 'BLOCKED'], size: 100 }),
+        listTaskCategories(),
+      ]);
+      const linkedIds = new Set(linkedTasks.map((t) => t.id));
+      setTaskCandidates(
+        page.content.filter((t) => !linkedIds.has(t.id)).map((t) => ({ id: t.id, title: t.title, status: t.status })),
+      );
+      setCategories(cats);
+    } catch {
+      setTaskCandidates([]);
+    }
+    setLinkOpen(true);
+  };
+
+  const handleLink = async (submission: LinkSubmission) => {
+    if (!issue) return;
+    const updated = await linkTaskToIssue(issue.id, {
+      ...(submission.kind === 'existing' ? { taskId: submission.id } : {}),
+      ...(submission.kind === 'newTask' ? { newTask: submission.task } : {}),
+      version: issue.version,
+    });
+    setIssue(updated);
+    setLinkedTasks(await listIssueTasks(issue.id));
+    setLinkOpen(false);
+    setError(null);
+    setSuccess('Task linked. While this issue is open, the linked task stays Blocked.');
+  };
+
+  const handleUnlink = async (record: LinkedRecord) => {
+    if (!issue) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await unlinkTaskFromIssue(issue.id, record.id, issue.version);
+      setIssue(updated);
+      setLinkedTasks(await listIssueTasks(issue.id));
+      setSuccess('Task unlinked.');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to unlink task.'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleMutationError = (err: unknown) => {
     if (axios.isAxiosError<ApiErrorEnvelope>(err) && err.response?.data?.error?.code === 'OPTIMISTIC_LOCK_CONFLICT') {
@@ -409,6 +472,59 @@ export function IssueDetailPage() {
           </Stack>
         )}
       </Paper>
+
+      {issue.status !== 'DRAFT' && (
+        <LinkedRecordsList
+          title="Linked tasks"
+          records={linkedTasks}
+          basePath="/tasks"
+          emptyText="No tasks are linked to this issue."
+          busy={saving}
+          actions={
+            canLink ? (
+              <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
+                Link task
+              </Button>
+            ) : undefined
+          }
+          canUnlink={(record) => canLink && record.status !== 'COMPLETED'}
+          onUnlink={(record) => setUnlinkTarget(record)}
+        />
+      )}
+
+      <LinkRecordDialog
+        open={linkOpen}
+        target="task"
+        candidates={taskCandidates}
+        categories={categories}
+        intro="Linked To Do and In Progress tasks are Blocked until this issue is resolved or unlinked."
+        onClose={() => setLinkOpen(false)}
+        onSubmit={handleLink}
+      />
+
+      <Dialog open={Boolean(unlinkTarget)} onClose={() => setUnlinkTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Unlink Task</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Remove the link to &ldquo;{unlinkTarget?.title}&rdquo;? If no other open issue is linked, a Blocked task
+            moves back to In Progress.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setUnlinkTarget(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={() => {
+              const record = unlinkTarget;
+              setUnlinkTarget(null);
+              if (record) void handleUnlink(record);
+            }}
+          >
+            Unlink
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={Boolean(confirmAction)}
