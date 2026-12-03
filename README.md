@@ -72,6 +72,7 @@ To reset local data, stop the backend and delete `backend/data/`.
 | `APP_MAIL_FROM_ADDRESS` / `APP_MAIL_FROM_NAME` | empty / `Onboarding Diary` | Sender address is required when SMTP is configured |
 | `APP_MAIL_HEALTH_CHECK_INTERVAL` | `PT15M` | SMTP connectivity check interval (minimum `PT1M`); also runs at startup |
 | `APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS` | empty (all domains) | Comma-separated exact domains for sign-up, e.g. `acme.io,acme.com`; subdomains are not included |
+| `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` | `false` | New sign-ups must verify their email within 24 hours before an Admin can assign a role; requires SMTP. Existing accounts are unaffected |
 | `APP_SECURITY_TOTP_POLICY_ADMIN` / `_MANAGER` / `_RECRUIT` | `OPTIONAL` | Two-factor policy per role: `NOT_AVAILABLE`, `OPTIONAL` or `MANDATORY` |
 | `APP_SECURITY_TOTP_ISSUER` | `Onboarding-Diary` | Name shown in authenticator apps |
 | `APP_SECURITY_TOTP_ENCRYPTION_KEY` | dev-only key | **Required** outside `dev`/`test`; Base64 of 32 random bytes (`openssl rand -base64 32`). Changing it invalidates existing enrollments |
