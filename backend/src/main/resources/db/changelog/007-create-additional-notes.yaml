@@ -1,0 +1,83 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-additional-notes
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: additional_notes
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_additional_notes_owner
+                    references: users(id)
+              - column:
+                  name: entry_date
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: content
+                  type: varchar(10000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: department_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_additional_notes_department
+                    references: departments(id)
+              - column:
+                  name: manager_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_additional_notes_manager
+                    references: users(id)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: additional_notes
+            indexName: idx_notes_owner_date
+            columns:
+              - column: { name: owner_id }
+              - column: { name: entry_date }
+        - createIndex:
+            tableName: additional_notes
+            indexName: idx_notes_manager_status
+            columns:
+              - column: { name: manager_id }
+              - column: { name: status }

@@ -1,0 +1,30 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-create-note-tags
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: note_tags
+            columns:
+              - column:
+                  name: note_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_note_tags_note
+                    references: additional_notes(id)
+                    deleteCascade: true
+              - column:
+                  name: tag
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: note_tags
+            columnNames: note_id, tag
+            constraintName: pk_note_tags
+        - createIndex:
+            tableName: note_tags
+            indexName: idx_note_tags_tag
+            columns:
+              - column: { name: tag }

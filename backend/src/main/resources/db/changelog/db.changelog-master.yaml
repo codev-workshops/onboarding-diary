@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/001-create-reference-tables.yaml
+  - include:
+      file: db/changelog/002-seed-reference-data.yaml
+  - include:
+      file: db/changelog/003-create-users.yaml
+  - include:
+      file: db/changelog/004-create-tasks.yaml
+  - include:
+      file: db/changelog/005-create-issues.yaml
+  - include:
+      file: db/changelog/006-create-feedback.yaml
+  - include:
+      file: db/changelog/007-create-additional-notes.yaml
+  - include:
+      file: db/changelog/008-create-note-tags.yaml

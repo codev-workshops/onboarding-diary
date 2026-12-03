@@ -1,0 +1,89 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { CssBaseline, ThemeProvider, Typography, Paper, Box } from '@mui/material';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { appTheme } from './theme/theme';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { RequireAuth, RequireRole } from './auth/RouteGuards';
+import { AppLayout } from './components/AppLayout';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: false,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+function PlaceholderPage({ title }: { title: string }) {
+  return (
+    <Paper sx={{ p: 3 }}>
+      <Typography variant="h5" gutterBottom>
+        {title}
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        This module will be implemented in its scheduled milestone.
+      </Typography>
+    </Paper>
+  );
+}
+
+function HomeRedirect() {
+  const { user } = useAuth();
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Navigate to={user.role === 'PENDING' ? '/account' : '/dashboard'} replace />;
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Box sx={{ p: 4 }}><PlaceholderPage title="Sign In" /></Box>} />
+      <Route path="/signup" element={<Box sx={{ p: 4 }}><PlaceholderPage title="Create Account" /></Box>} />
+
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route path="/account" element={<PlaceholderPage title="Account & Profile" />} />
+
+          <Route element={<RequireRole allowedRoles={['RECRUIT', 'MANAGER', 'ADMIN']} />}>
+            <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" />} />
+            <Route path="/tasks" element={<PlaceholderPage title="Task Log" />} />
+            <Route path="/tasks/:id" element={<PlaceholderPage title="Task Detail" />} />
+            <Route path="/issues" element={<PlaceholderPage title="Issue Log" />} />
+            <Route path="/issues/:id" element={<PlaceholderPage title="Issue Detail" />} />
+            <Route path="/feedback" element={<PlaceholderPage title="Feedback" />} />
+            <Route path="/feedback/:id" element={<PlaceholderPage title="Feedback Detail" />} />
+            <Route path="/notes" element={<PlaceholderPage title="Additional Notes" />} />
+            <Route path="/notes/:id" element={<PlaceholderPage title="Note Detail" />} />
+            <Route path="/reports" element={<PlaceholderPage title="Reports" />} />
+          </Route>
+
+          <Route element={<RequireRole allowedRoles={['ADMIN']} />}>
+            <Route path="/admin/users" element={<PlaceholderPage title="Manage Users" />} />
+          </Route>
+        </Route>
+      </Route>
+
+      <Route path="/" element={<HomeRedirect />} />
+      <Route path="*" element={<HomeRedirect />} />
+    </Routes>
+  );
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider theme={appTheme}>
+        <CssBaseline />
+        <BrowserRouter>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </BrowserRouter>
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

@@ -1,0 +1,95 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-users
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: users
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: email
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_users_email
+              - column:
+                  name: password_hash
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: account_status
+                  type: varchar(32)
+                  defaultValue: ACTIVE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: department_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_users_department
+                    references: departments(id)
+              - column:
+                  name: manager_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_users_manager
+                    references: users(id)
+              - column:
+                  name: start_date
+                  type: date
+                  constraints:
+                    nullable: true
+              - column:
+                  name: tokens_valid_after
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: users
+            indexName: idx_users_dept_role_status
+            columns:
+              - column: { name: department_id }
+              - column: { name: role }
+              - column: { name: account_status }
+        - createIndex:
+            tableName: users
+            indexName: idx_users_manager_status
+            columns:
+              - column: { name: manager_id }
+              - column: { name: account_status }

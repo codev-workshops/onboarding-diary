@@ -1,0 +1,100 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-create-issues
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: issues
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_issues_owner
+                    references: users(id)
+              - column:
+                  name: entry_date
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: severity
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: resolution_notes
+                  type: varchar(4000)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: department_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_issues_department
+                    references: departments(id)
+              - column:
+                  name: manager_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_issues_manager
+                    references: users(id)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: issues
+            indexName: idx_issues_owner_date
+            columns:
+              - column: { name: owner_id }
+              - column: { name: entry_date }
+        - createIndex:
+            tableName: issues
+            indexName: idx_issues_manager_status_sev
+            columns:
+              - column: { name: manager_id }
+              - column: { name: status }
+              - column: { name: severity }
+        - createIndex:
+            tableName: issues
+            indexName: idx_issues_dept_status
+            columns:
+              - column: { name: department_id }
+              - column: { name: status }

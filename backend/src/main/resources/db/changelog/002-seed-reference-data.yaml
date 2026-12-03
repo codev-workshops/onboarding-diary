@@ -1,0 +1,115 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-seed-departments
+      author: onboarding-diary
+      changes:
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000001" }
+              - column: { name: code, value: "ENGINEERING" }
+              - column: { name: name, value: "Engineering" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000002" }
+              - column: { name: code, value: "PRODUCT" }
+              - column: { name: name, value: "Product" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000003" }
+              - column: { name: code, value: "DESIGN" }
+              - column: { name: name, value: "Design" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000004" }
+              - column: { name: code, value: "OPERATIONS" }
+              - column: { name: name, value: "Operations" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000005" }
+              - column: { name: code, value: "PEOPLE_HR" }
+              - column: { name: name, value: "People & HR" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000006" }
+              - column: { name: code, value: "SALES" }
+              - column: { name: name, value: "Sales" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000007" }
+              - column: { name: code, value: "FINANCE" }
+              - column: { name: name, value: "Finance" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: departments
+            columns:
+              - column: { name: id, value: "10000000-0000-0000-0000-000000000008" }
+              - column: { name: code, value: "GENERAL" }
+              - column: { name: name, value: "General" }
+              - column: { name: active, valueBoolean: true }
+
+  - changeSet:
+      id: 002-seed-task-categories
+      author: onboarding-diary
+      changes:
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000001" }
+              - column: { name: code, value: "SETUP" }
+              - column: { name: name, value: "Setup" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000002" }
+              - column: { name: code, value: "TRAINING" }
+              - column: { name: name, value: "Training" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000003" }
+              - column: { name: code, value: "DOCUMENTATION" }
+              - column: { name: name, value: "Documentation" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000004" }
+              - column: { name: code, value: "MEETINGS" }
+              - column: { name: name, value: "Meetings" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000005" }
+              - column: { name: code, value: "PROJECT" }
+              - column: { name: name, value: "Project" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000006" }
+              - column: { name: code, value: "HR_ADMIN" }
+              - column: { name: name, value: "HR & Admin" }
+              - column: { name: active, valueBoolean: true }
+        - insert:
+            tableName: task_categories
+            columns:
+              - column: { name: id, value: "20000000-0000-0000-0000-000000000007" }
+              - column: { name: code, value: "OTHER" }
+              - column: { name: name, value: "Other" }
+              - column: { name: active, valueBoolean: true }

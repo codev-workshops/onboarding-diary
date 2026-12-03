@@ -1,0 +1,107 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-create-tasks
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: tasks
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_tasks_owner
+                    references: users(id)
+              - column:
+                  name: entry_date
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_tasks_category
+                    references: task_categories(id)
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: priority
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: department_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_tasks_department
+                    references: departments(id)
+              - column:
+                  name: manager_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_tasks_manager
+                    references: users(id)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_owner_date
+            columns:
+              - column: { name: owner_id }
+              - column: { name: entry_date }
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_manager_status_date
+            columns:
+              - column: { name: manager_id }
+              - column: { name: status }
+              - column: { name: entry_date }
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_dept_status
+            columns:
+              - column: { name: department_id }
+              - column: { name: status }
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_category
+            columns:
+              - column: { name: category_id }
