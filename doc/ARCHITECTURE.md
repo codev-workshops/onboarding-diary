@@ -854,7 +854,7 @@ erDiagram
     }
 ```
 
-- **Purge:** `ExpiredDataPurgeJob` (hourly, Section 21.2) deletes `users` rows with `role = EMAIL_VERIFICATION` whose `email_verifications.expires_at < now` (cascade removes the verification row). Those accounts own no diary data.
+- **Purge:** `ExpiredDataPurgeJob` (every `app.cleanup.interval`, Section 21.2) deletes `users` rows with `role = EMAIL_VERIFICATION` whose `email_verifications.expires_at < now` (cascade removes the verification row). Those accounts own no diary data.
 - **Verification:** Consumes (deletes) the `email_verifications` row, sets `role = PENDING`, and bumps `tokens_valid_after` in one transaction; `@Version` on both rows serializes a concurrent resend and verify.
 - **Notification descriptions** are built from fixed templates (recipient email, SMTP host:port, exception class/short message); credentials and stack traces are never stored or logged.
 
@@ -902,9 +902,9 @@ sequenceDiagram
 Full table in `doc/REQUIREMENTS.md` Section 11.1:
 - `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` — `false`.
 - `APP_MAIL_SECURITY` — `STARTTLS`; `APP_MAIL_PORT` — derived (`465` / `587` / `25`).
-- `APP_MAIL_FROM_NAME` — `Onboarding Diary`; `APP_MAIL_HEALTH_CHECK_INTERVAL` — `PT15M`.
+- `APP_MAIL_FROM_NAME` — `Onboarding Diary`; `APP_MAIL_HEALTH_CHECK_INTERVAL` — `PT15M`; `APP_CLEANUP_INTERVAL` — `PT15M`.
 - `APP_MAIL_HOST` — empty (SMTP not configured). `APP_PUBLIC_BASE_URL`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_FROM_ADDRESS` — empty; required when SMTP is configured. Email verification requires SMTP to be configured. `APP_MAIL_PASSWORD` is a secret: never logged, never returned by any API.
-- Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, hourly purge, 30 s SMTP timeouts.
+- Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, 30 s SMTP timeouts (the cleanup and SMTP-check intervals are configurable).
 
 ### 16.7 Testing Focus (Extends Section 12.2)
 
@@ -944,7 +944,7 @@ Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-proce
 
 | Layer | Component | Responsibility |
 |---|---|---|
-| `service/` | `PasswordResetService` | Request (eligibility, limits, token rotation, `PasswordResetRequestedEvent`), confirm (token, password rules, TOTP via `TwoFactorService`, session revocation, temporary-password clear, confirmation email after commit); hourly purge of expired tokens. |
+| `service/` | `PasswordResetService` | Request (eligibility, limits, token rotation, `PasswordResetRequestedEvent`), confirm (token, password rules, TOTP via `TwoFactorService`, session revocation, temporary-password clear, confirmation email after commit); expired rows are removed by `ExpiredDataPurgeJob` (Section 21.2). |
 | `service/` | `PasswordResetMailer` | Reset-link and password-changed emails (plain text + HTML); failures record `EMAIL_DELIVERY_FAILURE` via `AdminNotificationService` and never propagate. |
 | `service/` | `AuthService` (extended) | After a correct password: `must_change_password` with `temp_password_expires_at < now` → `401 TEMPORARY_PASSWORD_EXPIRED`; after the TOTP step (if any): `must_change_password` → `PASSWORD_CHANGE_REQUIRED` challenge; `login/password-change` sets the new password, clears flags, then continues to enrollment or issues the JWT. |
 | `service/` | `AdminUserService` (extended) | `setTemporaryPassword(targetId, newPassword, adminVerification)`; generator uses `SecureRandom` (16 chars, V1 rules). |
@@ -1135,9 +1135,9 @@ Sections 15–20 were refined feature by feature. This section records the decis
 | Job | Schedule | Work |
 |---|---|---|
 | `SmtpHealthMonitor.check` | Startup + `app.mail.health-check-interval` (`PT15M`) | `testConnection()`; notification on change to failed. |
-| `ExpiredDataPurgeJob` | Hourly (`fixedDelay`) | One job, one transaction per step: expired `EMAIL_VERIFICATION` users, expired/consumed `mfa_challenges`, `password_reset_tokens` whose token is used, cleared or expired and whose `sends_day` is past, expired TOTP setups (`pending_expires_at < now`: clear `pending_secret_encrypted`, and delete rows that were never confirmed). Replaces the separate hourly jobs in Sections 15–17. |
+| `ExpiredDataPurgeJob` | Startup + `app.cleanup.interval` (`PT15M`, `fixedDelayString`) | One job, one transaction per step: expired `EMAIL_VERIFICATION` users, expired/consumed `mfa_challenges`, `password_reset_tokens` whose token is used, cleared or expired and whose `sends_day` is past, expired TOTP setups (`pending_expires_at < now`: clear `pending_secret_encrypted`, and delete rows that were never confirmed). Replaces the separate per-feature jobs in Sections 15–17. |
 
-All jobs are idempotent, log a single `INFO` summary line with counts, and never block startup.
+Exactly two scheduled jobs exist in V2: one for all cleanup and one for the SMTP check. Each interval is an ISO-8601 duration validated at startup (minimum `PT1M`). All jobs are idempotent, log a single `INFO` summary line with counts, and never block startup.
 
 ### 21.3 Domain Rules Spanning Features
 

@@ -468,6 +468,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 | `app.mail.from-address` | `APP_MAIL_FROM_ADDRESS` | Email address | *(empty)* | Sender address; required when SMTP is configured. |
 | `app.mail.from-name` | `APP_MAIL_FROM_NAME` | Text | `Onboarding Diary` | Sender display name. |
 | `app.mail.health-check-interval` | `APP_MAIL_HEALTH_CHECK_INTERVAL` | ISO-8601 duration | `PT15M` | SMTP connectivity check interval (Section 11.7.5). |
+| `app.cleanup.interval` | `APP_CLEANUP_INTERVAL` | ISO-8601 duration | `PT15M` | Interval of the single cleanup job that removes expired unverified accounts, login challenges, password reset rows, and unfinished TOTP setups. |
 | `app.business-time-zone` | `APP_BUSINESS_TIME_ZONE` | IANA zone ID | `UTC` | Defines "today" for date-only rules such as overdue tasks and daily email limits (`doc/ARCHITECTURE.md` ADR-26). |
 
 ### 11.2 Allowed Signup Email Domains (Refines Backlog A.2)
@@ -635,7 +636,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - Tokens are single-use, random, and stored only as hashes. Resending a link invalidates the previous one.
 - **Wrong password on the verify page:** returns `400 VERIFICATION_PASSWORD_INVALID`; after 5 wrong passwords the link is invalidated and the user must resend a new one.
 - **Resend limits** (shared between the user and Admins): at most 1 per minute and 5 per day per account (`429 VERIFICATION_RESEND_LIMITED` with the wait time in the message).
-- **24-hour account expiry:** An account still in `EMAIL_VERIFICATION` 24 hours after signup expires; resending does **not** extend this deadline. Expired accounts are hard-deleted by an hourly cleanup job, which frees the email address.
+- **24-hour account expiry:** An account still in `EMAIL_VERIFICATION` 24 hours after signup expires; resending does **not** extend this deadline. Expired accounts are hard-deleted by the cleanup job (every `app.cleanup.interval`, default 15 minutes), which frees the email address.
 - **Re-signup:** Signing up with the email of an expired but not yet purged `EMAIL_VERIFICATION` account replaces that account (new name, password, link, and 24-hour deadline). Within the 24 hours, signup returns the V1 `409 DUPLICATE_EMAIL`.
 - **Feature disabled later:** Existing unverified accounts can still verify with an already-sent link, but no new links can be sent; they expire and are purged normally.
 
@@ -672,7 +673,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - **US-43 (Resend Verification Email):** As an unverified user or an Admin, I can resend the verification email.
   - *AC:* The previous link stops working; limits of 1 per minute and 5 per day return `429 VERIFICATION_RESEND_LIMITED`; the 24-hour deadline is not extended.
 - **US-44 (Unverified Account Expiry):** As an operator, I want unverified accounts to expire so abandoned signups do not reserve email addresses.
-  - *AC:* Accounts still unverified 24 hours after signup are hard-deleted by the hourly job; re-signup with an expired, not yet purged email replaces the account; within 24 hours signup returns `409 DUPLICATE_EMAIL`.
+  - *AC:* Accounts still unverified 24 hours after signup are hard-deleted by the cleanup job; re-signup with an expired, not yet purged email replaces the account; within 24 hours signup returns `409 DUPLICATE_EMAIL`.
 - **US-45 (Admin Handling of Unverified Accounts):** As an Admin, I can see, count, resend to, and delete unverified accounts but cannot activate them.
   - *AC:* Role filter and Dashboard count include `EMAIL_VERIFICATION`; role assignment returns `409 EMAIL_NOT_VERIFIED`; delete works only for `EMAIL_VERIFICATION` accounts (`409 USER_DELETE_NOT_ALLOWED` otherwise).
 - **US-46 (Delivery Failure Handling):** As a new user, if the verification email cannot be sent I see a clear message and no half-created account remains.
