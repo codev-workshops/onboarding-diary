@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Link as RouterLink, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, Stack, TextField } from '@mui/material';
 import { resendVerification, verifyEmail } from '../../api/authApi';
-import { extractErrorCode, extractErrorMessage } from '../../api/client';
+import { apiClient, extractErrorCode, extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { landingPathFor } from '../../auth/loginChallenge';
 import { useAuthResult } from '../../auth/useAuthResult';
@@ -10,8 +10,9 @@ import { AuthCard } from '../../components/AuthCard';
 
 /** `/verify-email?token=…` (US-42): signed-in account re-enters its password to verify. */
 export function VerifyEmailPage() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, clearSession } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
   const handleResult = useAuthResult();
@@ -29,17 +30,31 @@ export function VerifyEmailPage() {
       </Box>
     );
   }
+  const loginPath = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
   if (!user) {
-    const next = location.pathname + location.search;
-    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+    return <Navigate to={loginPath} replace />;
   }
   if (user.role !== 'EMAIL_VERIFICATION') {
+    const switchAccount = async () => {
+      try {
+        await apiClient.post('/api/auth/logout');
+      } catch {
+        // Clear the local session regardless.
+      } finally {
+        clearSession();
+        navigate(loginPath, { replace: true });
+      }
+    };
     return (
       <AuthCard title="Email already verified">
-        <Alert severity="info">Your email address is already verified.</Alert>
+        <Alert severity="info">
+          You're signed in as <strong>{user.email}</strong>, which is already verified. If this link is for a
+          different account, sign out and sign in to that account.
+        </Alert>
         <Button component={RouterLink} to={landingPathFor(user.role)} variant="contained">
-          Continue
+          Continue as {user.email}
         </Button>
+        <Button onClick={() => void switchAccount()}>Sign out and use another account</Button>
       </AuthCard>
     );
   }

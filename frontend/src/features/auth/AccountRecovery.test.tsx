@@ -141,6 +141,19 @@ describe('Email verification (US-41..US-43)', () => {
   });
 });
 
+describe('Verification link opened in another account', () => {
+  it('offers to sign out and continue with the right account', async () => {
+    server.use(http.post('/api/auth/logout', () => new HttpResponse(null, { status: 204 })));
+    const user = userEvent.setup();
+    renderApp('/verify-email?token=tok-9', pendingUser);
+
+    expect(await screen.findByText('Email already verified')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign out and use another account' }));
+    expect(await screen.findByText('Sign in to your account')).toBeInTheDocument();
+    expect(localStorage.getItem('onboarding_diary_jwt')).toBeNull();
+  });
+});
+
 describe('Password reset (US-49, US-50)', () => {
   it('links Forgot Password from sign-in and shows the same generic confirmation', async () => {
     server.use(
@@ -184,7 +197,8 @@ describe('Password reset (US-49, US-50)', () => {
       }),
     );
     const user = userEvent.setup();
-    renderApp('/reset-password?token=reset-1');
+    localStorage.setItem('onboarding_diary_jwt', 'jwt-test');
+    renderApp('/reset-password?token=reset-1', pendingUser);
 
     expect(await screen.findByText('Choose a new password')).toBeInTheDocument();
     await user.type(screen.getByLabelText('New password'), 'NewPass123');
@@ -197,6 +211,7 @@ describe('Password reset (US-49, US-50)', () => {
     await user.type(screen.getByLabelText(/authentication code/i), '123456');
     await user.click(screen.getByRole('button', { name: 'Change password' }));
     expect(await screen.findByText('Password changed')).toBeInTheDocument();
+    expect(localStorage.getItem('onboarding_diary_jwt')).toBeNull();
     expect(requests[requests.length - 1]?.body).toEqual({ token: 'reset-1', newPassword: 'NewPass123', code: '123456' });
   });
 
