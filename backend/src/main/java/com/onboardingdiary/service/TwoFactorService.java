@@ -23,6 +23,7 @@ import com.onboardingdiary.security.JwtService;
 import com.onboardingdiary.security.SecretCipher;
 import com.onboardingdiary.security.TotpCodeVerifier;
 import com.onboardingdiary.security.TotpPolicyResolver;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -46,6 +47,7 @@ public class TwoFactorService {
 
     private final UserRepository userRepository;
     private final UserTotpRepository totpRepository;
+    private final EntityManager entityManager;
     private final RecoveryCodeService recoveryCodeService;
     private final TotpPolicyResolver policyResolver;
     private final TotpCodeVerifier codeVerifier;
@@ -109,7 +111,7 @@ public class TwoFactorService {
             OptionalLong step = codeVerifier.verify(
                     cipher.decrypt(totp.getSecretEncrypted()), verification.code(), businessTime.now(), totp.getLastUsedStep());
             if (step.isPresent() && totpRepository.advanceLastUsedStep(totp.getId(), step.getAsLong()) == 1) {
-                totp.setLastUsedStep(step.getAsLong());
+                entityManager.refresh(totp);
                 return VerificationOutcome.TOTP;
             }
             return VerificationOutcome.FAILED;
@@ -139,8 +141,9 @@ public class TwoFactorService {
         if (outcome == VerificationOutcome.FAILED) {
             throw recordFailure(user, totp);
         }
-        totpRepository.resetStepUpFailures(totp.getId(), 1);
-        totp.setStepUpFailures(0);
+        if (totpRepository.resetStepUpFailures(totp.getId(), 1) == 1) {
+            entityManager.refresh(totp);
+        }
     }
 
     /**
@@ -149,6 +152,7 @@ public class TwoFactorService {
      */
     private CommittingApiException recordFailure(User user, UserTotp totp) {
         totpRepository.incrementStepUpFailures(totp.getId());
+        entityManager.refresh(totp);
         if (totpRepository.findStepUpFailures(totp.getId()) >= MAX_STEP_UP_FAILURES
                 && totpRepository.resetStepUpFailures(totp.getId(), MAX_STEP_UP_FAILURES) == 1) {
             user.setTokensValidAfter(businessTime.now().plusMillis(1));
