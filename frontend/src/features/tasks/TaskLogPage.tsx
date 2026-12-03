@@ -108,6 +108,14 @@ export function taskPriorityColor(priority: TaskPriority): 'error' | 'warning' |
   }
 }
 
+function getLocalDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function TaskLogPage() {
   const { user } = useAuth();
   const isRecruit = user?.role === 'RECRUIT';
@@ -138,7 +146,7 @@ export function TaskLogPage() {
 
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
-  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newDate, setNewDate] = useState(getLocalDateString);
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newCategoryId, setNewCategoryId] = useState('');
@@ -209,7 +217,7 @@ export function TaskLogPage() {
   };
 
   const openCreateModal = () => {
-    setNewDate(new Date().toISOString().slice(0, 10));
+    setNewDate(getLocalDateString());
     setNewTitle('');
     setNewDescription('');
     setNewCategoryId(categories[0]?.id ?? '');
