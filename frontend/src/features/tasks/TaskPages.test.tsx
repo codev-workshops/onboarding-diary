@@ -237,10 +237,17 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
   it('lets a Manager assign a new task to one of their recruits (US-58)', async () => {
     let posted: Record<string, unknown> | null = null;
     let categoryDept: string | null = null;
+    let assignableOnly: string | null = null;
     server.use(
       http.get('/api/task-categories', ({ request }) => {
         categoryDept = new URL(request.url).searchParams.get('department_id');
         return HttpResponse.json([{ id: 'cat-1', code: 'ENVIRONMENT_SETUP', name: 'Environment Setup' }]);
+      }),
+      http.get('/api/recruits', ({ request }) => {
+        assignableOnly = new URL(request.url).searchParams.get('assignable');
+        return HttpResponse.json([
+          { id: 'u-recruit', name: 'Alex Recruit', email: 'alex@example.com', departmentId: 'dept-eng', departmentName: 'Engineering' },
+        ]);
       }),
       http.post('/api/tasks', async ({ request }) => {
         posted = (await request.json()) as Record<string, unknown>;
@@ -254,6 +261,7 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     await user.click(screen.getByLabelText('Assignee'));
     await user.click(await screen.findByRole('option', { name: /Alex Recruit/ }));
     await waitFor(() => expect(categoryDept).toBe('dept-eng'));
+    expect(assignableOnly).toBe('true');
     await user.type(screen.getByLabelText(/^Title/), 'Pair with QA');
     await user.type(screen.getByLabelText(/^Description/), 'Half-day pairing session');
     await user.click(screen.getByRole('button', { name: 'Assign Task' }));
@@ -295,6 +303,9 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     );
     const user = userEvent.setup();
     renderAt('/tasks/task-2', recruitProfile);
+    const titleField = await screen.findByLabelText(/^Title/);
+    await user.clear(titleField);
+    await user.type(titleField, 'Unsaved title');
     await user.click(await screen.findByRole('button', { name: 'Mark Blocked' }));
     await user.click(await screen.findByLabelText('Issue'));
     await user.click(await screen.findByRole('option', { name: /VPN access missing/ }));
@@ -303,6 +314,7 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     expect(screen.getByText(/This task is blocked by an open linked issue/)).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'VPN access missing' })).toHaveAttribute('href', '/issues/issue-1');
     expect(screen.queryByRole('button', { name: 'Mark Completed' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Title/)).toHaveValue('Unsaved title');
 
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unlink' }));

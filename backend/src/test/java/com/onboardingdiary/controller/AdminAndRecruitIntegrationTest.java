@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueSeverity;
@@ -308,6 +309,28 @@ class AdminAndRecruitIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(r1Id.toString()));
+        mockMvc.perform(get("/api/recruits")
+                        .param("q", "Recruit One")
+                        .param("assignable", "true")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + m2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        // Assignable lookup (US-58) excludes disabled recruits that the plain lookup still lists
+        User disabledRecruit = userRepository.findWithRelationsById(r1Id).orElseThrow();
+        disabledRecruit.setAccountStatus(AccountStatus.DISABLED);
+        userRepository.saveAndFlush(disabledRecruit);
+        mockMvc.perform(get("/api/recruits")
+                        .param("q", "Recruit One")
+                        .param("assignable", "true")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + m2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/recruits")
+                        .param("q", "Recruit One")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + m2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test

@@ -531,6 +531,7 @@ export function TaskLogPage() {
                 onChange={changeAssignee}
                 label="Assignee"
                 size="medium"
+                assignableOnly
               />
             )}
             <TextField
