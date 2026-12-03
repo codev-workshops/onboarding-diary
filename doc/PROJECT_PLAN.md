@@ -1,0 +1,185 @@
+# Onboarding Diary Application — V1 Project Plan (Epics & User Stories)
+
+**Status:** Draft for Review  
+**Scope:** V1 Release (all V2/V3 items explicitly excluded)  
+**Baselines:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md) · [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md) · [`doc/UX.md`](./UX.md) · [`doc/ux-prototype.html`](./ux-prototype.html)  
+**Branching Strategy:** `feature/rakhitha/<epic-slug>` → PR into `rakhitha/main` *(repository `main` is never modified)*
+
+---
+
+## 1. Executive Summary & Delivery Strategy
+
+This plan decomposes the approved V1 Onboarding Diary product into **10 Epics** (**34 User Stories**, **121 Story Points**) sequenced across **5 incremental Milestones**, so each milestone ships a working, tested vertical slice onto `rakhitha/main`:
+
+| Milestone | Epics Included | Stories | Points | Deliverable / Exit Criteria |
+|---|---|---:|---:|---|
+| **M1 — Platform & Auth Core** | Epic 0, Epic 1 | 9 | 31 | Monorepo scaffold, Liquibase YAML schema + seeds, JWT + DB `tokens_valid_after` auth, `/login`, `/signup`, `/account`, `PENDING` gate |
+| **M2 — Admin & User Governance** | Epic 2 | 3 | 16 | Manage Users (`/admin/users`) with name/email search, Role/Status multi-select pills, pagination, least-reports auto-assign, atomic Manager handover & Last-Admin guard |
+| **M3 — Core Diary Logs (Tasks & Issues)** | Epic 3, Epic 4 | 8 | 28 | Task Log & Issue Log tables (pagination, multi-select pills, searchable Recruit autocomplete), dedicated `/tasks/:id` & `/issues/:id` detail pages, state machines, mandatory `resolution_notes`, `@Version` optimistic locking |
+| **M4 — Feedback & Additional Notes** | Epic 5, Epic 6 | 6 | 20 | Feedback & Additional Notes tables + `/feedback/:id` & `/notes/:id` detail pages, one-way Submit / Share / Close confirmations, tag normalization & filtering (≤20 tags, ≤30 chars), user-friendly labels (`Shared`, `Private`) |
+| **M5 — Dashboard, CSV Reports & QA Sign-Off** | Epic 7, Epic 8, Epic 9 | 8 | 26 | Role-scoped Dashboards (Priority/Severity breakdowns, Admin Pending Accounts card), inline & `/reports` CSV exports with UI-column parity & formula neutralization, full test coverage & release verification |
+| **Total (V1)** | **10 Epics** | **34** | **121** | **Production-ready V1 monorepo on `rakhitha/main`** |
+
+```mermaid
+flowchart LR
+    M1["M1: Platform & Auth\n(Epic 0, Epic 1)"] --> M2["M2: Admin & Handover\n(Epic 2)"]
+    M2 --> M3["M3: Tasks & Issues\n(Epic 3, Epic 4)"]
+    M2 --> M4["M4: Feedback & Notes\n(Epic 5, Epic 6)"]
+    M3 --> M5["M5: Dashboard, CSV & QA\n(Epic 7, Epic 8, Epic 9)"]
+    M4 --> M5
+```
+
+---
+
+## 2. Universal Definition of Done (DoD)
+
+Every User Story is complete only when **all** of the following are verified:
+
+1. **Architecture Compliance:** Package-by-layer backend (`controller`, `service`, `domain`, `repository`, `dto`, `mapper`, `export`, `security`, `exception`, `config`); zero native SQL; Liquibase YAML only; UUID PKs; `BaseEntity`/`OwnedDiaryEntry` with `@Version` & JPA auditing; single-call `@Transactional(rollbackFor = Exception.class)` write endpoints.
+2. **Error & Validation Contract:** Proactive client-side Zod/form validation + server-side Bean Validation and domain exceptions returning human-readable `error.message` via `@RestControllerAdvice`; stale `version` returns `409 OPTIMISTIC_LOCK_CONFLICT`.
+3. **Pagination & Filtering:** Every list endpoint supports `Pageable` (`page`, `size` default `20` / max `100`, whitelisted `sort`) returning `PageResponse<T>`, multi-value enum filters, and searchable name/email filters where specified.
+4. **UX Fidelity:** Matches `doc/UX.md` and `doc/ux-prototype.html` (MUI light theme, user-friendly labels like `Shared`/`In Progress`/`To Do`, left-aligned multi-select pill filters, 20 rows/page default, clickable detail pages, one-way confirmation modals).
+5. **Automated Test Coverage:** Unit + integration + UI tests covering happy paths, invalid inputs, boundary values, guard conditions, state-machine violations, role isolation, optimistic locking, transaction rollback atomicity, and CSV column parity.
+6. **Code Hygiene:** `./mvnw test` and `npm test` + `npm run build` pass with zero errors; PR opened from `feature/rakhitha/<epic>` into `rakhitha/main`.
+
+---
+
+## 3. Detailed Epic & User Story Breakdown
+
+### Epic 0 — Foundation, Monorepo & Core Platform (14 pts)
+*Branch:* `feature/rakhitha/foundation`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **PLAT-01** | **Monorepo & Build Tooling:** As a developer, I have a working Spring Boot 3.4 (Java 17, Maven Wrapper) backend and React + Vite + MUI v6 + TypeScript frontend in `backend/` and `frontend/`. | 3 | None | **BE:** `pom.xml` (Web, Security, Data JPA, Validation, Liquibase, H2, PostgreSQL, MariaDB, Lombok, Springdoc OpenAPI, Commons CSV, JJWT, JaCoCo), `application.yml` + `dev`/`test`/`postgres`/`mariadb` profiles.<br>**FE:** Vite + React + TS + MUI v6 theme, React Router v6, TanStack Query, Axios, React Hook Form + Zod, Vitest + RTL + MSW.<br>**Test:** Smoke context-load test & frontend Vitest harness test. |
+| **PLAT-02** | **Liquibase Schema, Seed Data & Base Entities:** As a developer, all V1 tables, constraints, indexes, and reference seeds (`departments`, `task_categories`, bootstrap Admin) are managed via DB-agnostic Liquibase YAML with UUID PKs and common JPA base classes. | 5 | PLAT-01 | **BE:** Liquibase YAML changelogs (`001`–`008`), `BaseEntity` (`id`, `@Version`, `@CreatedDate`, `@LastModifiedDate`), `OwnedDiaryEntry`, `@EnableJpaAuditing`, `@EnableCaching` for `departments` & `task_categories`.<br>**Test:** `@DataJpaTest` verifying schema creation, unique constraints, indexes, seed rows, and `@Version` / audit timestamps on H2. |
+| **PLAT-03** | **Global Error Handling, Pagination & OpenAPI:** As a developer, all REST endpoints share a unified `ApiException` + `@RestControllerAdvice` error envelope, `PageResponse<T>` pagination helper, and Swagger/OpenAPI 3.1 docs. | 3 | PLAT-01 | **BE:** `ApiException`, `GlobalExceptionHandler` (maps `ApiException`, `MethodArgumentNotValidException`, `OptimisticLockingFailureException` → `409`, `AccessDeniedException` → `403`, fallback `500`), `PageResponse<T>`, `Pageable` size cap (`≤100`), OpenAPI Bearer JWT config.<br>**Test:** `@WebMvcTest` verifying error JSON shape, human-readable messages, 409 lock mapping, and pagination cap. |
+| **PLAT-04** | **Application Shell & Role-Aware Navigation:** As any user, I have a responsive MUI corporate light layout (240px desktop sidebar, mobile drawer, 56px top bar with role chip, Sign Out) and route guards enforcing auth & role rules. | 3 | PLAT-01 | **FE:** `AppLayout`, `AuthProvider`, Axios JWT interceptor + 401/403 auto-logout, `ProtectedRoute` & `RoleGuard` (`PENDING` locked to `/account`, `ADMIN`-only `/admin/users`), shared `MultiToggleGroup`, `StatusChip` (user-friendly labels), `ConfirmDialog`, `TablePagination` (default 20).<br>**Test:** RTL tests for route guards and responsive nav visibility per role. |
+
+---
+
+### Epic 1 — Authentication, Profile & Role Activation (17 pts)
+*Branch:* `feature/rakhitha/auth-account`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-01** | **Sign Up:** Register with `name`, `email`, `password` (≥8 chars, ≥1 letter, ≥1 number); creates `PENDING` + `ACTIVE` user and returns JWT. | 3 | PLAT-02, PLAT-03 | **BE:** `POST /api/auth/signup`, BCrypt hashing, lowercase email uniqueness check (`409 EMAIL_ALREADY_EXISTS`), auto-login JWT with `iat_ms`.<br>**FE:** `/signup` form with Zod validation & confirm-password match; redirects to `/account`.<br>**Test:** Duplicate email, case-insensitive email, weak password, whitespace-only name, happy path. |
+| **US-02** | **Sign In, Sign Out & DB-Backed JWT Validation:** Log in with email/password; every request validates JWT against DB `account_status == ACTIVE` and `iat_ms >= tokens_valid_after`; logout bumps `tokens_valid_after`. | 5 | US-01 | **BE:** `POST /api/auth/login`, `POST /api/auth/logout`, `JwtAuthenticationFilter` (checks signature, expiry, DB `ACTIVE` status, `tokens_valid_after` ms watermark).<br>**FE:** `/login` screen, token persistence, Sign Out button.<br>**Test:** Disabled account rejected immediately, post-logout token rejected (same-second ms precision), wrong password `401`, invalid/expired JWT. |
+| **US-03** | **Pending-Role Gate:** `PENDING` users can access only `/account` and `/api/account/*`; all other routes redirect and APIs return `403`. | 2 | US-02, PLAT-04 | **BE:** `SecurityConfig` / `@PreAuthorize` blocking `PENDING` from all diary/dashboard/report/admin endpoints.<br>**FE:** Sidebar hides locked items; `/account` renders Pending Activation info banner; route guard redirects `/dashboard` → `/account`.<br>**Test:** `MockMvc` 403 checks across all non-account endpoints; RTL redirect test. |
+| **US-04** | **Profile Management:** View read-only email, role, department, manager; update `name` and `start_date` with optimistic lock `version`. | 3 | US-02 | **BE:** `GET /api/account/me`, `PATCH /api/account/me` (checks client `version`).<br>**FE:** `/account` Profile card with save feedback & stale-version 409 banner.<br>**Test:** Valid update, blank name `400`, stale version `409`, read-only fields cannot be escalated via payload. |
+| **US-05** | **Change Password & Revoke All Sessions:** Change password (verifying current password) and reset `tokens_valid_after` anytime via "Sign Out All Sessions". | 4 | US-02, US-04 | **BE:** `POST /api/account/change-password` (bumps `tokens_valid_after`, issues fresh JWT), `POST /api/account/revoke-sessions` (resets `tokens_valid_after = now()`).<br>**FE:** Security & Sessions card on `/account` with confirmation modal for Sign Out All Sessions.<br>**Test:** Wrong current password `400`, weak new password `400`, old tokens immediately invalidated after password change or revoke-sessions. |
+
+---
+
+### Epic 2 — Admin User & Department Assignment (16 pts)
+*Branch:* `feature/rakhitha/admin-users`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-06** | **Manage Users — List, Search, Multi-Select Filter & Paginate:** Admin views all users, searches by name/email (`q`), filters by multi-select Role & Account Status pills and Department, paginated (default 20/page). | 4 | US-02, PLAT-03 | **BE:** `GET /api/admin/users` (`q`, `role[]`, `account_status[]`, `department_id`, `Pageable`), `GET /api/reference/departments`, `GET /api/reference/task-categories` (`@Cacheable`).<br>**FE:** `/admin/users` (**Manage Users**) with left-aligned search box, Role & Status multi-select toggle pills, Department filter, 20/page pagination.<br>**Test:** Multi-value filters, case-insensitive name/email search, non-Admin `403`, pagination bounds. |
+| **US-07** | **Assign Role, Department & Manager (Atomic):** Admin assigns role, department, optional Manager (same-department active Manager, or least-reports auto-assign with first-query-result tie-breaker), first-manager auto-claim of `manager_id IS NULL` recruits/open items, optional `transfer_open_items` toggle, and Last-Admin guard. | 6 | US-06 | **BE:** `PATCH /api/admin/users/{id}` (single `@Transactional(rollbackFor = Exception.class)`), `ManagerAssignmentService` (least-reports query, auto-claim on first active Manager in dept, `transfer_open_items`, Last-Admin demotion guard `409`).<br>**FE:** Edit User modal with live auto-assign hint and `transfer_open_items` switch when reassigning a Recruit's manager.<br>**Test:** Cross-dept/disabled Manager rejected `400`, least-reports selection, first-Manager auto-claim, open-item transfer vs historical preservation, Last-Admin demotion blocked `409`, rollback on failure. |
+| **US-08** | **Disable & Re-enable Accounts with Atomic Manager Handover:** Admin disables/re-enables accounts; disabling a Manager with active recruits or open records requires a same-department active replacement Manager and transfers them atomically while preserving closed history. | 6 | US-07 | **BE:** `GET /api/admin/users/{id}/handover-summary`, `POST /api/admin/users/{id}/disable` (single atomic transaction: validates replacement, transfers active recruits & non-closed Tasks/Issues/Feedback/Notes, preserves closed records, sets `DISABLED` + bumps `tokens_valid_after`), `POST /api/admin/users/{id}/enable` (triggers first-Manager auto-claim if applicable).<br>**FE:** Disable Manager Handover modal showing exact recruit/open-item counts and same-department replacement dropdown.<br>**Test:** Missing/invalid replacement `409`, atomic transfer verified across all 4 diary tables, closed records stay with disabled Manager, Last-Admin disable blocked `409`, immediate JWT invalidation, rollback test. |
+
+---
+
+### Epic 3 — Task Log (14 pts)
+*Branch:* `feature/rakhitha/tasks`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-09** | **Create Task:** Recruit creates a task (`DRAFT` default, or `TODO`) with date, title, description, category, status, priority; `TODO` stamps department & manager immediately. | 3 | US-07 | **BE:** `POST /api/tasks`, `TaskService`, `AccessScopeResolver`, category validation.<br>**FE:** `+ New Task` right slide-over drawer on `/tasks` with Zod validation.<br>**Test:** Default `DRAFT` leaves manager/dept null; `TODO` stamps manager/dept; Manager/Admin create `403`; invalid category/priority `400`. |
+| **US-10** | **Task Detail Page, Edit & State Machine:** Dedicated `/tasks/:id` page (reachable by clicking any task row); Recruit edits non-completed tasks and transitions `DRAFT → TODO → IN_PROGRESS → COMPLETED` with confirmation dialogs and `@Version` check. | 5 | US-09 | **BE:** `GET /api/tasks/{id}`, `PATCH /api/tasks/{id}` (strict state machine, stamps dept/manager on `DRAFT → TODO`, freezes `COMPLETED`, checks client `version`).<br>**FE:** `/tasks/:id` detail page with breadcrumb, stacked metadata, inline edit form, valid-only transition buttons, confirmation modals for Publish & Complete, read-only banner when `Completed` or Manager/Admin.<br>**Test:** Every valid transition, every illegal transition (`COMPLETED → *`, `TODO → DRAFT`, `DRAFT → COMPLETED`) returns `409` with human-readable message, stale version `409`. |
+| **US-11** | **Delete Draft Task:** Recruit can delete own task only while `DRAFT` (with confirmation). | 2 | US-09 | **BE:** `DELETE /api/tasks/{id}` (`409` if non-`DRAFT`, `403`/`404` if not owner).<br>**FE:** Draft-only Delete button + confirmation modal on `/tasks/:id`.<br>**Test:** `DRAFT` delete succeeds; `TODO`/`IN_PROGRESS`/`COMPLETED` delete returns `409`; other Recruit delete rejected. |
+| **US-12** | **Task Log Table — Multi-Select Filters, Searchable Recruit & Pagination:** Paginated `/tasks` table (20/page) with multi-select Status & Priority pills, Category & Date filters, searchable Recruit name/email autocomplete (Manager/Admin), strict role scoping. | 4 | US-10 | **BE:** `GET /api/tasks` (`JpaSpecificationExecutor` with `AccessScopeResolver`, multi-value `status[]`, `priority[]`, `category_id`, `date_from`, `date_to`, `owner_id`, `Pageable`).<br>**FE:** `/tasks` table with left-aligned compact filter bar, clickable titles → `/tasks/:id`, 20/page pagination.<br>**Test:** Manager sees only assigned published tasks (never `DRAFT`), Admin sees all published, multi-select Status+Priority filtering, pagination & sort. |
+
+---
+
+### Epic 4 — Issue Log (14 pts)
+*Branch:* `feature/rakhitha/issues`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-13** | **Create & Publish Issue:** Recruit logs an issue (`DRAFT` default or `OPEN`) with date, title, description, severity, status, optional resolution notes. | 3 | US-07 | **BE:** `POST /api/issues`, `IssueService`, stamping on `OPEN`.<br>**FE:** `+ New Issue` slide-over drawer on `/issues`.<br>**Test:** `DRAFT` vs `OPEN` stamping, required field validations, non-Recruit `403`. |
+| **US-14** | **Resolve Issue (Mandatory `resolution_notes`):** Recruit moves `OPEN` or `IN_PROGRESS` issue to `RESOLVED` only when non-empty `resolution_notes` (≤4,000 chars) is provided; `RESOLVED` freezes read-only. | 4 | US-13 | **BE:** `PATCH /api/issues/{id}` enforcing `DRAFT → OPEN → IN_PROGRESS | RESOLVED` and non-blank `resolution_notes` on `RESOLVED` (`400` human-readable message).<br>**FE:** `/issues/:id` detail page with live Zod validation for `resolution_notes` when resolving, confirmation modal, read-only Resolved banner.<br>**Test:** Blank/whitespace `resolution_notes` rejected `400`, `OPEN → RESOLVED` & `IN_PROGRESS → RESOLVED` succeed, post-`RESOLVED` edits return `409`. |
+| **US-15** | **Edit & Delete Draft Issue:** Recruit edits non-resolved issues with `@Version` check and deletes only while `DRAFT`. | 3 | US-13, US-14 | **BE:** `GET /api/issues/{id}`, `DELETE /api/issues/{id}` (Draft-only).<br>**FE:** Inline editing on `/issues/:id`, Draft-only Delete with confirmation.<br>**Test:** Stale `version` `409`, non-Draft delete `409`, ownership isolation. |
+| **US-16** | **Issue Log Table — Multi-Select Filters, Searchable Recruit & Pagination:** Paginated `/issues` table (20/page) with multi-select Status & Severity pills, Date range, searchable Recruit autocomplete (Manager/Admin). | 4 | US-14 | **BE:** `GET /api/issues` (`status[]`, `severity[]`, `date_from`, `date_to`, `owner_id`, `Pageable`).<br>**FE:** `/issues` table with left-aligned filter bar, clickable titles → `/issues/:id`, 20/page pagination.<br>**Test:** Role scoping (`DRAFT` excluded for Manager/Admin), multi-select Status+Severity, pagination. |
+
+---
+
+### Epic 5 — Feedback Notes (10 pts)
+*Branch:* `feature/rakhitha/feedback`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-17** | **Draft, Submit & Close Feedback:** Recruit creates feedback (`DRAFT` default; `subject`, `type` [`Positive`/`Suggestion`/`Concern`], `details`), submits (`DRAFT → SUBMITTED`), and closes (`SUBMITTED → CLOSED`) via explicit buttons + confirmation modals. | 4 | US-07 | **BE:** `POST /api/feedback`, `PATCH /api/feedback/{id}`, `FeedbackService` state machine (`DRAFT → SUBMITTED → CLOSED`), stamping on Submit, freezing on `CLOSED`.<br>**FE:** `+ New Feedback` drawer + `/feedback/:id` detail page with one-way **Submit Feedback** & **Close Feedback** confirmation modals.<br>**Test:** Illegal transitions (`CLOSED → *`, `SUBMITTED → DRAFT`, `DRAFT → CLOSED`) return `409`, stamping verified. |
+| **US-18** | **Edit & Delete Draft Feedback:** Recruit edits `DRAFT` or `SUBMITTED` feedback (`@Version` checked) and deletes only while `DRAFT`. | 3 | US-17 | **BE:** `GET /api/feedback/{id}`, `DELETE /api/feedback/{id}` (Draft-only).<br>**FE:** Inline edit form & Draft-only Delete on `/feedback/:id`.<br>**Test:** Edit allowed in `DRAFT`/`SUBMITTED`, blocked in `CLOSED` (`409`), delete blocked outside `DRAFT` (`409`), stale version `409`. |
+| **US-19** | **Feedback Log Table — Multi-Select Filters, Searchable Recruit & Pagination:** Paginated `/feedback` table (20/page) with multi-select Type & Status pills, Date range, searchable Recruit autocomplete (Manager/Admin), strict privacy scoping. | 3 | US-17 | **BE:** `GET /api/feedback` (`type[]`, `status[]`, `date_from`, `date_to`, `owner_id`, `Pageable`).<br>**FE:** `/feedback` table with left-aligned filter bar, clickable subjects → `/feedback/:id`, 20/page pagination.<br>**Test:** Manager/Admin never see `DRAFT`, multi-select Type+Status, pagination. |
+
+---
+
+### Epic 6 — Additional Notes (10 pts)
+*Branch:* `feature/rakhitha/notes`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-20** | **Create, Edit & Delete Private Notes with Tag Normalization:** Recruit creates notes (`PRIVATE` default; `title`, `content`, up to 20 lowercase deduplicated tags ≤30 chars), edits while `PRIVATE` or `SHARED_WITH_MANAGER`, and deletes only while `PRIVATE`. | 4 | US-07 | **BE:** `POST /api/notes`, `GET /api/notes/{id}`, `PATCH /api/notes/{id}`, `DELETE /api/notes/{id}`, `note_tags` normalization/deduplication & limits (`≤20` tags, `≤30` chars).<br>**FE:** `+ New Note` drawer + `/notes/:id` detail page with multi-tag chip editor and Private-only Delete.<br>**Test:** Tag lowercasing/trimming/dedup, 21st tag `400`, 31-char tag `400`, delete blocked after sharing `409`, stale version `409`. |
+| **US-21** | **One-Way Share & Close Note:** Recruit shares `PRIVATE` note via **Share with Manager** (`PRIVATE → SHARED_WITH_MANAGER`, displayed as **Shared**) and closes via **Close Note** (`SHARED_WITH_MANAGER → CLOSED`) — explicit buttons with confirmation modals, never toggles. | 3 | US-20 | **BE:** State transitions in `NoteService`, stamping dept/manager on share, freezing on `CLOSED`.<br>**FE:** Explicit **Share with Manager** and **Close Note** buttons + confirmation modals on `/notes/:id`; user-friendly status chips (`Private`, `Shared`, `Closed`).<br>**Test:** Re-privatizing (`SHARED_WITH_MANAGER → PRIVATE`) rejected `409`, `PRIVATE → CLOSED` rejected `409`, post-`CLOSED` edit rejected `409`. |
+| **US-22** | **Additional Notes Table — Multi-Select Status, Tag Filter, Searchable Recruit & Pagination:** Paginated `/notes` table (20/page) with multi-select Status pills (`Private` [Recruit], `Shared`, `Closed`), clickable tag chip filter, searchable Recruit autocomplete (Manager/Admin). | 3 | US-21 | **BE:** `GET /api/notes` (`status[]`, `tag`, `date_from`, `date_to`, `owner_id`, `Pageable`).<br>**FE:** `/notes` table with left-aligned filter bar, clickable titles → `/notes/:id`, clickable tag chips, 20/page pagination.<br>**Test:** Manager/Admin never see `PRIVATE` notes or their tags, tag filter case-insensitivity, pagination. |
+
+---
+
+### Epic 7 — Dashboard (9 pts)
+*Branch:* `feature/rakhitha/dashboard`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-23** | **Recruit Dashboard:** Shows own summary counts (Tasks + completion % progress bar + private draft sub-count, Open Issues, Feedback, Notes), **Tasks by Priority** (`High`/`Medium`/`Low`), **Open Issues by Severity** (`Critical`/`High`/`Medium`/`Low`), and **Recent Entries** feed clicking straight into detail pages. | 4 | Epics 3–6 | **BE:** `GET /api/dashboard/summary` (`DashboardService` aggregating role-scoped counts, completion %, priority/severity maps, and top recent entries).<br>**FE:** `/dashboard` Recruit view with KPI cards, progress bar, Priority & Severity breakdown cards, clickable Recent Entries table.<br>**Test:** Accurate completion % (drafts excluded from denominator), zero-task division guard (0%), priority & severity counts verified. |
+| **US-24** | **Manager Dashboard:** Aggregate KPIs, Priority/Severity breakdowns, and Recent Entries across assigned recruits' published/shared records, with searchable Recruit name/email autocomplete filter. | 3 | US-23 | **BE:** Manager scope + optional `owner_id` validation (`403` if recruit not assigned to Manager).<br>**FE:** Searchable Recruit autocomplete filter bar on `/dashboard`.<br>**Test:** Unassigned recruit filter rejected `403`; drafts/private excluded from all counts and feed. |
+| **US-25** | **Admin Dashboard:** Organization-wide KPIs, Priority/Severity breakdowns, Recent Entries (filterable by Department & searchable Recruit autocomplete), plus **Pending Accounts** KPI count card & alert banner linking to Manage Users filtered to `Pending`. | 2 | US-23, US-06 | **BE:** Admin scope + `department_id`/`owner_id` filters + `pendingUsersCount` in dashboard DTO.<br>**FE:** Dedicated **Pending Accounts** KPI card + alert banner linking to `/admin/users?role=PENDING`.<br>**Test:** `pendingUsersCount` accuracy, department + recruit filtering, drafts/private excluded. |
+
+---
+
+### Epic 8 — Reports (CSV Export) (11 pts)
+*Branch:* `feature/rakhitha/reports-csv`
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-26** | **Dedicated `/reports` CSV Generation & Inline Table CSV Exports:** Download CSV by date range (`date_from <= date_to`), report type (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`), optional `include_shared_notes`, searchable Recruit scope; plus inline **Export CSV** buttons on Tasks, Issues, Feedback, Notes tables. | 5 | Epics 3–6 | **BE:** `ReportController` (presentation layer calling existing Domain Services for full filtered DTOs — zero repository dependency), `GET /api/reports/export` + inline export endpoints.<br>**FE:** `/reports` screen with searchable Recruit autocomplete, date-range validation, switches, and inline Export CSV triggers on all 4 log pages.<br>**Test:** `date_from > date_to` returns `400`, inline export exports all filtered rows across all pages (not just current UI page), Manager cannot export unassigned recruit (`403`). |
+| **US-27** | **Report Privacy & Scoping Enforcement:** Strictly enforces role scope; `DRAFT`/`PRIVATE` never appear in Manager/Admin CSVs; Recruit reports exclude drafts by default with optional `include_own_drafts` toggle. | 3 | US-26 | **BE:** Reuse `AccessScopeResolver` inside Domain Services; ignore/reject `include_own_drafts=true` for Manager/Admin.<br>**FE:** Hide `Include Own Drafts` switch for Manager/Admin.<br>**Test:** Security integration tests attempting to exfiltrate `DRAFT`/`PRIVATE` rows or another user's records via `/api/reports/export`. |
+| **US-28** | **Clean CSV Format, Formula Neutralization & UI Column Parity:** UTF-8 CSV with RFC 4180 escaping, formula-injection neutralization (`=`, `+`, `-`, `@`, `\t`, `\r`), `entry_type` column on `COMBINED`, and exact column parity with UI tables on inline exports. | 3 | US-26 | **BE:** Stateless `CsvReportWriter` (Apache Commons CSV) with formula-prefix sanitization and explicit header mappings matching `doc/UX.md`.<br>**Test:** Unit tests for formula injection payloads (`=SUM(A1)`, `+cmd`, `-1+1`, `@SUM`), commas/newlines/quotes, UTF-8 characters, and exact header parity with UI tables. |
+
+---
+
+### Epic 9 — End-to-End Integration, Verification & Release Readiness (6 pts)
+*Branch:* `feature/rakhitha/qa-hardening`
+
+| ID | User Story | Pts | Dependencies | Key Tasks |
+|---|---|---:|---|---|
+| **QA-01** | **Full End-to-End Journey & Cross-Profile Verification:** Verify all 4 role journeys (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`), JaCoCo backend coverage & Vitest frontend coverage across all `US-01`–`US-28`, and verify Liquibase changelog portability. | 4 | Epics 0–8 | Run full `./mvnw verify` (JUnit 5 + MockMvc + `@SpringBootTest` + JaCoCo) and `npm test` + `npm run build`; run live UI E2E verification across all roles (signup → pending → admin activation → recruit CRUD/transitions → detail pages → pagination → multi-select pills → CSV download → manager handover disable → session revocation). |
+| **QA-02** | **Developer README & Local Runbook:** Document zero-dependency local startup (file-based H2 `dev` profile, Vite dev server, OpenAPI Swagger URL, default bootstrap Admin credentials, and PostgreSQL/MariaDB profile switching). | 2 | QA-01 | Update root `README.md` with setup, test, and profile configuration instructions. |
+
+---
+
+## 4. Risk Register & Mitigations
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| **Manager handover partial failure** (recruits moved, open items left behind) | Low | High | Single `@Transactional(rollbackFor = Exception.class)` service method in `AdminUserService`; dedicated rollback integration test. |
+| **Same-second JWT revocation race** (`iat` rounded to whole seconds) | Medium | High | Store `iat_ms` (epoch millis) in JWT claims and compare against millisecond-precision `users.tokens_valid_after`. |
+| **Liquibase / JPQL dialect drift** (works on H2, breaks on PostgreSQL/MariaDB) | Medium | Medium | Strictly Liquibase YAML (zero SQL), canonical `VARCHAR(36)` UUIDs, zero `nativeQuery = true`, `lower(...)` for case-insensitive search. |
+| **Stale-tab overwrites** (Recruit edits task in two tabs or Admin edits concurrently) | Medium | Medium | Client sends loaded `version` on every `PATCH`; JPA `@Version` + explicit version check return `409 OPTIMISTIC_LOCK_CONFLICT` with reload prompt. |
+| **CSV formula injection** from user-entered titles/notes | Low | High | Neutralize leading `=`, `+`, `-`, `@`, `\t`, `\r` in `CsvReportWriter` + dedicated unit test suite. |
+| **Pagination vs. CSV export mismatch** (exporting only 20 visible rows) | Low | Medium | List UI calls `findAll(spec, pageable)`; Export controller calls `findAll(spec, sort)` (unpaged) through the same Domain Service & `AccessScopeResolver`. |
+
+---
+
+## 5. Execution & PR Cadence
+
+Each Milestone/Epic will be delivered on its own branch (`feature/rakhitha/<epic>`) and PR'd into `rakhitha/main` for clean, reviewable increments:
+
+1. `feature/rakhitha/foundation` (Epic 0) → PR → `rakhitha/main`
+2. `feature/rakhitha/auth-account` (Epic 1) → PR → `rakhitha/main`
+3. `feature/rakhitha/admin-users` (Epic 2) → PR → `rakhitha/main`
+4. `feature/rakhitha/tasks` (Epic 3) & `feature/rakhitha/issues` (Epic 4) → PR → `rakhitha/main`
+5. `feature/rakhitha/feedback` (Epic 5) & `feature/rakhitha/notes` (Epic 6) → PR → `rakhitha/main`
+6. `feature/rakhitha/dashboard-reports` (Epic 7, Epic 8, Epic 9) → PR → `rakhitha/main`
