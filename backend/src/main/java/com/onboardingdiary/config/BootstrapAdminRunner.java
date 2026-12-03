@@ -7,6 +7,7 @@ import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.UserRepository;
 import java.time.Instant;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,7 +54,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
         Department generalDept = departmentRepository.findByCode("GENERAL").orElse(null);
 
         User admin = new User();
-        admin.setEmail(adminEmail.trim().toLowerCase());
+        admin.setEmail(adminEmail.trim().toLowerCase(Locale.ROOT));
         admin.setPasswordHash(passwordEncoder.encode(adminPassword));
         admin.setName(adminName.trim());
         admin.setRole(UserRole.ADMIN);

@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -118,6 +119,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
+        if (ex instanceof ErrorResponse errorResponse) {
+            HttpStatus status = HttpStatus.resolve(errorResponse.getStatusCode().value());
+            HttpStatus resolved = status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
+            return ResponseEntity.status(resolved)
+                    .headers(errorResponse.getHeaders())
+                    .body(ApiErrorResponse.of(
+                            resolved.name(),
+                            errorResponse.getBody().getDetail() != null
+                                    ? errorResponse.getBody().getDetail()
+                                    : resolved.getReasonPhrase(),
+                            List.of(),
+                            request.getRequestURI()
+                    ));
+        }
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiErrorResponse.of(

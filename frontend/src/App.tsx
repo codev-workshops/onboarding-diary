@@ -1,10 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { CssBaseline, ThemeProvider, Typography, Paper, Box } from '@mui/material';
+import { CssBaseline, ThemeProvider, Typography, Paper } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { appTheme } from './theme/theme';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { RequireAuth, RequireRole } from './auth/RouteGuards';
 import { AppLayout } from './components/AppLayout';
+import { LoginPage } from './features/auth/LoginPage';
+import { SignupPage } from './features/auth/SignupPage';
+import { AccountPage } from './features/account/AccountPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,12 +42,12 @@ function HomeRedirect() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<Box sx={{ p: 4 }}><PlaceholderPage title="Sign In" /></Box>} />
-      <Route path="/signup" element={<Box sx={{ p: 4 }}><PlaceholderPage title="Create Account" /></Box>} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route path="/account" element={<PlaceholderPage title="Account & Profile" />} />
+          <Route path="/account" element={<AccountPage />} />
 
           <Route element={<RequireRole allowedRoles={['RECRUIT', 'MANAGER', 'ADMIN']} />}>
             <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" />} />

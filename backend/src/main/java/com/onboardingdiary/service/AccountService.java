@@ -1,0 +1,81 @@
+package com.onboardingdiary.service;
+
+import com.onboardingdiary.domain.User;
+import com.onboardingdiary.dto.AuthResponse;
+import com.onboardingdiary.dto.ChangePasswordRequest;
+import com.onboardingdiary.dto.UpdateProfileRequest;
+import com.onboardingdiary.dto.UserProfileResponse;
+import com.onboardingdiary.exception.BadRequestException;
+import com.onboardingdiary.exception.ConflictException;
+import com.onboardingdiary.exception.NotFoundException;
+import com.onboardingdiary.mapper.UserMapper;
+import com.onboardingdiary.repository.UserRepository;
+import com.onboardingdiary.security.JwtService;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AccountService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final UserMapper userMapper;
+
+    @Transactional(readOnly = true)
+    public UserProfileResponse getProfile(UUID userId) {
+        User user = userRepository.findWithRelationsById(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        return userMapper.toProfileResponse(user);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public UserProfileResponse updateProfile(UUID userId, UpdateProfileRequest request) {
+        User user = userRepository.findWithRelationsById(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+
+        if (!request.version().equals(user.getVersion())) {
+            throw new ConflictException(
+                    "OPTIMISTIC_LOCK_CONFLICT",
+                    "This record was updated elsewhere. Reload the latest version before saving."
+            );
+        }
+
+        user.setName(request.name().trim());
+        user.setStartDate(request.startDate());
+        User saved = userRepository.saveAndFlush(user);
+        return userMapper.toProfileResponse(saved);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public AuthResponse changePassword(UUID userId, ChangePasswordRequest request) {
+        User user = userRepository.findWithRelationsById(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new BadRequestException("INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+
+        Instant newCutoff = Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(1);
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setTokensValidAfter(newCutoff);
+
+        User saved = userRepository.saveAndFlush(user);
+        String freshToken = jwtService.generateToken(saved, newCutoff);
+        return new AuthResponse(freshToken, userMapper.toProfileResponse(saved));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void revokeSessions(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(1));
+        userRepository.saveAndFlush(user);
+    }
+}
