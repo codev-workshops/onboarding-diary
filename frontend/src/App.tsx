@@ -8,6 +8,7 @@ import { AppLayout } from './components/AppLayout';
 import { LoginPage } from './features/auth/LoginPage';
 import { SignupPage } from './features/auth/SignupPage';
 import { AccountPage } from './features/account/AccountPage';
+import { ManageUsersPage } from './features/admin/ManageUsersPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -70,7 +71,7 @@ export function AppRoutes() {
           </Route>
 
           <Route element={<RequireRole allowedRoles={['ADMIN']} />}>
-            <Route path="/admin/users" element={<PlaceholderPage title="Manage Users" />} />
+            <Route path="/admin/users" element={<ManageUsersPage />} />
           </Route>
         </Route>
       </Route>

@@ -1,0 +1,88 @@
+package com.onboardingdiary.service;
+
+import com.onboardingdiary.domain.User;
+import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.dto.RecruitOptionResponse;
+import com.onboardingdiary.repository.AdditionalNoteRepository;
+import com.onboardingdiary.repository.FeedbackRepository;
+import com.onboardingdiary.repository.IssueRepository;
+import com.onboardingdiary.repository.TaskRepository;
+import com.onboardingdiary.repository.UserRepository;
+import com.onboardingdiary.security.AuthenticatedUser;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class RecruitLookupService {
+
+    private final UserRepository userRepository;
+    private final TaskRepository taskRepository;
+    private final IssueRepository issueRepository;
+    private final FeedbackRepository feedbackRepository;
+    private final AdditionalNoteRepository additionalNoteRepository;
+
+    @Transactional(readOnly = true)
+    public List<RecruitOptionResponse> searchRecruits(
+            AuthenticatedUser currentUser,
+            String query,
+            UUID departmentId
+    ) {
+        Set<UUID> historicalOwnerIds = new HashSet<>();
+        if (currentUser.role() == UserRole.MANAGER) {
+            historicalOwnerIds.addAll(taskRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+            historicalOwnerIds.addAll(issueRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+            historicalOwnerIds.addAll(feedbackRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+            historicalOwnerIds.addAll(additionalNoteRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
+        }
+
+        Specification<User> spec = (root, cq, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("role"), UserRole.RECRUIT));
+
+            if (departmentId != null) {
+                predicates.add(cb.equal(root.get("department").get("id"), departmentId));
+            }
+
+            if (query != null && !query.isBlank()) {
+                String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("name")), pattern),
+                        cb.like(cb.lower(root.get("email")), pattern)
+                ));
+            }
+
+            if (currentUser.role() == UserRole.MANAGER) {
+                Predicate assignedToMe = cb.equal(root.get("manager").get("id"), currentUser.id());
+                if (historicalOwnerIds.isEmpty()) {
+                    predicates.add(assignedToMe);
+                } else {
+                    predicates.add(cb.or(assignedToMe, root.get("id").in(historicalOwnerIds)));
+                }
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return userRepository.findAll(spec, Sort.by(Sort.Direction.ASC, "name"))
+                .stream()
+                .map(u -> new RecruitOptionResponse(
+                        u.getId(),
+                        u.getName(),
+                        u.getEmail(),
+                        u.getDepartment() != null ? u.getDepartment().getId() : null,
+                        u.getDepartment() != null ? u.getDepartment().getName() : null
+                ))
+                .toList();
+    }
+}

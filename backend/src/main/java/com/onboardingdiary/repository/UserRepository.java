@@ -6,6 +6,10 @@ import com.onboardingdiary.domain.UserRole;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -17,9 +21,27 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     @EntityGraph(attributePaths = {"department", "manager"})
     Optional<User> findByEmailIgnoreCase(String email);
 
+    @Override
+    @EntityGraph(attributePaths = {"department", "manager"})
+    Page<User> findAll(Specification<User> spec, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = {"department", "manager"})
+    List<User> findAll(Specification<User> spec, Sort sort);
+
     boolean existsByEmailIgnoreCase(String email);
 
     long countByRoleAndAccountStatus(UserRole role, AccountStatus accountStatus);
 
+    long countByManagerIdAndRoleAndAccountStatus(UUID managerId, UserRole role, AccountStatus accountStatus);
+
     List<User> findByDepartmentIdAndRoleAndAccountStatus(UUID departmentId, UserRole role, AccountStatus accountStatus);
+
+    List<User> findByDepartmentIdAndRoleAndAccountStatusAndManagerIsNull(
+            UUID departmentId,
+            UserRole role,
+            AccountStatus accountStatus
+    );
+
+    List<User> findByManagerIdAndRoleAndAccountStatus(UUID managerId, UserRole role, AccountStatus accountStatus);
 }
