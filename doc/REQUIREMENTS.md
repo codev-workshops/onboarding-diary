@@ -23,25 +23,31 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 | `MANAGER` | Oversees assigned recruits within a department. | Read-only view of published Tasks, Issues, Feedback, and shared Additional Notes where `record.manager_id == manager.id`; Manager Dashboard; PDF/CSV Reports for one or all assigned recruits. |
 | `ADMIN` | System administrator. | Manages user roles, departments, and manager assignments; read-only view of all published/shared entries across all departments; Admin Dashboard; PDF/CSV Reports for any recruit or all recruits. |
 
-### 2.2 Account Bootstrapping & Safety Guards
+### 2.2 Account Bootstrapping, Account Status & Safety Guards
 
 - **Initial Admin:** The system seeds at least one initial `ADMIN` account on first boot (configurable via environment/seed setup) so the application is immediately usable.
-- **Last-Admin Lockout Guard:** An Admin cannot demote themselves or another Admin if doing so would leave zero active `ADMIN` accounts in the system.
-- **Self-Registration (V1):** Open self-signup with email, password, and full name creates an account in the `PENDING` state. No Admin "Create User" form is required in V1 because Recruits, Managers, and Admins can self-register and be promoted by an Admin.
+- **Account Status (`ACTIVE` / `DISABLED`):** Admins can disable and re-enable user accounts. Disabled users cannot log in and any active sessions are invalidated immediately.
+- **Last-Admin Lockout Guard:** An Admin cannot demote **or disable** themselves or another Admin if doing so would leave zero active `ADMIN` accounts in the system (HTTP `409 Conflict`).
+- **Self-Registration (V1):** Open self-signup with email, password, and full name creates an account in the `PENDING` state (`ACTIVE` account status). No Admin "Create User" form is required in V1 because Recruits, Managers, and Admins can self-register and be promoted by an Admin.
 
 ### 2.3 Department & Manager Scoping Rules (V1)
 
 - **Departments:** Every activated user (`RECRUIT`, `MANAGER`, `ADMIN`) is assigned a `department` by an Admin when their role is assigned. A department may have **multiple Managers**.
-- **Same-Department Rule:** A Recruit's assigned `manager` must hold the `MANAGER` role and belong to the **same department** as the Recruit.
+- **Same-Department Rule:** A Recruit's assigned `manager` must be an **active (`ACTIVE`)** user holding the `MANAGER` role in the **same department** as the Recruit. Disabled managers are excluded from both manual selection and auto-assignment.
 - **Optional Manual Assignment + Auto-Assignment Fallback:**
   - When an Admin assigns a user the `RECRUIT` role and a `department`, selecting a `manager` is **optional**.
-  - If the Admin omits `manager`, the system automatically assigns the `MANAGER` in that department with the **fewest currently assigned recruits** (deterministic tie-breaker: earliest created / lowest user ID).
-  - If no `MANAGER` exists in that department yet, `manager_id` remains `NULL` (unassigned) until a Manager is available and assigned by an Admin.
-  - Admins can explicitly set or change a Recruit's `manager` within the same department at any time.
+  - If the Admin omits `manager`, the system automatically assigns the **active** `MANAGER` in that department with the **fewest currently assigned active recruits** (deterministic tie-breaker: earliest created / lowest user ID).
+  - If no active `MANAGER` exists in that department yet, `manager_id` remains `NULL` (unassigned) until an active Manager is available and assigned by an Admin.
+  - Admins can explicitly set or change a Recruit's `manager` within the same department at any time. When changing a Recruit's manager, the Admin has an **optional checkbox/flag (`transfer_open_items`)** to also move all of that recruit's **non-closed** published/shared records (`TODO`/`IN_PROGRESS`/`BLOCKED` Tasks, `OPEN`/`IN_PROGRESS` Issues, `SUBMITTED` Feedback, `SHARED_WITH_MANAGER` Notes) to the new manager; already closed/completed records stay with the original manager.
+- **Manager Disablement & Handover Invariant:**
+  - A disabled Manager **cannot** have any non-disabled (`ACTIVE`) recruits assigned to them, nor any **non-closed** published/shared Tasks (`TODO`, `IN_PROGRESS`, `BLOCKED`), Issues (`OPEN`, `IN_PROGRESS`), Feedback (`SUBMITTED`), or Additional Notes (`SHARED_WITH_MANAGER`) stamped with their `manager_id`.
+  - When disabling a Manager who has active recruits or non-closed records, the Admin selects an **active replacement Manager** in the same department; the system atomically reassigns all active recruits and moves all non-closed published/shared Tasks, Issues, Feedback, and Notes to the replacement Manager, then disables the account.
+  - Attempting to disable a Manager while active recruits or non-closed records remain without providing a valid active replacement Manager (or when no other active Manager exists in that department) is rejected with `409 Conflict`.
+  - Already closed/completed records (`COMPLETED` Tasks, `RESOLVED` Issues, `CLOSED` Feedback, `CLOSED` Notes) and disabled recruits' historical records remain anchored to the disabled Manager for audit history.
 - **Record-Level Department & Manager Stamping (V3 / Future Design Provision):**
   - While a Task, Issue, or Feedback is in `DRAFT`, or an Additional Note is `PRIVATE`, its `manager_id` is `NULL` (and it is completely invisible outside the recruit).
   - The moment a Task, Issue, or Feedback leaves `DRAFT`, or an Additional Note transitions to `SHARED_WITH_MANAGER`, the system stamps the recruit's current `department_id` and `manager_id` onto that record.
-  - **Design justification:** In any real organization, recruits and managers eventually move across departments or teams. Although cross-department transfers and manager moves are **out of scope for V1 and V2 (V3 / Future)**, stamping `department_id` and `manager_id` on published/shared records now ensures that historical ownership and reporting stay intact and makes future transfer workflows straightforward rather than requiring a breaking redesign.
+  - **Design justification:** In any real organization, recruits and managers eventually move across departments or teams. Although voluntary cross-department transfers and manager moves are **out of scope for V1 and V2 (V3 / Future)**, stamping `department_id` and `manager_id` on published/shared records now ensures that historical ownership and reporting stay intact (including during V1 manager disablement) and makes future transfer workflows straightforward rather than requiring a breaking redesign.
 
 ### 2.4 Role-Permission Matrix (V1)
 
@@ -55,7 +61,8 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 | View published/shared records of assigned recruits (`record.manager_id == me`) | No | No | Read-only | Read-only (all) |
 | View Dashboard | No | Own data | Assigned recruits' published/shared | All published/shared |
 | Generate PDF/CSV Reports | No | Own data | Assigned recruit(s) | Any / all recruits |
-| List users, assign role, department & manager | No | No | No | Yes |
+| List users, assign role, department & manager (with optional open-item transfer) | No | No | No | Yes |
+| Disable / re-enable user accounts (with replacement manager handover) | No | No | No | Yes |
 
 > **Privacy Invariant:** `DRAFT` Tasks/Issues/Feedback and `PRIVATE` Additional Notes are strictly private to their author. They **must never** appear in Manager or Admin views, search/filter results, dashboard counts, progress percentages, or PDF/CSV reports — they behave as if they do not exist to everyone except the Recruit.
 
@@ -91,6 +98,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 | `role` | Yes | Enum: `PENDING` (default on signup), `RECRUIT`, `MANAGER`, `ADMIN`. Admin-managed. |
 | `department_id` | When active | Required when `role != PENDING`; must reference an active Department. Admin-managed. |
 | `manager_id` | No | Only valid when `role == RECRUIT`; if provided, must reference a user with `role == MANAGER` in the **same `department_id`**. Auto-assigned on activation if omitted and a Manager exists in that department. |
+| `account_status` | Yes | Enum: `ACTIVE` (default), `DISABLED`. Admin-managed; disabled users cannot authenticate and cannot be assigned new recruits. |
 | `start_date` | No | ISO date (`YYYY-MM-DD`). Editable by user on profile or by Admin. |
 
 ### 3.3 Task Log
@@ -137,14 +145,14 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - `subject` (required, 3–150 chars)
   - `type` (required, enum: `POSITIVE`, `SUGGESTION`, `CONCERN`)
   - `details` (required, 5–4,000 chars)
-  - `status` (required, enum: `DRAFT`, `SUBMITTED`; default `DRAFT`)
+  - `status` (required, enum: `DRAFT`, `SUBMITTED`, `CLOSED`; default `DRAFT`)
   - `department_id` / `manager_id` (system-managed; `NULL` while `DRAFT`, stamped on transition to `SUBMITTED`)
 - **State Machine & Visibility:**
   - Initial state: `DRAFT` (private to Recruit).
-  - One-way transition: `DRAFT` → `SUBMITTED` (visible to Manager and Admin; stamps `department_id` & `manager_id`).
-  - **Forbidden transition:** `SUBMITTED` → `DRAFT` (HTTP `409 Conflict`).
+  - One-way transitions (Recruit-owned in V1): `DRAFT` → `SUBMITTED` (visible to Manager and Admin; stamps `department_id` & `manager_id`) → `CLOSED` (read-only/frozen; remains visible to Manager/Admin for audit history and stays with a disabled Manager).
+  - **Forbidden transitions:** `SUBMITTED` → `DRAFT`, `CLOSED` → `DRAFT`, or `CLOSED` → `SUBMITTED` (HTTP `409 Conflict`).
   - Feedback is always attributed to the submitting Recruit (not anonymous).
-- **Edit/Delete rule:** Recruit can edit and delete while `DRAFT`. Once `SUBMITTED`, feedback can be edited for corrections, never reverted to `DRAFT`, and cannot be deleted (HTTP `409 Conflict`).
+- **Edit/Delete rule:** Recruit can edit and delete while `DRAFT`. While `SUBMITTED`, recruit can edit for corrections or mark `CLOSED` (cannot revert to `DRAFT` or delete — `409 Conflict`). Once `CLOSED`, the record is read-only/frozen (no edits or deletes — `409 Conflict`).
 - **Filters:** `type`, `status`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
 
 ### 3.6 Additional Notes
@@ -154,14 +162,16 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - `title` (required, 3–150 chars)
   - `content` (required, 1–10,000 chars)
   - `tags` (optional list of up to 10 tags; each tag trimmed, lowercase, 1–30 chars, deduplicated)
-  - `visibility` (required, enum: `PRIVATE`, `SHARED_WITH_MANAGER`; default `PRIVATE`)
+  - `status` (required, enum: `PRIVATE`, `SHARED_WITH_MANAGER`, `CLOSED`; default `PRIVATE`)
   - `department_id` / `manager_id` (system-managed; `NULL` while `PRIVATE`, stamped when shared)
-- **Visibility Transition & UI Control:**
+- **Lifecycle Transition & UI Control:**
   - Default on creation: `PRIVATE` (visible only to Recruit).
-  - One-way transition: `PRIVATE` → `SHARED_WITH_MANAGER` via an explicit **"Share with Manager"** action button with a confirmation dialog explaining the action cannot be undone (not a toggle switch).
-  - **Forbidden transition:** `SHARED_WITH_MANAGER` → `PRIVATE` (HTTP `409 Conflict`).
-- **Edit/Delete rule:** Recruit can edit their own notes; delete is allowed **only while `visibility == PRIVATE`** (HTTP `409 Conflict` once `SHARED_WITH_MANAGER`).
-- **Filters:** `visibility` (Recruit only), `tag`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
+  - One-way transitions (Recruit-owned in V1):
+    - `PRIVATE` → `SHARED_WITH_MANAGER` via an explicit **"Share with Manager"** action button with a confirmation dialog explaining the action cannot be undone (not a toggle switch); stamps `department_id` & `manager_id`.
+    - `SHARED_WITH_MANAGER` → `CLOSED` via an explicit **"Close Note"** action button with confirmation; renders the note read-only/frozen while keeping it visible to Manager/Admin for audit history (stays anchored to a disabled Manager, whereas open `SHARED_WITH_MANAGER` notes transfer on manager disable).
+  - **Forbidden transitions:** `SHARED_WITH_MANAGER` → `PRIVATE`, `PRIVATE` → `CLOSED`, `CLOSED` → `PRIVATE`, or `CLOSED` → `SHARED_WITH_MANAGER` (HTTP `409 Conflict`).
+- **Edit/Delete rule:** Recruit can edit while `PRIVATE` or `SHARED_WITH_MANAGER`; delete is allowed **only while `status == PRIVATE`** (`409 Conflict` once shared or closed). Once `CLOSED`, the note is read-only/frozen (no edits or deletes — `409 Conflict`).
+- **Filters:** `status` (Recruit sees all; Manager/Admin see `SHARED_WITH_MANAGER` & `CLOSED`), `tag`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
 
 ---
 
@@ -182,12 +192,12 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 ### Epic 2 — Admin User & Department Assignment
 
-- **US-06 (List & Filter Users):** As an Admin, I can view all users and filter by role (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`) and department so I can quickly find newly registered users awaiting activation.
-  - *AC:* Pending users are clearly highlighted; list shows name, email, role, department, assigned manager, and start date.
-- **US-07 (Assign Role, Department & Manager):** As an Admin, I can assign a user's role and department, and optionally assign a same-department Manager for Recruits.
-  - *AC:* Assigning a non-`PENDING` role requires a valid `department_id`; assigning a `manager_id` validates that the target user is a `MANAGER` in the same `department_id`; if `role == RECRUIT` and `manager_id` is omitted, the system auto-assigns the same-department Manager with the fewest assigned recruits (or leaves `NULL` if none exists).
-- **US-08 (Admin Lockout Protection):** As an Admin, the system prevents me from demoting the last remaining Admin.
-  - *AC:* Attempting to change the sole remaining Admin's role returns `409 Conflict` with a clear error message.
+- **US-06 (List & Filter Users):** As an Admin, I can view all users and filter by role (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`), account status (`ACTIVE`, `DISABLED`), and department so I can quickly find newly registered users awaiting activation or disabled accounts.
+  - *AC:* Pending and disabled users are clearly highlighted; list shows name, email, role, account status, department, assigned manager, and start date.
+- **US-07 (Assign Role, Department & Manager):** As an Admin, I can assign a user's role and department, and optionally assign an active same-department Manager for Recruits. When changing a Recruit's manager, I can optionally choose to move their non-closed items to the new manager.
+  - *AC:* Assigning a non-`PENDING` role requires a valid `department_id`; assigning a `manager_id` validates that the target user is an `ACTIVE` `MANAGER` in the same `department_id`; if `role == RECRUIT` and `manager_id` is omitted, the system auto-assigns the active same-department Manager with the fewest active recruits (or leaves `NULL` if none exists); if `transfer_open_items = true` on a manager change, all non-closed published/shared Tasks, Issues, Feedback, and Notes for that recruit are moved to the new manager while closed/completed records stay with the previous manager.
+- **US-08 (Disable & Re-enable User Accounts with Manager Handover):** As an Admin, I can disable or re-enable user accounts, and when disabling a Manager I can pick an active same-department replacement Manager to take over their active recruits and non-closed records.
+  - *AC:* Disabled users cannot log in and existing sessions are invalidated; disabling or demoting the sole remaining active Admin returns `409 Conflict`; disabling a Manager who still has active recruits or non-closed published/shared Tasks, Issues, Feedback, or Notes requires a valid active same-department `replacement_manager_id` (otherwise returns `409 Conflict`) and atomically reassigns those active recruits and non-closed records to the replacement Manager while preserving closed/completed records on the disabled Manager.
 
 ### Epic 3 — Task Log
 
@@ -212,19 +222,19 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 ### Epic 5 — Feedback Notes
 
-- **US-17 (Draft & Submit Feedback):** As a Recruit, I can draft feedback (`date`, `subject`, `type`, `details`) privately and submit it (`DRAFT` → `SUBMITTED`) when ready.
-  - *AC:* `SUBMITTED` stamps `department_id` and `manager_id` and cannot revert to `DRAFT`.
-- **US-18 (Edit & Delete Draft Feedback):** As a Recruit, I can edit my own feedback entries and delete them only while in `DRAFT`.
-  - *AC:* Attempting to delete `SUBMITTED` feedback returns `409 Conflict`.
-- **US-19 (View Feedback):** As a Manager, I can read submitted feedback for my recruits; as an Admin, I can read all submitted feedback.
+- **US-17 (Draft, Submit & Close Feedback):** As a Recruit, I can draft feedback (`date`, `subject`, `type`, `details`) privately, submit it (`DRAFT` → `SUBMITTED`), and later close it (`SUBMITTED` → `CLOSED`).
+  - *AC:* `SUBMITTED` stamps `department_id` and `manager_id` and cannot revert to `DRAFT`; `CLOSED` freezes the record read-only and cannot be reopened.
+- **US-18 (Edit & Delete Draft Feedback):** As a Recruit, I can edit my feedback while `DRAFT` or `SUBMITTED`, and delete it only while `DRAFT`.
+  - *AC:* Attempting to delete `SUBMITTED`/`CLOSED` feedback or edit `CLOSED` feedback returns `409 Conflict`.
+- **US-19 (View Feedback):** As a Manager, I can read `SUBMITTED` and `CLOSED` feedback stamped with my `manager_id`; as an Admin, I can read all `SUBMITTED` and `CLOSED` feedback.
 
 ### Epic 6 — Additional Notes
 
-- **US-20 (Create, Edit & Delete Private Notes):** As a Recruit, I can create free-form notes with `date`, `title`, `content`, and `tags` (defaulting to `PRIVATE`), edit them, and delete them only while `PRIVATE`.
-  - *AC:* Attempting to delete a `SHARED_WITH_MANAGER` note returns `409 Conflict`.
-- **US-21 (One-Way Share with Manager):** As a Recruit, I can share a `PRIVATE` note with my Manager via a **Share with Manager** button and confirmation prompt.
-  - *AC:* Sets `visibility = SHARED_WITH_MANAGER`, stamps `department_id` and `manager_id`, and displays a non-interactive "Shared with Manager" badge; cannot be reverted to `PRIVATE`.
-- **US-22 (View Shared Notes):** As a Manager or Admin, I can read `SHARED_WITH_MANAGER` notes within my scope; `PRIVATE` notes are never returned.
+- **US-20 (Create, Edit & Delete Private Notes):** As a Recruit, I can create free-form notes with `date`, `title`, `content`, and `tags` (defaulting to `PRIVATE`), edit them while `PRIVATE` or `SHARED_WITH_MANAGER`, and delete them only while `PRIVATE`.
+  - *AC:* Attempting to delete a `SHARED_WITH_MANAGER`/`CLOSED` note or edit a `CLOSED` note returns `409 Conflict`.
+- **US-21 (One-Way Share & Close Note):** As a Recruit, I can share a `PRIVATE` note with my Manager via a **Share with Manager** button and confirmation prompt, and later close a shared note via a **Close Note** button with confirmation.
+  - *AC:* Sharing sets `status = SHARED_WITH_MANAGER`, stamps `department_id` and `manager_id`, and displays a non-interactive "Shared with Manager" badge (cannot revert to `PRIVATE`); closing sets `status = CLOSED`, freezes the note read-only, and cannot be undone.
+- **US-22 (View Shared Notes):** As a Manager or Admin, I can read `SHARED_WITH_MANAGER` and `CLOSED` notes within my scope; `PRIVATE` notes are never returned.
 
 ### Epic 7 — Dashboard
 
@@ -256,13 +266,14 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 4. **Task Log (`/tasks`), Issue Log (`/issues`), Feedback (`/feedback`), Additional Notes (`/notes`):**
    - Consistent list/table view with filter bar + "+ New" button (Recruit only).
    - Clear `DRAFT` / `PRIVATE` visual badges for Recruits.
-   - One-way confirmation dialogs when publishing out of `DRAFT` (first time) and when clicking **Share with Manager** on a Note.
+   - One-way confirmation dialogs when publishing out of `DRAFT` (first time), when clicking **Share with Manager** on a Note, and when clicking **Close** on `SUBMITTED` Feedback or a `SHARED_WITH_MANAGER` Note.
    - Manager/Admin see read-only views with a recruit/department filter and no create/edit/delete controls.
 5. **Reports (`/reports`):**
    - Form: Report Type (`Tasks`, `Issues`, `Feedback`, `Combined`), Date Range (`From` – `To`), Recruit selector (Manager: All My Recruits or specific recruit; Admin: All or specific recruit; Recruit: self), optional "Include Shared Notes" for Combined, Format buttons (**Download PDF** / **Download CSV**).
 6. **Admin User Management (`/admin/users`):**
-   - Filterable table of users (Pending filter tab for quick triage).
-   - Inline/modal edit for `role`, `department`, and (for Recruits) optional `manager` dropdown filtered to Managers in the chosen department, with helper text: *"Leave blank to auto-assign the manager with the fewest recruits in this department."*
+   - Filterable table of users (filter by role, account status, department; Pending tab for quick triage).
+   - Edit modal for `role`, `department`, and (for Recruits) optional `manager` dropdown filtered to **active** Managers in the chosen department, with helper text (*"Leave blank to auto-assign the active manager with the fewest active recruits in this department."*) and, when changing an existing Recruit's manager, an optional checkbox: *"Also move non-closed Tasks, Issues, Feedback, and Shared Notes to the new manager."*
+   - **Disable / Re-enable** action per user: when disabling a Manager who has active recruits or non-closed records, displays a handover modal requiring selection of an active same-department replacement Manager (showing counts of active recruits and non-closed items to be moved).
 
 ---
 
@@ -283,8 +294,10 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `GET /api/task-categories` — List active task categories
 
 ### Admin User Management (`ADMIN` only)
-- `GET /api/admin/users?role=&department_id=` — List users
-- `PATCH /api/admin/users/{id}` — Assign `role`, `department_id`, optional `manager_id` (triggers least-reports auto-assignment when `role == RECRUIT` and `manager_id` omitted)
+- `GET /api/admin/users?role=&department_id=&account_status=` — List users
+- `PATCH /api/admin/users/{id}` — Assign `role`, `department_id`, optional `manager_id` (triggers least-reports auto-assignment among active Managers when `role == RECRUIT` and `manager_id` omitted), and optional `transfer_open_items` (boolean, moves the recruit's non-closed records to the new manager when changing `manager_id`)
+- `POST /api/admin/users/{id}/disable` — Disable user account (accepts optional `replacement_manager_id` when disabling a Manager; atomically reassigns active recruits and moves non-closed Tasks/Issues/Feedback/Notes, or returns `409` if blockers remain / last active Admin)
+- `POST /api/admin/users/{id}/enable` — Re-enable a disabled user account
 
 ### Task Log
 - `GET /api/tasks?date=&date_from=&date_to=&category_id=&status=&recruit_id=`
@@ -304,16 +317,18 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `GET /api/feedback?type=&status=&date_from=&date_to=&recruit_id=`
 - `POST /api/feedback` (`RECRUIT` only)
 - `GET /api/feedback/{id}`
-- `PATCH /api/feedback/{id}` (`RECRUIT` owner only; rejects `SUBMITTED` → `DRAFT` with `409`)
-- `DELETE /api/feedback/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if `SUBMITTED`)
+- `PATCH /api/feedback/{id}` (`RECRUIT` owner only; rejects `SUBMITTED`/`CLOSED` → `DRAFT` and edits on `CLOSED` with `409`)
+- `POST /api/feedback/{id}/close` (`RECRUIT` owner only; one-way `SUBMITTED` → `CLOSED`)
+- `DELETE /api/feedback/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if `SUBMITTED` or `CLOSED`)
 
 ### Additional Notes
-- `GET /api/notes?visibility=&tag=&date_from=&date_to=&recruit_id=`
+- `GET /api/notes?status=&tag=&date_from=&date_to=&recruit_id=`
 - `POST /api/notes` (`RECRUIT` only; created as `PRIVATE`)
 - `GET /api/notes/{id}`
-- `PATCH /api/notes/{id}` (`RECRUIT` owner only; does not change `visibility`)
+- `PATCH /api/notes/{id}` (`RECRUIT` owner only; does not change `status`; rejects edits on `CLOSED` with `409`)
 - `POST /api/notes/{id}/share` (`RECRUIT` owner only; one-way `PRIVATE` → `SHARED_WITH_MANAGER`, stamps `department_id` & `manager_id`)
-- `DELETE /api/notes/{id}` (`RECRUIT` owner only; `PRIVATE` only — returns `409` if `SHARED_WITH_MANAGER`)
+- `POST /api/notes/{id}/close` (`RECRUIT` owner only; one-way `SHARED_WITH_MANAGER` → `CLOSED`)
+- `DELETE /api/notes/{id}` (`RECRUIT` owner only; `PRIVATE` only — returns `409` if `SHARED_WITH_MANAGER` or `CLOSED`)
 
 ### Dashboard & Reports
 - `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, open issues count, recent entries across all 4 categories
@@ -321,7 +336,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 
 ### Standard Error Contract
 - Consistent JSON envelope: `{ "error": { "code": "...", "message": "...", "details": [...] } }`
-- Status codes: `400`/`422` validation failure, `401` unauthenticated, `403` forbidden (role/scope violation), `404` resource not found (or private to another user), `409` state conflict (e.g., reverting to `DRAFT`, deleting a published/shared record, demoting last Admin, duplicate email).
+- Status codes: `400`/`422` validation failure, `401` unauthenticated, `403` forbidden (role/scope violation or disabled account), `404` resource not found (or private to another user), `409` state conflict (e.g., reverting to `DRAFT`/`PRIVATE`, editing/reopening `CLOSED`, deleting a published/shared record, disabling a Manager with unresolved active recruits or non-closed records, demoting/disabling last active Admin, duplicate email).
 
 ---
 
@@ -348,7 +363,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ### C. Work Management & Collaboration
 5. **Link Issues to Tasks:** Optional `task_id` reference on Issues (allowing both task-specific blockers and general onboarding issues).
-6. **Comments on Tasks & Issues:** Threaded discussion between Recruit and Manager on published tasks and issues.
+6. **Comments & Manager-Driven Close Workflows:** Threaded discussion between Recruit and Manager on published tasks/issues, plus Manager acknowledgement/close workflows for Feedback and Shared Notes.
 7. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
 8. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
 9. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
@@ -371,6 +386,6 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 These organizational workflows are intentionally **not** in V1 or V2 scope, but V1's data model (record-level `department_id` & `manager_id` stamping on publish/share, and `task_categories.department_id`) is explicitly designed to support them cleanly when needed:
 
-- **Recruit Department & Manager Transfers:** Moving a recruit to a new department/manager while keeping historical published/shared records anchored to their original department and manager.
-- **Per-Record "Transfer to New Manager":** Selective Admin action to transfer an individual published/shared record to a recruit's new manager when relevant (rather than bulk-moving unrelated historical records).
-- **Manager Departure / Role-Change Handover:** Reassigning a departing manager's recruits and/or responsibilities to a replacement manager.
+- **Recruit Department Transfers:** Moving a recruit to a new department while keeping historical published/shared records anchored to their original department and manager.
+- **Per-Record "Transfer to New Manager":** Selective Admin action to transfer an individual published/shared record to a recruit's new manager when relevant.
+- **Manager Department Moves / Role-Change Handover:** Moving an active manager across departments or changing their role with structured handover *(note: Manager **disablement** handover is already covered in V1)*.
