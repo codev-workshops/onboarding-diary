@@ -268,7 +268,7 @@ public class AdminUserService {
         // If recruit's manager or department changed, re-stamp their non-closed published records
         if (request.role() == UserRole.RECRUIT
                 && (!sameId(previousManager, resolvedManager) || !sameId(previousDepartment, resolvedDepartment))) {
-            reassignOpenRecordsForOwners(List.of(user.getId()), resolvedManager, resolvedDepartment);
+            reassignOpenRecordsForRecruits(List.of(user.getId()), resolvedManager, resolvedDepartment);
             bulkModified = true;
         }
 
@@ -377,7 +377,7 @@ public class AdminUserService {
                 User replacement = selectLeastLoadedManager(user.getDepartment().getId(), user.getId());
                 user.setManager(replacement);
                 userRepository.saveAndFlush(user);
-                reassignOpenRecordsForOwners(List.of(user.getId()), replacement, user.getDepartment());
+                reassignOpenRecordsForRecruits(List.of(user.getId()), replacement, user.getDepartment());
                 bulkModified = true;
             } else {
                 userRepository.saveAndFlush(user);
@@ -505,24 +505,24 @@ public class AdminUserService {
         if (unassigned.isEmpty()) {
             return false;
         }
-        List<UUID> ownerIds = new ArrayList<>();
+        List<UUID> recruitIds = new ArrayList<>();
         for (User recruit : unassigned) {
             recruit.setManager(manager);
-            ownerIds.add(recruit.getId());
+            recruitIds.add(recruit.getId());
         }
         userRepository.saveAll(unassigned);
-        reassignOpenRecordsForOwners(ownerIds, manager, department);
+        reassignOpenRecordsForRecruits(recruitIds, manager, department);
         return true;
     }
 
-    private void reassignOpenRecordsForOwners(List<UUID> ownerIds, User manager, Department department) {
-        if (ownerIds.isEmpty()) {
+    private void reassignOpenRecordsForRecruits(List<UUID> recruitIds, User manager, Department department) {
+        if (recruitIds.isEmpty()) {
             return;
         }
-        taskRepository.reassignManagerAndDepartmentForOwners(ownerIds, manager, department, OPEN_TASK_STATUSES);
-        issueRepository.reassignManagerAndDepartmentForOwners(ownerIds, manager, department, OPEN_ISSUE_STATUSES);
-        feedbackRepository.reassignManagerAndDepartmentForOwners(ownerIds, manager, department, OPEN_FEEDBACK_STATUSES);
-        additionalNoteRepository.reassignManagerAndDepartmentForOwners(ownerIds, manager, department, OPEN_NOTE_STATUSES);
+        taskRepository.reassignManagerAndDepartmentForAssignees(recruitIds, manager, department, OPEN_TASK_STATUSES);
+        issueRepository.reassignManagerAndDepartmentForOwners(recruitIds, manager, department, OPEN_ISSUE_STATUSES);
+        feedbackRepository.reassignManagerAndDepartmentForOwners(recruitIds, manager, department, OPEN_FEEDBACK_STATUSES);
+        additionalNoteRepository.reassignManagerAndDepartmentForOwners(recruitIds, manager, department, OPEN_NOTE_STATUSES);
     }
 
     private boolean sameId(User a, User b) {

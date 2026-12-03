@@ -1,0 +1,73 @@
+databaseChangeLog:
+  - changeSet:
+      id: 015-task-creator-assignee
+      author: onboarding-diary
+      changes:
+        - dropForeignKeyConstraint:
+            baseTableName: tasks
+            constraintName: fk_tasks_owner
+        - dropIndex:
+            tableName: tasks
+            indexName: idx_tasks_owner_date
+        - renameColumn:
+            tableName: tasks
+            oldColumnName: owner_id
+            newColumnName: creator_id
+            columnDataType: varchar(36)
+        # MariaDB's CHANGE COLUMN drops NOT NULL; restate it on every database.
+        - addNotNullConstraint:
+            tableName: tasks
+            columnName: creator_id
+            columnDataType: varchar(36)
+        - addForeignKeyConstraint:
+            baseTableName: tasks
+            baseColumnNames: creator_id
+            constraintName: fk_tasks_creator
+            referencedTableName: users
+            referencedColumnNames: id
+        - addColumn:
+            tableName: tasks
+            columns:
+              - column:
+                  name: assignee_id
+                  type: varchar(36)
+              - column:
+                  name: due_date
+                  type: date
+              - column:
+                  name: estimate_hours
+                  type: decimal(6,2)
+        - update:
+            tableName: tasks
+            columns:
+              - column:
+                  name: assignee_id
+                  valueComputed: creator_id
+        - addNotNullConstraint:
+            tableName: tasks
+            columnName: assignee_id
+            columnDataType: varchar(36)
+        - addForeignKeyConstraint:
+            baseTableName: tasks
+            baseColumnNames: assignee_id
+            constraintName: fk_tasks_assignee
+            referencedTableName: users
+            referencedColumnNames: id
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_assignee_date
+            columns:
+              - column: { name: assignee_id }
+              - column: { name: entry_date }
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_assignee_status
+            columns:
+              - column: { name: assignee_id }
+              - column: { name: status }
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_due_status
+            columns:
+              - column: { name: due_date }
+              - column: { name: status }

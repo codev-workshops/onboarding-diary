@@ -340,7 +340,7 @@ export function DashboardPage() {
                           <TableRow key={`${entry.entryType}-${entry.id}`} hover>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>{entry.entryDate}</TableCell>
                             <TableCell>{meta.label}</TableCell>
-                            {isViewer && <TableCell>{entry.ownerName}</TableCell>}
+                            {isViewer && <TableCell>{entry.recruitName}</TableCell>}
                             <TableCell>
                               <Link
                                 component={RouterLink}

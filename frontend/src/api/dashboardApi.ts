@@ -8,8 +8,8 @@ export interface DashboardRecentEntry {
   title: string;
   status: string;
   entryDate: string;
-  ownerId: string;
-  ownerName: string;
+  recruitId: string;
+  recruitName: string;
   updatedAt: string;
 }
 

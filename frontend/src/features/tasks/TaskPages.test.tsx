@@ -38,9 +38,11 @@ const managerProfile: UserProfile = {
 const tasksFixture: TaskItem[] = [
   {
     id: 'task-1',
-    ownerId: 'u-recruit',
-    ownerName: 'Alex Recruit',
-    ownerEmail: 'alex@example.com',
+    creatorId: 'u-recruit',
+    creatorName: 'Alex Recruit',
+    assigneeId: 'u-recruit',
+    assigneeName: 'Alex Recruit',
+    assigneeEmail: 'alex@example.com',
     entryDate: '2026-12-03',
     title: 'Setup local workstation',
     description: 'Install Java 17, Node 24, and verify builds.',
@@ -58,9 +60,11 @@ const tasksFixture: TaskItem[] = [
   },
   {
     id: 'task-2',
-    ownerId: 'u-recruit',
-    ownerName: 'Alex Recruit',
-    ownerEmail: 'alex@example.com',
+    creatorId: 'u-recruit',
+    creatorName: 'Alex Recruit',
+    assigneeId: 'u-recruit',
+    assigneeName: 'Alex Recruit',
+    assigneeEmail: 'alex@example.com',
     entryDate: '2026-12-02',
     title: 'Complete security training',
     description: 'Finish annual infosec module.',
@@ -179,6 +183,32 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start In Progress' })).not.toBeInTheDocument();
+  });
+
+  it('lets an assignee advance a task created by someone else but not edit its details (US-57)', async () => {
+    const assigned: TaskItem = {
+      ...tasksFixture[1],
+      id: 'task-3',
+      title: 'Shadow a senior engineer',
+      creatorId: 'u-mgr',
+      creatorName: 'Jordan Manager',
+    };
+    server.use(
+      http.get('/api/tasks', () =>
+        HttpResponse.json({ content: [assigned], page: 0, size: 20, totalElements: 1, totalPages: 1, first: true, last: true }),
+      ),
+      http.get('/api/tasks/task-3', () => HttpResponse.json(assigned)),
+    );
+    const user = userEvent.setup();
+    renderAt('/tasks', recruitProfile);
+
+    const row = (await screen.findByText('Shadow a senior engineer')).closest('tr')!;
+    expect(row).toHaveTextContent('Jordan Manager');
+    await user.click(screen.getByText('Shadow a senior engineer'));
+
+    expect(await screen.findByRole('button', { name: 'Start In Progress' })).toBeInTheDocument();
+    expect(screen.getByText('Created by')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
   });
 
   it('keeps an inactive current category visible with an Inactive label (US-56)', async () => {

@@ -127,6 +127,8 @@ SPRING_DATASOURCE_USERNAME=od SPRING_DATASOURCE_PASSWORD=secret \
 # MariaDB: jdbc:mariadb://localhost:3306/onboarding_diary with org.mariadb.jdbc.Driver
 ```
 
+The upgrade-path migration tests run in a scratch schema (PostgreSQL) or scratch database (MariaDB). On MariaDB they are skipped unless the test user may create databases named `od_mig…`, e.g. ``GRANT ALL ON `od_mig%`.* TO 'od'@'%';``.
+
 ## Project layout
 
 ```

@@ -116,9 +116,10 @@ export function TaskDetailPage() {
 
   const currentCategoryActive = task ? allCategories.find((c) => c.id === task.categoryId)?.active : undefined;
 
-  const canEdit = Boolean(
-    task && user?.role === 'RECRUIT' && task.ownerId === user.id && task.status !== 'COMPLETED',
+  const canAdvance = Boolean(
+    task && user?.role === 'RECRUIT' && task.assigneeId === user.id && task.status !== 'COMPLETED',
   );
+  const canEdit = canAdvance && task?.creatorId === user?.id;
 
   const handleSave = async (nextStatus?: TaskStatus) => {
     if (!task) return;
@@ -239,9 +240,9 @@ export function TaskDetailPage() {
             </Stack>
           </Box>
 
-          {canEdit && (
+          {canAdvance && (
             <Stack direction="row" spacing={1}>
-              {task.status === 'DRAFT' && (
+              {canEdit && task.status === 'DRAFT' && (
                 <Button
                   color="error"
                   variant="outlined"
@@ -309,10 +310,20 @@ export function TaskDetailPage() {
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             <Stack spacing={0.5}>
               <Typography variant="caption" color="text.secondary">
-                Owner (Recruit)
+                Assignee (Recruit)
               </Typography>
               <Typography variant="body2" fontWeight={600}>
-                {task.ownerName}
+                {task.assigneeName}
+              </Typography>
+            </Stack>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Stack spacing={0.5}>
+              <Typography variant="caption" color="text.secondary">
+                Created by
+              </Typography>
+              <Typography variant="body2" fontWeight={600}>
+                {task.creatorName}
               </Typography>
             </Stack>
           </Grid>

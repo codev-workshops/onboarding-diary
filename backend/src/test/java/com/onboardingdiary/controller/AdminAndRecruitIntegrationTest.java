@@ -140,7 +140,8 @@ class AdminAndRecruitIntegrationTest {
         // Seed an open TODO task and a DRAFT task for r1 before any manager exists
         User r1Entity = userRepository.findWithRelationsById(r1Id).orElseThrow();
         Task todoTask = new Task();
-        todoTask.setOwner(r1Entity);
+        todoTask.setCreator(r1Entity);
+        todoTask.setAssignee(r1Entity);
         todoTask.setEntryDate(LocalDate.of(2026, 12, 1));
         todoTask.setDepartment(designDept);
         todoTask.setTitle("Published Todo Task");
@@ -151,7 +152,8 @@ class AdminAndRecruitIntegrationTest {
         todoTask = taskRepository.saveAndFlush(todoTask);
 
         Task draftTask = new Task();
-        draftTask.setOwner(r1Entity);
+        draftTask.setCreator(r1Entity);
+        draftTask.setAssignee(r1Entity);
         draftTask.setEntryDate(LocalDate.of(2026, 12, 1));
         draftTask.setDepartment(designDept);
         draftTask.setTitle("Private Draft Task");
@@ -230,7 +232,8 @@ class AdminAndRecruitIntegrationTest {
         r1Entity = userRepository.findWithRelationsById(r1Id).orElseThrow();
 
         Task completedTask = new Task();
-        completedTask.setOwner(r1Entity);
+        completedTask.setCreator(r1Entity);
+        completedTask.setAssignee(r1Entity);
         completedTask.setEntryDate(LocalDate.of(2026, 12, 1));
         completedTask.setDepartment(designDept);
         completedTask.setManager(m1Entity);

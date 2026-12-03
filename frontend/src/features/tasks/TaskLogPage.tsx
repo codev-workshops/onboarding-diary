@@ -183,7 +183,7 @@ export function TaskLogPage() {
         category_id: categoryId || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
-        recruit_id: selectedRecruit?.id,
+        assignee_id: selectedRecruit?.id,
         page,
         size,
       });
@@ -212,7 +212,7 @@ export function TaskLogPage() {
         category_id: categoryId || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
-        recruit_id: selectedRecruit?.id,
+        assignee_id: selectedRecruit?.id,
       });
     } catch (err) {
       setPageError(extractErrorMessage(err, 'Failed to export tasks CSV.'));
@@ -404,6 +404,7 @@ export function TaskLogPage() {
               <TableRow>
                 <TableCell>Date</TableCell>
                 {showRecruitColumn && <TableCell>Recruit</TableCell>}
+                <TableCell>Created by</TableCell>
                 <TableCell>Title</TableCell>
                 <TableCell>Category</TableCell>
                 <TableCell>Priority</TableCell>
@@ -414,13 +415,13 @@ export function TaskLogPage() {
             <TableBody>
               {loading && tasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={showRecruitColumn ? 7 : 6} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={showRecruitColumn ? 8 : 7} align="center" sx={{ py: 4 }}>
                     Loading tasks...
                   </TableCell>
                 </TableRow>
               ) : tasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={showRecruitColumn ? 7 : 6} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={showRecruitColumn ? 8 : 7} align="center" sx={{ py: 4 }}>
                     No tasks match the selected filters.
                   </TableCell>
                 </TableRow>
@@ -429,8 +430,11 @@ export function TaskLogPage() {
                   <TableRow key={task.id} hover>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.entryDate}</TableCell>
                     {showRecruitColumn && (
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.ownerName}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.assigneeName}</TableCell>
                     )}
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      {task.creatorId !== task.assigneeId ? task.creatorName : ''}
+                    </TableCell>
                     <TableCell>
                       <Link
                         component={RouterLink}

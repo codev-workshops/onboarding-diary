@@ -7,10 +7,11 @@ import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueSeverity;
 import com.onboardingdiary.domain.IssueStatus;
 import com.onboardingdiary.domain.NoteStatus;
-import com.onboardingdiary.domain.OwnedDiaryEntry;
+import com.onboardingdiary.domain.ScopedDiaryEntry;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
+import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.DashboardResponse;
 import com.onboardingdiary.dto.DashboardResponse.EntrySummary;
@@ -78,10 +79,10 @@ public class DashboardService {
         }
         boolean recruitView = role == UserRole.RECRUIT;
 
-        Specification<Task> taskScope = scope(currentUser, recruitId, departmentId, TaskStatus.DRAFT);
-        Specification<Issue> issueScope = scope(currentUser, recruitId, departmentId, IssueStatus.DRAFT);
-        Specification<Feedback> feedbackScope = scope(currentUser, recruitId, departmentId, FeedbackStatus.DRAFT);
-        Specification<AdditionalNote> noteScope = scope(currentUser, recruitId, departmentId, NoteStatus.PRIVATE);
+        Specification<Task> taskScope = scope(currentUser, recruitId, departmentId, TaskStatus.DRAFT, "assignee");
+        Specification<Issue> issueScope = scope(currentUser, recruitId, departmentId, IssueStatus.DRAFT, "owner");
+        Specification<Feedback> feedbackScope = scope(currentUser, recruitId, departmentId, FeedbackStatus.DRAFT, "owner");
+        Specification<AdditionalNote> noteScope = scope(currentUser, recruitId, departmentId, NoteStatus.PRIVATE, "owner");
 
         Map<TaskStatus, Long> taskStatuses = countGrouped(Task.class, taskScope, "status", TaskStatus.class);
         long taskDrafts = recruitView ? taskStatuses.get(TaskStatus.DRAFT) : 0;
@@ -123,13 +124,13 @@ public class DashboardService {
 
         List<RecentEntry> recent = new ArrayList<>();
         taskRepository.findAll(taskScope, RECENT_PAGE)
-                .forEach(t -> recent.add(toRecent("TASK", t, t.getTitle(), t.getStatus().name())));
+                .forEach(t -> recent.add(toRecent("TASK", t, t.getAssignee(), t.getTitle(), t.getStatus().name())));
         issueRepository.findAll(issueScope, RECENT_PAGE)
-                .forEach(i -> recent.add(toRecent("ISSUE", i, i.getTitle(), i.getStatus().name())));
+                .forEach(i -> recent.add(toRecent("ISSUE", i, i.getOwner(), i.getTitle(), i.getStatus().name())));
         feedbackRepository.findAll(feedbackScope, RECENT_PAGE)
-                .forEach(f -> recent.add(toRecent("FEEDBACK", f, f.getSubject(), f.getStatus().name())));
+                .forEach(f -> recent.add(toRecent("FEEDBACK", f, f.getOwner(), f.getSubject(), f.getStatus().name())));
         noteRepository.findAll(noteScope, RECENT_PAGE)
-                .forEach(n -> recent.add(toRecent("NOTE", n, n.getTitle(), n.getStatus().name())));
+                .forEach(n -> recent.add(toRecent("NOTE", n, n.getOwner(), n.getTitle(), n.getStatus().name())));
         List<RecentEntry> recentEntries = recent.stream()
                 .sorted(Comparator.comparing(RecentEntry::updatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(RECENT_ENTRIES_LIMIT)
@@ -148,16 +149,29 @@ public class DashboardService {
         return (int) Math.round(completed * 100.0 / total);
     }
 
-    private <T extends OwnedDiaryEntry> Specification<T> scope(
+    /**
+     * @param recruitAttribute the record's Recruit: {@code assignee} for tasks, {@code owner} otherwise.
+     *                         Task drafts are private to their creator.
+     */
+    private <T extends ScopedDiaryEntry> Specification<T> scope(
             AuthenticatedUser currentUser,
             UUID recruitId,
             UUID departmentId,
-            Enum<?> privateStatus
+            Enum<?> privateStatus,
+            String recruitAttribute
     ) {
         return (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             switch (currentUser.role()) {
-                case RECRUIT -> predicates.add(cb.equal(root.get("owner").get("id"), currentUser.id()));
+                case RECRUIT -> {
+                    predicates.add(cb.equal(root.get(recruitAttribute).get("id"), currentUser.id()));
+                    if ("assignee".equals(recruitAttribute)) {
+                        predicates.add(cb.or(
+                                cb.notEqual(root.get("status"), privateStatus),
+                                cb.equal(root.get("creator").get("id"), currentUser.id())
+                        ));
+                    }
+                }
                 case MANAGER -> {
                     predicates.add(cb.notEqual(root.get("status"), privateStatus));
                     predicates.add(cb.equal(root.get("manager").get("id"), currentUser.id()));
@@ -166,7 +180,7 @@ public class DashboardService {
                 default -> predicates.add(cb.disjunction());
             }
             if (recruitId != null) {
-                predicates.add(cb.equal(root.get("owner").get("id"), recruitId));
+                predicates.add(cb.equal(root.get(recruitAttribute).get("id"), recruitId));
             }
             if (departmentId != null) {
                 predicates.add(cb.equal(root.get("department").get("id"), departmentId));
@@ -218,15 +232,15 @@ public class DashboardService {
         ));
     }
 
-    private static RecentEntry toRecent(String type, OwnedDiaryEntry entry, String title, String status) {
+    private static RecentEntry toRecent(String type, ScopedDiaryEntry entry, User recruit, String title, String status) {
         return new RecentEntry(
                 type,
                 entry.getId(),
                 title,
                 status,
                 entry.getEntryDate(),
-                entry.getOwner().getId(),
-                entry.getOwner().getName(),
+                recruit.getId(),
+                recruit.getName(),
                 entry.getUpdatedAt()
         );
     }
