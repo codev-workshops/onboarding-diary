@@ -11,6 +11,7 @@ import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.mapper.UserMapper;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.JwtService;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -48,13 +49,18 @@ public class AccountService {
         }
 
         user.setName(request.name().trim());
-        user.setStartDate(request.startDate());
+        if (request.startDate() != null) {
+            user.setStartDate(request.startDate());
+        }
         User saved = userRepository.saveAndFlush(user);
         return userMapper.toProfileResponse(saved);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public AuthResponse changePassword(UUID userId, ChangePasswordRequest request) {
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BadRequestException("PASSWORD_TOO_LONG", "New password must not exceed 72 bytes.");
+        }
         User user = userRepository.findWithRelationsById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
 

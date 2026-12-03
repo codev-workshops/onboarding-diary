@@ -236,6 +236,19 @@ class AuthAndAccountIntegrationTest {
                 .andExpect(jsonPath("$.startDate").value("2026-12-01"))
                 .andExpect(jsonPath("$.version").value(version + 1));
 
+        // Name-only PATCH preserves existing startDate
+        mockMvc.perform(patch("/api/account/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Priya Patel Updated",
+                                "version", version + 1
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Priya Patel Updated"))
+                .andExpect(jsonPath("$.startDate").value("2026-12-01"))
+                .andExpect(jsonPath("$.version").value(version + 2));
+
         // Stale version -> 409 OPTIMISTIC_LOCK_CONFLICT
         mockMvc.perform(patch("/api/account/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -278,6 +291,6 @@ class AuthAndAccountIntegrationTest {
         mockMvc.perform(get("/api/account/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + freshToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Priya K. Patel"));
+                .andExpect(jsonPath("$.name").value("Priya Patel Updated"));
     }
 }
