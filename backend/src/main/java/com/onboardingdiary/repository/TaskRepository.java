@@ -36,7 +36,7 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     List<UUID> findDistinctOwnerIdsByManagerId(@Param("managerId") UUID managerId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update Task t set t.manager = :newManager where t.manager.id = :oldManagerId and t.status in :statuses")
+    @Query("update Task t set t.manager = :newManager, t.version = t.version + 1 where t.manager.id = :oldManagerId and t.status in :statuses")
     int reassignManagerForStatuses(
             @Param("oldManagerId") UUID oldManagerId,
             @Param("newManager") User newManager,
@@ -44,7 +44,7 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update Task t set t.manager = :newManager, t.department = :newDepartment where t.owner.id in :ownerIds and t.status in :statuses")
+    @Query("update Task t set t.manager = :newManager, t.department = :newDepartment, t.version = t.version + 1 where t.owner.id in :ownerIds and t.status in :statuses")
     int reassignManagerAndDepartmentForOwners(
             @Param("ownerIds") Collection<UUID> ownerIds,
             @Param("newManager") User newManager,
