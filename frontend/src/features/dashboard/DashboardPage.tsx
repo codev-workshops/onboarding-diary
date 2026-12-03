@@ -83,6 +83,59 @@ function KpiCard({
   );
 }
 
+const SLICE_COLORS: Record<string, string> = {
+  CRITICAL: '#b71c1c',
+  HIGH: '#ef6c00',
+  MEDIUM: '#fbc02d',
+  LOW: '#43a047',
+};
+
+function polar(cx: number, cy: number, r: number, angle: number) {
+  return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+}
+
+function PieChart({ title, slices }: { title: string; slices: { key: string; value: number }[] }) {
+  const size = 140;
+  const c = size / 2;
+  const r = c - 2;
+  const total = slices.reduce((sum, sl) => sum + sl.value, 0);
+  const visible = slices.filter((sl) => sl.value > 0);
+  const description =
+    total === 0
+      ? `${title}: no data`
+      : `${title}: ${slices.map((sl) => `${displayLabel(sl.key)} ${sl.value}`).join(', ')}`;
+
+  let angle = -Math.PI / 2;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={description}>
+      {total === 0 ? (
+        <circle cx={c} cy={c} r={r} fill="#eeeeee" />
+      ) : visible.length === 1 ? (
+        <circle cx={c} cy={c} r={r} fill={SLICE_COLORS[visible[0].key]} />
+      ) : (
+        visible.map((sl) => {
+          const sweep = (sl.value / total) * 2 * Math.PI;
+          const start = polar(c, c, r, angle);
+          angle += sweep;
+          const end = polar(c, c, r, angle);
+          const largeArc = sweep > Math.PI ? 1 : 0;
+          return (
+            <path
+              key={sl.key}
+              d={`M ${c} ${c} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 1 ${end.x} ${end.y} Z`}
+              fill={SLICE_COLORS[sl.key]}
+              stroke="#fff"
+              strokeWidth={1.5}
+            >
+              <title>{`${displayLabel(sl.key)}: ${sl.value}`}</title>
+            </path>
+          );
+        })
+      )}
+    </svg>
+  );
+}
+
 function BreakdownCard({
   title,
   keys,
@@ -92,21 +145,35 @@ function BreakdownCard({
   keys: string[];
   counts: Record<string, number>;
 }) {
+  const slices = keys.map((k) => ({ key: k, value: counts[k] ?? 0 }));
+  const total = slices.reduce((sum, sl) => sum + sl.value, 0);
   return (
-    <Card variant="outlined" sx={{ flex: '1 1 280px', minWidth: 260 }}>
+    <Card variant="outlined" sx={{ flex: '1 1 320px', minWidth: 300 }}>
       <CardContent>
         <Typography variant="subtitle1" fontWeight={700} gutterBottom>
           {title}
         </Typography>
-        <Stack spacing={1}>
-          {keys.map((k) => (
-            <Stack key={k} direction="row" justifyContent="space-between" alignItems="center">
-              <StatusChip code={k} />
-              <Typography sx={numberSx} aria-label={`${title} ${displayLabel(k)}`}>
-                {counts[k] ?? 0}
-              </Typography>
-            </Stack>
-          ))}
+        <Stack direction="row" spacing={3} alignItems="center">
+          <PieChart title={title} slices={slices} />
+          <Stack spacing={1} component="ul" sx={{ listStyle: 'none', m: 0, p: 0, minWidth: 130 }}>
+            {slices.map((sl) => (
+              <Stack key={sl.key} component="li" direction="row" spacing={1} alignItems="center">
+                <Box
+                  aria-hidden
+                  sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: SLICE_COLORS[sl.key], flexShrink: 0 }}
+                />
+                <Typography variant="body2" sx={{ flex: 1 }}>
+                  {displayLabel(sl.key)}
+                </Typography>
+                <Typography variant="body2" sx={numberSx} aria-label={`${title} ${displayLabel(sl.key)}`}>
+                  {sl.value}
+                </Typography>
+              </Stack>
+            ))}
+            <Typography variant="caption" color="text.secondary">
+              {total === 0 ? 'No data yet' : `Total ${total}`}
+            </Typography>
+          </Stack>
         </Stack>
       </CardContent>
     </Card>
