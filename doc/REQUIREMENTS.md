@@ -434,7 +434,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), configurable SMTP email verification with Admin notifications, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
 ---
@@ -457,13 +457,13 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 | `app.security.totp.encryption-key` | `APP_SECURITY_TOTP_ENCRYPTION_KEY` | Base64-encoded 256-bit key | Local-only default in `dev`/`test` | Encrypts TOTP secrets at rest; **required** in `postgres`/`mariadb` profiles. |
 | `app.security.totp.reset-email` | `APP_SECURITY_TOTP_RESET_EMAIL` | Email address | *(empty)* | Operations emergency reset of one user's TOTP at startup (Section 11.3.6). |
 | `app.security.email-verification.enabled` | `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` | `true` \| `false` | `false` | Requires email verification on self-signup (Section 11.7). |
-| `app.public-base-url` | `APP_PUBLIC_BASE_URL` | Absolute URL | *(empty)* | Frontend base URL used in verification links; required when verification is enabled. |
-| `app.mail.host` | `APP_MAIL_HOST` | Hostname | *(empty)* | SMTP server host; required when verification is enabled. |
+| `app.public-base-url` | `APP_PUBLIC_BASE_URL` | Absolute URL | *(empty)* | Frontend base URL used in verification and password-reset links; required when SMTP is configured. |
+| `app.mail.host` | `APP_MAIL_HOST` | Hostname | *(empty)* | SMTP server host. **Setting it configures SMTP**, which enables password reset (Section 11.12) and connectivity checks; required when verification is enabled. |
 | `app.mail.port` | `APP_MAIL_PORT` | Port number | `465` (`SSL`), `587` (`STARTTLS`), `25` (`NONE`) | SMTP server port. |
 | `app.mail.security` | `APP_MAIL_SECURITY` | `NONE` \| `SSL` \| `STARTTLS` | `STARTTLS` | SMTP transport security. |
-| `app.mail.username` | `APP_MAIL_USERNAME` | Text | *(empty)* | SMTP user; required when verification is enabled. |
-| `app.mail.password` | `APP_MAIL_PASSWORD` | Secret | *(empty)* | SMTP password; required when verification is enabled. |
-| `app.mail.from-address` | `APP_MAIL_FROM_ADDRESS` | Email address | *(empty)* | Sender address; required when verification is enabled. |
+| `app.mail.username` | `APP_MAIL_USERNAME` | Text | *(empty)* | SMTP user; required when SMTP is configured. |
+| `app.mail.password` | `APP_MAIL_PASSWORD` | Secret | *(empty)* | SMTP password; required when SMTP is configured. |
+| `app.mail.from-address` | `APP_MAIL_FROM_ADDRESS` | Email address | *(empty)* | Sender address; required when SMTP is configured. |
 | `app.mail.from-name` | `APP_MAIL_FROM_NAME` | Text | `Onboarding Diary` | Sender display name. |
 | `app.mail.health-check-interval` | `APP_MAIL_HEALTH_CHECK_INTERVAL` | ISO-8601 duration | `PT15M` | SMTP connectivity check interval (Section 11.7.5). |
 
@@ -615,7 +615,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 #### 11.7.1 Activation & SMTP Configuration
 
 - **Disabled by default** (`app.security.email-verification.enabled=false`): signup behaves as in V1 (creates `PENDING`).
-- **Enabling requires** `app.public-base-url` and the SMTP settings `app.mail.host`, `app.mail.port`, `app.mail.username`, `app.mail.password`, `app.mail.security` (`NONE` / `SSL` / `STARTTLS`), `app.mail.from-address`, and `app.mail.from-name` (Section 11.1). Missing or invalid settings fail startup while the feature is enabled.
+- **SMTP is configured** when `app.mail.host` is set; it is used by email verification and password reset (Section 11.12). **Enabling verification requires SMTP to be configured.** A configured SMTP requires `app.public-base-url` and the settings `app.mail.host`, `app.mail.port`, `app.mail.username`, `app.mail.password`, `app.mail.security` (`NONE` / `SSL` / `STARTTLS`), `app.mail.from-address`, and `app.mail.from-name` (Section 11.1). Missing or invalid settings fail startup.
 - **Port defaults** by security mode: `SSL` → `465`, `STARTTLS` → `587`, `NONE` → `25`.
 - **Existing accounts are never affected** by enabling the feature (including the bootstrap Admin); only new signups are verified.
 
@@ -644,9 +644,9 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 
 #### 11.7.5 Delivery Failures & SMTP Connectivity
 
-- **Signup send failure:** If the SMTP server cannot be reached or rejects the message, the signup is rolled back and the user sees `503 EMAIL_DELIVERY_FAILED` with a human-readable message (*"We couldn't send your verification email right now, so your account was not created. Please try again in a few minutes."*). A resend failure returns the same error code with a resend-specific message.
+- **Signup send failure:** If the SMTP server cannot be reached or rejects the message, the signup is rolled back and the user sees `503 EMAIL_DELIVERY_FAILED` with a human-readable message (*"We couldn't send your verification email right now, so your account was not created. Please try again in a few minutes. Contact an administrator for help if this continues."*). A resend failure returns the same error code with a resend-specific message.
 - Each delivery failure (signup or resend) records an **Admin notification** (Section 11.8), committed independently of the rolled-back signup, because a failing mail server can block every new signup and needs a fast Admin response. Bounces after successful SMTP delivery are out of scope.
-- **Connectivity check:** While the feature is enabled, the system tests SMTP connectivity at startup and every `app.mail.health-check-interval` (default 15 minutes). A failed check never blocks startup.
+- **Connectivity check:** While SMTP is configured, the system tests SMTP connectivity at startup and every `app.mail.health-check-interval` (default 15 minutes). A failed check never blocks startup.
 - **Dashboard warning:** While the latest check has failed, the Admin Dashboard shows a warning banner with the last check time and a short reason.
 - A connectivity notification is created only when the status changes to failed (not on every failed check).
 
@@ -690,7 +690,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - `DELETE /api/admin/users/{id}` — `ADMIN` only; `EMAIL_VERIFICATION` accounts only.
 - `GET /api/admin/notifications?acknowledged=&page=&size=` — `ADMIN` only; newest first.
 - `POST /api/admin/notifications/{id}/acknowledge`, `POST /api/admin/notifications/acknowledge-all`, `DELETE /api/admin/notifications/{id}` — `ADMIN` only.
-- `GET /api/dashboard` (Admin) — Adds `awaiting_email_verification_count`, `unacknowledged_notifications_count`, and `smtp_status` (`status`, `last_checked_at`, `message`; present only when verification is enabled).
+- `GET /api/dashboard` (Admin) — Adds `awaiting_email_verification_count`, `unacknowledged_notifications_count`, and `smtp_status` (`status`, `last_checked_at`, `message`; present only when SMTP is configured).
 
 ### 11.11 Error Codes (V2 — Email Verification & Notifications)
 
@@ -701,3 +701,50 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 | `409 Conflict` | `EMAIL_NOT_VERIFIED` (Admin role assignment), `USER_DELETE_NOT_ALLOWED`, `EMAIL_ALREADY_VERIFIED` |
 | `429 Too Many Requests` | `VERIFICATION_RESEND_LIMITED` |
 | `503 Service Unavailable` | `EMAIL_DELIVERY_FAILED` |
+
+### 11.12 Password Reset by Email
+
+- **Availability:** Only while SMTP is configured (Section 11.7.1); otherwise the **Forgot password?** link is hidden and the endpoints return `404`.
+- **Request:** `/login` shows **Forgot password?** → `/forgot-password`, where the user enters an email. The response is always the same: *"If an account exists for this email, we've sent a password reset link. Contact an administrator for help if you don't receive it."* — it never reveals whether the email is registered, and no TOTP is asked at this step.
+- **Eligibility:** Only `ACTIVE` accounts with a role (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`). `DISABLED` and `EMAIL_VERIFICATION` accounts receive no email but get the same response.
+- **Limits:** At most 1 request per minute and 5 per day per account; requests over the limit are silently ignored (same response). A new request invalidates the previous link.
+- **Link:** `{app.public-base-url}/reset-password?token=…`, valid for **30 minutes**, single use, no sign-in required. The page asks for the new password twice (V1 password rules) and, if the user is enrolled in TOTP under an effective policy other than `NOT_AVAILABLE`, a TOTP or recovery code. 5 wrong codes invalidate the link.
+- **On success:** The password is replaced, any pending temporary password and forced change (Section 11.13) are cleared, **all sessions are revoked**, and the user signs in again. A *"Your password was changed"* email is sent after commit.
+- **Send failures:** The request response is unchanged; an `EMAIL_DELIVERY_FAILURE` Admin notification is recorded (Section 11.8). A failed confirmation email does not undo the reset.
+
+### 11.13 Admin-Set Temporary Password & Forced Change
+
+- **Set password:** On the Admin user detail page, **Set password** opens a dialog with a password field and **Generate** button (random password meeting V1 rules, shown once for copying). The Admin re-authenticates as for TOTP reset (Section 11.3.5: TOTP if enrolled, otherwise password). It works without SMTP; the Admin communicates the password to the user.
+- **Targets:** Any account except `EMAIL_VERIFICATION` accounts and the Admin's own (Admins use Change password). The target's sessions are revoked; TOTP enrollment is kept.
+- **Temporary password:** Expires **24 hours** after it is set. Signing in with an expired temporary password returns `401 TEMPORARY_PASSWORD_EXPIRED`: *"Your temporary password has expired. Contact an administrator for help."*
+- **Forced change at next login:** The change is part of the **login workflow, not the Account page**. After the password and (if required) TOTP steps, login returns `PASSWORD_CHANGE_REQUIRED`; the user sees only a **Set new password** screen (new password twice; the current password is not asked again; the new password must differ from the temporary one). Forced TOTP enrollment, if required, follows. No session exists until these steps complete.
+- **Help text:** Login, reset, and verification pages that end in a state the user cannot fix (expired temporary password, invalid link, delivery failure) add *"Contact an administrator for help."* Admin email addresses are never shown.
+
+### 11.14 User Stories & Acceptance Criteria (V2 — Password Reset)
+
+- **US-49 (Request Password Reset):** As a user who forgot my password, I can request a reset link by email.
+  - *AC:* Available only while SMTP is configured; identical response for unknown, disabled, unverified, and rate-limited requests; 1/min and 5/day limits; new request invalidates the previous link; delivery failure records an Admin notification.
+- **US-50 (Reset Password via Link):** As a user, I can set a new password from the emailed link.
+  - *AC:* 30-minute single-use link; new password twice; TOTP or recovery code required when enrolled (5 wrong codes invalidate the link); success revokes all sessions, clears any temporary password, and sends a confirmation email.
+- **US-51 (Admin Sets Temporary Password):** As an Admin, I can set a temporary password for a user and communicate it to them.
+  - *AC:* Requires Admin re-authentication; not allowed for `EMAIL_VERIFICATION` accounts or self (`409 PASSWORD_SET_NOT_ALLOWED`); revokes target sessions; TOTP kept; Generate shows the password once.
+- **US-52 (Forced Password Change at Login):** As a user with a temporary password, I must set my own password while signing in.
+  - *AC:* Login returns `PASSWORD_CHANGE_REQUIRED` after password and TOTP; only the Set new password screen is reachable; the new password must differ from the temporary one; forced TOTP enrollment follows if required; a temporary password older than 24 hours returns `401 TEMPORARY_PASSWORD_EXPIRED` with the help text.
+
+### 11.15 Logical REST API Additions (V2 — Password Reset)
+
+- `GET /api/auth/options` — Public; returns `password_reset_available` (SMTP configured) so the login page can show **Forgot password?**.
+- `POST /api/auth/password-reset/request` — Public (`email`) → always `202`.
+- `GET /api/auth/password-reset/{token}` — Public; `{ valid, totp_required }` without consuming the token.
+- `POST /api/auth/password-reset/confirm` — Public (`token`, `new_password`, optional `code` / `recovery_code`) → `204`.
+- `POST /api/auth/login` — `status` gains `PASSWORD_CHANGE_REQUIRED` (`challenge_token`, `challenge_expires_at`); `401 TEMPORARY_PASSWORD_EXPIRED`.
+- `POST /api/auth/login/password-change` — (`challenge_token`, `new_password`) → `AUTHENTICATED` or `ENROLLMENT_REQUIRED`.
+- `POST /api/admin/users/{id}/password` — `ADMIN` only (`new_password`, Admin verification) → `204`.
+
+### 11.16 Error Codes (V2 — Password Reset)
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `PASSWORD_RESET_LINK_INVALID`, `PASSWORD_REUSE_NOT_ALLOWED` (new password equals temporary password), existing `VERIFICATION_FAILED` (wrong TOTP / Admin re-authentication) |
+| `401 Unauthorized` | `TEMPORARY_PASSWORD_EXPIRED` |
+| `409 Conflict` | `PASSWORD_SET_NOT_ALLOWED` |

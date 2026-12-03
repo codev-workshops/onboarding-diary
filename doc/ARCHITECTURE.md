@@ -669,7 +669,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         varchar token_hash UK "SHA-256 of challenge token"
-        varchar purpose "LOGIN_VERIFY|FORCED_ENROLLMENT"
+        varchar purpose "LOGIN_VERIFY|FORCED_ENROLLMENT|PASSWORD_CHANGE (Section 17)"
         varchar pending_secret_encrypted "nullable: forced enrollment setup"
         int failed_attempts
         timestamp expires_at
@@ -808,8 +808,8 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 
 | Layer | Component | Responsibility |
 |---|---|---|
-| `config/` | `MailProperties` | `@Validated` binding of `app.mail.*` and `app.public-base-url`; derives the port from `security` when unset; when `app.security.email-verification.enabled=true`, requires host, username, password, from address, and an absolute base URL, else fails startup. |
-| `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 30 s connect/read/write timeouts. Only created when verification is enabled. |
+| `config/` | `MailProperties` | `@Validated` binding of `app.mail.*` and `app.public-base-url`; derives the port from `security` when unset; when `app.mail.host` is set (SMTP configured), requires username, password, from address, and an absolute base URL; `app.security.email-verification.enabled=true` without SMTP configured fails startup. |
+| `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 30 s connect/read/write timeouts. Only created when SMTP is configured. |
 | `service/` | `EmailVerificationService` | Issues/rotates tokens, sends the email via `VerificationMailer`, enforces resend limits, verifies (`token` hash + caller ID), and runs the hourly purge of expired accounts. |
 | `service/` | `VerificationMailer` | Renders the plain-text + HTML verification email (link, sender name, expiry time) and maps `MailException` to `ApiException(503, EMAIL_DELIVERY_FAILED)` after recording a notification. |
 | `service/` | `SmtpHealthMonitor` | Runs `JavaMailSenderImpl.testConnection()` on `ApplicationReadyEvent` and every `app.mail.health-check-interval` (`fixedDelayString`); holds `SmtpStatus(status, lastCheckedAt, message)`; records `SMTP_CONNECTIVITY_FAILURE` on `UNKNOWN`/`OK` → `FAILED`. Exceptions never propagate, so startup is never blocked. |
@@ -901,7 +901,7 @@ Full table in `doc/REQUIREMENTS.md` Section 11.1:
 - `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` — `false`.
 - `APP_MAIL_SECURITY` — `STARTTLS`; `APP_MAIL_PORT` — derived (`465` / `587` / `25`).
 - `APP_MAIL_FROM_NAME` — `Onboarding Diary`; `APP_MAIL_HEALTH_CHECK_INTERVAL` — `PT15M`.
-- `APP_PUBLIC_BASE_URL`, `APP_MAIL_HOST`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_FROM_ADDRESS` — empty; required when enabled. `APP_MAIL_PASSWORD` is a secret: never logged, never returned by any API.
+- `APP_MAIL_HOST` — empty (SMTP not configured). `APP_PUBLIC_BASE_URL`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_FROM_ADDRESS` — empty; required when SMTP is configured. Email verification requires SMTP to be configured. `APP_MAIL_PASSWORD` is a secret: never logged, never returned by any API.
 - Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, hourly purge, 30 s SMTP timeouts.
 
 ### 16.7 Testing Focus (Extends Section 12.2)
@@ -923,3 +923,95 @@ Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-proce
 - **Bounces are not tracked:** Only SMTP connection/send failures are detected; a later bounce leaves the account to expire after 24 hours.
 - **Single-instance health state:** With several application instances, each would check and report independently; acceptable for the single-instance deployment.
 - **Notifications are not pushed:** Admins see counts on page load / query refetch; no email or WebSocket alerts in V2.
+
+---
+
+## 17. V2 Architecture — Password Reset & Admin-Set Temporary Passwords
+
+**Status:** Draft — under refinement for V2. Implements `doc/REQUIREMENTS.md` Sections 11.12 – 11.16 (US-49 – US-52).
+
+### 17.1 Architecture Decisions (V2)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-20** | **Reset requests never reveal account existence** | `POST /api/auth/password-reset/request` always returns `202` with the same body, and sends nothing for unknown, ineligible, or rate-limited accounts. To keep timing similar, the email is sent after the response via `@TransactionalEventListener(AFTER_COMMIT)` + `@Async`; a send failure deletes the token and records an Admin notification. |
+| **ADR-21** | **Forced password change is a login challenge, not a restricted session** | Reuses ADR-12: login returns a `PASSWORD_CHANGE` `mfa_challenges` row instead of a JWT, so no session exists with a temporary password and no route-level gate is needed. The step runs after `LOGIN_VERIFY` and before `FORCED_ENROLLMENT`. |
+| **ADR-22** | **Temporary password state lives on `users`** | Two columns (`must_change_password`, `temp_password_expires_at`) keep login checks to the already-loaded user row; the temporary password itself is stored as the normal BCrypt `password_hash`. |
+
+### 17.2 Components (Package-by-Layer)
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `service/` | `PasswordResetService` | Request (eligibility, limits, token rotation, `PasswordResetRequestedEvent`), confirm (token, password rules, TOTP via `TwoFactorService`, session revocation, temporary-password clear, confirmation email after commit); hourly purge of expired tokens. |
+| `service/` | `PasswordResetMailer` | Reset-link and password-changed emails (plain text + HTML); failures record `EMAIL_DELIVERY_FAILURE` via `AdminNotificationService` and never propagate. |
+| `service/` | `AuthService` (extended) | After a correct password: `must_change_password` with `temp_password_expires_at < now` → `401 TEMPORARY_PASSWORD_EXPIRED`; after the TOTP step (if any): `must_change_password` → `PASSWORD_CHANGE_REQUIRED` challenge; `login/password-change` sets the new password, clears flags, then continues to enrollment or issues the JWT. |
+| `service/` | `AdminUserService` (extended) | `setTemporaryPassword(targetId, newPassword, adminVerification)`; generator uses `SecureRandom` (16 chars, V1 rules). |
+| `controller/` | `AuthController` (extended), `AdminUserController` (extended) | HTTP binding for `doc/REQUIREMENTS.md` Section 11.15. |
+| Frontend `features/auth/` | `ForgotPasswordPage` (`/forgot-password`), `ResetPasswordPage` (`/reset-password`), `ForcedPasswordChangeStep` (`/login/change-password`) | Public pages; challenge token kept in memory only; `ResetPasswordPage` calls `GET /api/auth/password-reset/{token}` and shows `VerificationCodeField` when `totp_required` is true. |
+| Frontend `features/admin/` | `SetPasswordDialog` | Password field, **Generate**, copy-once display, Admin re-authentication field. |
+
+### 17.3 Data Model (Liquibase `011-create-password-reset.yaml`)
+
+```mermaid
+erDiagram
+    users ||--o| password_reset_tokens : "has (while a reset is pending)"
+
+    users {
+        boolean must_change_password "new, default false"
+        timestamp temp_password_expires_at "new, nullable"
+    }
+
+    password_reset_tokens {
+        uuid user_id PK "FK users.id, ON DELETE CASCADE"
+        varchar token_hash "SHA-256 hex, unique, nullable (null = invalidated)"
+        timestamp expires_at "issued + 30 min"
+        timestamp last_sent_at
+        int sends_today
+        date sends_day "UTC day for sends_today"
+        int failed_code_attempts "5 invalidates token"
+        bigint version
+    }
+```
+
+- Resend limits use the same pessimistic-lock pattern as Section 16.5; the row survives token use so daily limits persist until the purge job removes rows with no token and a past `sends_day`.
+- To tell the page whether to show the code field, `GET /api/auth/password-reset/{token}` (public) returns `{ valid, totp_required }` without consuming the token.
+
+### 17.4 Login Sequence Extension
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant FE as Frontend
+    participant API as AuthService
+
+    U->>FE: Email + temporary password
+    FE->>API: POST /api/auth/login
+    alt temp_password_expires_at < now
+        API-->>FE: 401 TEMPORARY_PASSWORD_EXPIRED ("Contact an administrator for help.")
+    else TOTP enrolled
+        API-->>FE: TOTP_REQUIRED → POST /api/auth/login/verify
+    end
+    API-->>FE: PASSWORD_CHANGE_REQUIRED (challenge)
+    U->>FE: New password ×2
+    FE->>API: POST /api/auth/login/password-change
+    API-->>FE: AUTHENTICATED (JWT) or ENROLLMENT_REQUIRED
+```
+
+### 17.5 Configuration & Fixed Values
+
+- No new properties: availability follows `app.mail.host` (Section 16.6).
+- Fixed values: reset link 30 min, 1 request/min, 5 requests/day, 5 wrong codes, temporary password 24 h, `PASSWORD_CHANGE` challenge 10 min.
+
+### 17.6 Testing Focus (Extends Section 12.2)
+
+1. **Availability:** SMTP not configured → link hidden and `404`; configured → GreenMail receives the reset email.
+2. **Enumeration:** Identical status/body for known, unknown, disabled, unverified, and rate-limited emails.
+3. **Reset:** 30-minute expiry, single use, superseded link, TOTP/recovery code required when enrolled, 5 wrong codes invalidate, sessions revoked, confirmation email; GreenMail stopped → notification and unchanged response.
+4. **Admin set password:** Re-authentication, self/`EMAIL_VERIFICATION` rejection, session revocation, TOTP kept.
+5. **Forced change:** `PASSWORD_CHANGE_REQUIRED` after TOTP and before enrollment; same-as-temporary rejected; expired temporary password returns `401` (clock injected).
+6. **Frontend:** Forgot/reset pages, forced change step, Set password dialog with Generate (MSW-backed).
+
+### 17.7 Known Tradeoffs (V2)
+
+- **Async reset email:** A delivery failure is visible to Admins only (notification), never to the requester, by design.
+- **Plain-text temporary password hand-off:** The Admin shares it out of band; the 24-hour expiry and forced change limit exposure.
