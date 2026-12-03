@@ -1,0 +1,364 @@
+# Onboarding Diary Application — Detailed Requirements Specification
+
+**Status:** Draft for Stakeholder Review  
+**Source Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
+**Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.
+
+---
+
+## 1. Product Overview
+
+The **Onboarding Diary Application** is a responsive web application enabling new recruits to document their onboarding journey across four structured categories — **Tasks**, **Issues**, **Feedback**, and **Additional Notes** — while giving **Managers** read-only visibility and downloadable PDF/CSV reports for the recruits they oversee, and giving **Admins** user/department management alongside full read-only visibility and reporting across all non-private data.
+
+---
+
+## 2. User Roles, Scoping & Permissions (V1)
+
+### 2.1 Roles
+
+| Role | Description | Access Scope |
+|---|---|---|
+| `PENDING` | Default state immediately after self-registration, before an Admin assigns a role. | Own Account / Profile page only (view/edit name & start date, change password, logout). Blocked from all other screens and APIs. |
+| `RECRUIT` | New hire documenting their onboarding. | Full CRUD on own Tasks, Issues, Feedback, and Additional Notes (subject to one-way publish/share rules); own Dashboard; own PDF/CSV Reports. |
+| `MANAGER` | Oversees assigned recruits within a department. | Read-only view of published Tasks, Issues, Feedback, and shared Additional Notes where `record.manager_id == manager.id`; Manager Dashboard; PDF/CSV Reports for one or all assigned recruits. |
+| `ADMIN` | System administrator. | Manages user roles, departments, and manager assignments; read-only view of all published/shared entries across all departments; Admin Dashboard; PDF/CSV Reports for any recruit or all recruits. |
+
+### 2.2 Account Bootstrapping & Safety Guards
+
+- **Initial Admin:** The system seeds at least one initial `ADMIN` account on first boot (configurable via environment/seed setup) so the application is immediately usable.
+- **Last-Admin Lockout Guard:** An Admin cannot demote themselves or another Admin if doing so would leave zero active `ADMIN` accounts in the system.
+- **Self-Registration (V1):** Open self-signup with email, password, and full name creates an account in the `PENDING` state. No Admin "Create User" form is required in V1 because Recruits, Managers, and Admins can self-register and be promoted by an Admin.
+
+### 2.3 Department & Manager Scoping Rules (V1)
+
+- **Departments:** Every activated user (`RECRUIT`, `MANAGER`, `ADMIN`) is assigned a `department` by an Admin when their role is assigned. A department may have **multiple Managers**.
+- **Same-Department Rule:** A Recruit's assigned `manager` must hold the `MANAGER` role and belong to the **same department** as the Recruit.
+- **Optional Manual Assignment + Auto-Assignment Fallback:**
+  - When an Admin assigns a user the `RECRUIT` role and a `department`, selecting a `manager` is **optional**.
+  - If the Admin omits `manager`, the system automatically assigns the `MANAGER` in that department with the **fewest currently assigned recruits** (deterministic tie-breaker: earliest created / lowest user ID).
+  - If no `MANAGER` exists in that department yet, `manager_id` remains `NULL` (unassigned) until a Manager is available and assigned by an Admin.
+  - Admins can explicitly set or change a Recruit's `manager` within the same department at any time.
+- **Record-Level Department & Manager Stamping (Provision for Future Transfers):**
+  - While a Task, Issue, or Feedback is in `DRAFT`, or an Additional Note is `PRIVATE`, its `manager_id` is `NULL` (and it is completely invisible outside the recruit).
+  - The moment a Task, Issue, or Feedback leaves `DRAFT`, or an Additional Note transitions to `SHARED_WITH_MANAGER`, the system stamps the recruit's current `department_id` and `manager_id` onto that record.
+  - Existing published/shared records retain their stamped `department_id` and `manager_id` even if the recruit's manager or department changes later. *(Recruit cross-department transfers and per-record "Transfer to New Manager" are V2 features; V1 establishes the data-model provision cleanly.)*
+
+### 2.4 Role-Permission Matrix (V1)
+
+| Capability | `PENDING` | `RECRUIT` | `MANAGER` | `ADMIN` |
+|---|:---:|:---:|:---:|:---:|
+| View/edit own profile (`name`, `start_date`) | Yes | Yes | Yes | Yes |
+| Change own password (requires current password) | Yes | Yes | Yes | Yes |
+| Create/edit/delete own Tasks, Issues, Feedback, Notes | No | Yes | No | No |
+| Publish (`DRAFT` → active) / Share Note (one-way) | No | Yes | No | No |
+| View own `DRAFT` & `PRIVATE` records | No | Yes | No | No |
+| View published/shared records of assigned recruits (`record.manager_id == me`) | No | No | Read-only | Read-only (all) |
+| View Dashboard | No | Own data | Assigned recruits' published/shared | All published/shared |
+| Generate PDF/CSV Reports | No | Own data | Assigned recruit(s) | Any / all recruits |
+| List users, assign role, department & manager | No | No | No | Yes |
+
+> **Privacy Invariant:** `DRAFT` Tasks/Issues/Feedback and `PRIVATE` Additional Notes are strictly private to their author. They **must never** appear in Manager or Admin views, search/filter results, dashboard counts, progress percentages, or PDF/CSV reports — they behave as if they do not exist to everyone except the Recruit.
+
+---
+
+## 3. Domain Entities, State Machines & Validation Rules (V1)
+
+### 3.1 Reference / Master Data
+
+#### Department
+- Seeded initial list of departments (e.g., `Engineering`, `Product`, `Design`, `Operations`, `People & HR`, `Sales`, `Finance`, `General`) stored in a `departments` master-data table.
+- Read-only in V1 (Admin CRUD in V2).
+
+#### Task Category
+- Stored in a `task_categories` master-data table with a nullable `department_id` column (`NULL` = global in V1; reserved for per-department categories in V2).
+- Seeded V1 global defaults:
+  1. `SETUP` — Environment & Tooling Setup
+  2. `TRAINING` — Training & Courses
+  3. `DOCUMENTATION` — Reading & Documentation
+  4. `MEETINGS` — Meetings & Introductions
+  5. `PROJECT` — Project / Hands-on Work
+  6. `HR_ADMIN` — HR & Administrative
+  7. `OTHER` — Other
+- Read-only in V1 (Admin CRUD & per-department scoping in V2).
+
+### 3.2 User Account & Profile
+
+| Field | Required | Rules / Constraints |
+|---|---|---|
+| `email` | Yes | Valid email format, normalized lowercase, unique across all users, max 255 chars. Immutable in V1. |
+| `password` | Yes | Minimum 8 characters, at least 1 letter and 1 number; stored hashed (never plaintext). Changing password requires verifying current password. |
+| `name` | Yes | Trimmed non-empty string, 2–100 chars. |
+| `role` | Yes | Enum: `PENDING` (default on signup), `RECRUIT`, `MANAGER`, `ADMIN`. Admin-managed. |
+| `department_id` | When active | Required when `role != PENDING`; must reference an active Department. Admin-managed. |
+| `manager_id` | No | Only valid when `role == RECRUIT`; if provided, must reference a user with `role == MANAGER` in the **same `department_id`**. Auto-assigned on activation if omitted and a Manager exists in that department. |
+| `start_date` | No | ISO date (`YYYY-MM-DD`). Editable by user on profile or by Admin. |
+
+### 3.3 Task Log
+
+- **Fields:**
+  - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
+  - `title` (required, 3–150 chars)
+  - `description` (optional, max 4,000 chars)
+  - `category_id` (required, must reference an active `task_categories` record)
+  - `status` (required, enum: `DRAFT`, `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`; default `DRAFT`)
+  - `priority` (required, enum: `LOW`, `MEDIUM`, `HIGH`; default `MEDIUM`)
+  - `department_id` (system-managed; stamped on transition out of `DRAFT`)
+  - `manager_id` (system-managed; `NULL` while `DRAFT`, stamped with recruit's current `manager_id` on transition out of `DRAFT`)
+- **State Machine & Visibility:**
+  - Initial state: `DRAFT` (private to Recruit).
+  - Allowed transitions from `DRAFT`: `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED` (first transition out of `DRAFT` publishes the task and stamps `department_id` & `manager_id`).
+  - Allowed transitions among published states (`TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`): freely changeable between one another.
+  - **Forbidden transition:** Any published state → `DRAFT` (HTTP `409 Conflict`).
+- **Delete rule:** Recruit can create, edit, and delete their own tasks (per PDF brief).
+- **Filters:** `date` (exact or `date_from` / `date_to`), `category_id`, `status` (plus `recruit_id` for Manager/Admin).
+
+### 3.4 Issue Log
+
+- **Fields:**
+  - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
+  - `title` (required, 3–150 chars)
+  - `description` (required, 5–4,000 chars)
+  - `severity` (required, enum: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`; default `MEDIUM`)
+  - `status` (required, enum: `DRAFT`, `OPEN`, `IN_PROGRESS`, `RESOLVED`; default `DRAFT`)
+  - `resolution_notes` (optional while `DRAFT`, `OPEN`, or `IN_PROGRESS`; **required, non-empty, max 4,000 chars when `status == RESOLVED`**)
+  - `department_id` / `manager_id` (system-managed; `NULL` while `DRAFT`, stamped on transition out of `DRAFT`)
+- **State Machine & Visibility:**
+  - Initial state: `DRAFT` (private to Recruit).
+  - Allowed transitions from `DRAFT`: `OPEN`, `IN_PROGRESS`, `RESOLVED` (stamps `department_id` & `manager_id`; `RESOLVED` requires `resolution_notes`).
+  - Allowed transitions among published states (`OPEN`, `IN_PROGRESS`, `RESOLVED`): freely changeable (e.g., reopening a `RESOLVED` issue to `OPEN`/`IN_PROGRESS` is allowed; moving to `RESOLVED` always validates non-empty `resolution_notes`).
+  - **Forbidden transition:** Any published state → `DRAFT` (HTTP `409 Conflict`).
+- **Delete rule:** Recruit can edit and delete their own issues.
+- **Filters:** `status`, `severity` (plus `date_from` / `date_to`, and `recruit_id` for Manager/Admin).
+
+### 3.5 Feedback Notes
+
+- **Fields:**
+  - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
+  - `subject` (required, 3–150 chars)
+  - `type` (required, enum: `POSITIVE`, `SUGGESTION`, `CONCERN`)
+  - `details` (required, 5–4,000 chars)
+  - `status` (required, enum: `DRAFT`, `SUBMITTED`; default `DRAFT`)
+  - `department_id` / `manager_id` (system-managed; `NULL` while `DRAFT`, stamped on transition to `SUBMITTED`)
+- **State Machine & Visibility:**
+  - Initial state: `DRAFT` (private to Recruit).
+  - One-way transition: `DRAFT` → `SUBMITTED` (visible to Manager and Admin; stamps `department_id` & `manager_id`).
+  - **Forbidden transition:** `SUBMITTED` → `DRAFT` (HTTP `409 Conflict`).
+  - Feedback is always attributed to the submitting Recruit (not anonymous).
+- **Edit/Delete rule:** Recruit can edit/delete while `DRAFT`; once `SUBMITTED`, recruit can edit details/subject/type or delete if needed (or keep immutable — editable in V1 for typo fixes, never revertible to `DRAFT`).
+- **Filters:** `type`, `status`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
+
+### 3.6 Additional Notes
+
+- **Fields:**
+  - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
+  - `title` (required, 3–150 chars)
+  - `content` (required, 1–10,000 chars)
+  - `tags` (optional list of up to 10 tags; each tag trimmed, lowercase, 1–30 chars, deduplicated)
+  - `visibility` (required, enum: `PRIVATE`, `SHARED_WITH_MANAGER`; default `PRIVATE`)
+  - `department_id` / `manager_id` (system-managed; `NULL` while `PRIVATE`, stamped when shared)
+- **Visibility Transition & UI Control:**
+  - Default on creation: `PRIVATE` (visible only to Recruit).
+  - One-way transition: `PRIVATE` → `SHARED_WITH_MANAGER` via an explicit **"Share with Manager"** action button with a confirmation dialog explaining the action cannot be undone (not a toggle switch).
+  - **Forbidden transition:** `SHARED_WITH_MANAGER` → `PRIVATE` (HTTP `409 Conflict`).
+- **Edit/Delete rule:** Recruit can edit and delete their own notes.
+- **Filters:** `visibility` (Recruit only), `tag`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
+
+---
+
+## 4. User Stories & Acceptance Criteria (V1)
+
+### Epic 1 — Authentication, Profile & Role Activation
+
+- **US-01 (Sign Up):** As a new user, I can register with my name, email, and password so I can request access to the Onboarding Diary.
+  - *AC:* Email uniqueness is enforced; password meets policy; new user is created with `role = PENDING`; user is signed in and routed to their Account page with a clear notice that an Admin must assign their role before other features unlock.
+- **US-02 (Sign In & Sign Out):** As a registered user, I can log in with email and password and log out cleanly.
+  - *AC:* Invalid credentials return a generic authentication error (no user enumeration); logging out invalidates the session/token.
+- **US-03 (Pending-Role Gate):** As a `PENDING` user, I can only access my Account/Profile page until an Admin assigns my role.
+  - *AC:* Any navigation or API call to Tasks, Issues, Feedback, Notes, Dashboard, Reports, or Admin endpoints returns `403 Forbidden` (UI redirects to Account page with status banner).
+- **US-04 (Profile Management):** As any logged-in user, I can view my email, role, department, and assigned manager (read-only) and update my `name` and `start_date`.
+  - *AC:* Attempting to modify `role`, `department_id`, or `manager_id` via profile endpoint is rejected/ignored.
+- **US-05 (Change Password):** As any logged-in user, I can change my password from my Account page by providing my current password and a new password.
+  - *AC:* Incorrect current password returns `400`/`403`; new password must satisfy password policy and differ from current password.
+
+### Epic 2 — Admin User & Department Assignment
+
+- **US-06 (List & Filter Users):** As an Admin, I can view all users and filter by role (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`) and department so I can quickly find newly registered users awaiting activation.
+  - *AC:* Pending users are clearly highlighted; list shows name, email, role, department, assigned manager, and start date.
+- **US-07 (Assign Role, Department & Manager):** As an Admin, I can assign a user's role and department, and optionally assign a same-department Manager for Recruits.
+  - *AC:* Assigning a non-`PENDING` role requires a valid `department_id`; assigning a `manager_id` validates that the target user is a `MANAGER` in the same `department_id`; if `role == RECRUIT` and `manager_id` is omitted, the system auto-assigns the same-department Manager with the fewest assigned recruits (or leaves `NULL` if none exists).
+- **US-08 (Admin Lockout Protection):** As an Admin, the system prevents me from demoting the last remaining Admin.
+  - *AC:* Attempting to change the sole remaining Admin's role returns `409 Conflict` with a clear error message.
+
+### Epic 3 — Task Log
+
+- **US-09 (Create Task):** As a Recruit, I can create a task entry (defaulting to `DRAFT` or directly in an active status) with date, title, description, category, status, and priority.
+  - *AC:* If created in `DRAFT`, `manager_id` is `NULL` and invisible to Manager/Admin; if created directly in `TODO`/`IN_PROGRESS`/`BLOCKED`/`COMPLETED`, `department_id` and `manager_id` are stamped immediately.
+- **US-10 (Publish & Update Task):** As a Recruit, I can edit my tasks and move a `DRAFT` task to an active status, and update progress through `TODO` / `IN_PROGRESS` / `BLOCKED` / `COMPLETED`.
+  - *AC:* Moving out of `DRAFT` stamps `department_id` and `manager_id`; attempting to revert a published task back to `DRAFT` is blocked (`409`).
+- **US-11 (Delete Task):** As a Recruit, I can delete my own task entry (with confirmation).
+  - *AC:* Deleted task is removed from lists, counts, and reports.
+- **US-12 (Filter & View Tasks):** As a Recruit, I can filter my tasks by date, category, and status; as a Manager, I can view and filter published tasks stamped with my `manager_id`; as an Admin, I can view and filter all published tasks.
+  - *AC:* `DRAFT` tasks never appear for Managers or Admins.
+
+### Epic 4 — Issue Log
+
+- **US-13 (Create & Publish Issue):** As a Recruit, I can log an issue or blocker in `DRAFT` or directly as `OPEN`/`IN_PROGRESS`/`RESOLVED` with date, title, description, severity, status, and optional resolution notes.
+  - *AC:* Publishing stamps `department_id` and `manager_id`; cannot revert to `DRAFT`.
+- **US-14 (Resolve Issue):** As a Recruit, when I mark an issue `RESOLVED`, I must provide `resolution_notes`.
+  - *AC:* Submitting `status = RESOLVED` with blank/missing `resolution_notes` returns `400`/`422` validation error.
+- **US-15 (Edit & Delete Issue):** As a Recruit, I can edit and delete my own issues.
+- **US-16 (Filter & View Issues):** As a Recruit, Manager, or Admin, I can filter issues by `status` and `severity` (scoped to own / assigned published / all published).
+
+### Epic 5 — Feedback Notes
+
+- **US-17 (Draft & Submit Feedback):** As a Recruit, I can draft feedback (`date`, `subject`, `type`, `details`) privately and submit it (`DRAFT` → `SUBMITTED`) when ready.
+  - *AC:* `SUBMITTED` stamps `department_id` and `manager_id` and cannot revert to `DRAFT`.
+- **US-18 (Edit & Delete Feedback):** As a Recruit, I can edit or delete my own feedback entries.
+- **US-19 (View Feedback):** As a Manager, I can read submitted feedback for my recruits; as an Admin, I can read all submitted feedback.
+
+### Epic 6 — Additional Notes
+
+- **US-20 (Create, Edit & Delete Notes):** As a Recruit, I can create free-form notes with `date`, `title`, `content`, and `tags` (defaulting to `PRIVATE`), and edit or delete them.
+- **US-21 (One-Way Share with Manager):** As a Recruit, I can share a `PRIVATE` note with my Manager via a **Share with Manager** button and confirmation prompt.
+  - *AC:* Sets `visibility = SHARED_WITH_MANAGER`, stamps `department_id` and `manager_id`, and displays a non-interactive "Shared with Manager" badge; cannot be reverted to `PRIVATE`.
+- **US-22 (View Shared Notes):** As a Manager or Admin, I can read `SHARED_WITH_MANAGER` notes within my scope; `PRIVATE` notes are never returned.
+
+### Epic 7 — Dashboard
+
+- **US-23 (Recruit Dashboard):** As a Recruit, I see summary counts across Tasks, Issues, Feedback, and Notes (with clear distinction for Drafts), task completion progress (`Completed / Total Published`), open issues count, and recent entries across all 4 categories.
+- **US-24 (Manager Dashboard):** As a Manager, I see aggregate summary counts, task completion progress, open issues at a glance, and recent entries across my assigned recruits' published/shared records, with a recruit filter dropdown.
+- **US-25 (Admin Dashboard):** As an Admin, I see organization-wide summary counts, task completion progress, open issues, recent published/shared entries (filterable by department/recruit), plus a Pending Users count linking to User Management.
+
+### Epic 8 — Reports (PDF & CSV)
+
+- **US-26 (Generate & Download Report):** As a Recruit (own data), Manager (one assigned recruit or all assigned recruits), or Admin (any recruit or all recruits), I can select a **date range** (`date_from` to `date_to`), **report type** (`TASKS`, `ISSUES`, `FEEDBACK`, or `COMBINED`), and **format** (`PDF` or `CSV`) and download the generated file.
+  - *AC:* `date_from <= date_to` is enforced; `COMBINED` includes Tasks, Issues, Feedback, and (optionally via checkbox) Shared Additional Notes.
+- **US-27 (Report Privacy & Scoping):** Generated reports strictly enforce role scoping and never include `DRAFT` or `PRIVATE` records in Manager or Admin reports (Recruits' own reports exclude `DRAFT`/`PRIVATE` by default, with an optional toggle to include their own drafts if desired).
+- **US-28 (Clean Output Format):** PDF reports include header metadata (report type, date range, scope/recruit, generated timestamp), summary totals, and formatted tables; CSV reports use UTF-8 with standard escaping and consistent column headers (for `COMBINED` CSV, includes an `entry_type` column).
+
+---
+
+## 5. UI Flows & Screen Inventory (V1)
+
+1. **Public Auth Screens:**
+   - `/login` — Email + password login; link to Sign Up.
+   - `/signup` — Name, email, password, confirm password; submits into `PENDING` state and redirects to `/account`.
+2. **Account / Profile (`/account`):**
+   - Accessible to all authenticated roles (including `PENDING`).
+   - Shows pending-activation banner for `PENDING` users; displays read-only role/department/manager; editable name & start date; Change Password form requiring current password.
+3. **Dashboard (`/dashboard`):**
+   - Summary stat cards (Tasks total/completed %, Open Issues, Feedback count, Notes count).
+   - Recent entries feed across all 4 categories with quick links.
+   - Manager/Admin recruit filter selector; Admin pending-users alert card.
+4. **Task Log (`/tasks`), Issue Log (`/issues`), Feedback (`/feedback`), Additional Notes (`/notes`):**
+   - Consistent list/table view with filter bar + "+ New" button (Recruit only).
+   - Clear `DRAFT` / `PRIVATE` visual badges for Recruits.
+   - One-way confirmation dialogs when publishing out of `DRAFT` (first time) and when clicking **Share with Manager** on a Note.
+   - Manager/Admin see read-only views with a recruit/department filter and no create/edit/delete controls.
+5. **Reports (`/reports`):**
+   - Form: Report Type (`Tasks`, `Issues`, `Feedback`, `Combined`), Date Range (`From` – `To`), Recruit selector (Manager: All My Recruits or specific recruit; Admin: All or specific recruit; Recruit: self), optional "Include Shared Notes" for Combined, Format buttons (**Download PDF** / **Download CSV**).
+6. **Admin User Management (`/admin/users`):**
+   - Filterable table of users (Pending filter tab for quick triage).
+   - Inline/modal edit for `role`, `department`, and (for Recruits) optional `manager` dropdown filtered to Managers in the chosen department, with helper text: *"Leave blank to auto-assign the manager with the fewest recruits in this department."*
+
+---
+
+## 6. Logical REST API Contract (V1)
+
+All endpoints except `/api/auth/signup` and `/api/auth/login` require authentication. All endpoints except `/api/auth/*` and `/api/account/*` return `403 Forbidden` for `PENDING` users.
+
+### Auth & Account
+- `POST /api/auth/signup` — Register new `PENDING` user (`name`, `email`, `password`)
+- `POST /api/auth/login` — Authenticate and issue session/token
+- `POST /api/auth/logout` — End session
+- `GET /api/account/me` — Current user profile, role, department, assigned manager
+- `PATCH /api/account/me` — Update own `name`, `start_date`
+- `POST /api/account/change-password` — Change password (`current_password`, `new_password`)
+
+### Reference Data
+- `GET /api/departments` — List active departments
+- `GET /api/task-categories` — List active task categories
+
+### Admin User Management (`ADMIN` only)
+- `GET /api/admin/users?role=&department_id=` — List users
+- `PATCH /api/admin/users/{id}` — Assign `role`, `department_id`, optional `manager_id` (triggers least-reports auto-assignment when `role == RECRUIT` and `manager_id` omitted)
+
+### Task Log
+- `GET /api/tasks?date=&date_from=&date_to=&category_id=&status=&recruit_id=`
+- `POST /api/tasks` (`RECRUIT` only)
+- `GET /api/tasks/{id}`
+- `PATCH /api/tasks/{id}` (`RECRUIT` owner only; rejects published → `DRAFT` with `409`)
+- `DELETE /api/tasks/{id}` (`RECRUIT` owner only)
+
+### Issue Log
+- `GET /api/issues?status=&severity=&date_from=&date_to=&recruit_id=`
+- `POST /api/issues` (`RECRUIT` only)
+- `GET /api/issues/{id}`
+- `PATCH /api/issues/{id}` (`RECRUIT` owner only; enforces `resolution_notes` on `RESOLVED`; rejects published → `DRAFT` with `409`)
+- `DELETE /api/issues/{id}` (`RECRUIT` owner only)
+
+### Feedback Notes
+- `GET /api/feedback?type=&status=&date_from=&date_to=&recruit_id=`
+- `POST /api/feedback` (`RECRUIT` only)
+- `GET /api/feedback/{id}`
+- `PATCH /api/feedback/{id}` (`RECRUIT` owner only; rejects `SUBMITTED` → `DRAFT` with `409`)
+- `DELETE /api/feedback/{id}` (`RECRUIT` owner only)
+
+### Additional Notes
+- `GET /api/notes?visibility=&tag=&date_from=&date_to=&recruit_id=`
+- `POST /api/notes` (`RECRUIT` only; created as `PRIVATE`)
+- `GET /api/notes/{id}`
+- `PATCH /api/notes/{id}` (`RECRUIT` owner only; does not change `visibility`)
+- `POST /api/notes/{id}/share` (`RECRUIT` owner only; one-way `PRIVATE` → `SHARED_WITH_MANAGER`, stamps `department_id` & `manager_id`)
+- `DELETE /api/notes/{id}` (`RECRUIT` owner only)
+
+### Dashboard & Reports
+- `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, open issues count, recent entries across all 4 categories
+- `GET /api/reports/export?type=TASKS|ISSUES|FEEDBACK|COMBINED&format=PDF|CSV&date_from=&date_to=&recruit_id=&include_notes=` — Streams downloadable PDF or CSV with proper `Content-Type` and `Content-Disposition` headers
+
+### Standard Error Contract
+- Consistent JSON envelope: `{ "error": { "code": "...", "message": "...", "details": [...] } }`
+- Status codes: `400`/`422` validation failure, `401` unauthenticated, `403` forbidden (role/scope violation), `404` resource not found (or private to another user), `409` state conflict (e.g., reverting to `DRAFT`, demoting last Admin, duplicate email).
+
+---
+
+## 7. Non-Functional Requirements (V1)
+
+- **Responsive Web UI:** Usable on desktop, tablet, and mobile viewports.
+- **Persistence:** All data persisted in a relational database with schema migrations and referential integrity.
+- **Security:** Passwords hashed with a strong slow hash (e.g., bcrypt/Argon2); server-side authorization and privacy filtering enforced on every endpoint; CSRF/XSS/SQLi protections; CSV formula-injection neutralization on exports.
+- **Testability & Clean Separation:** Seed script for initial Admin, departments, and task categories; deterministic behavior for auto-assignment and report generation.
+
+---
+
+## 8. V2 Roadmap & Step 3 Extension Backlog
+
+The PDF brief requires building **at least two extensions** in Step 3 once the V1 core app is working. The agreed backlog below is grouped by theme so we can select our Step 3 extensions cleanly after V1:
+
+### A. Security, Identity & Admin Governance
+1. **Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.
+2. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
+3. **TOTP Two-Factor Authentication (2FA):** Optional by default, configurable as mandatory by Admin; users can enroll/unenroll multiple authenticator devices (at least one required if mandatory) with recovery codes; Admins can unenroll users; changing password or unenrolling requires TOTP or recovery code verification.
+
+### B. Organization & Master-Data Evolution
+4. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
+5. **Recruit Transfers & Per-Record Manager Transfer:** Admin support for moving a recruit across departments/managers, plus a per-record **"Transfer to New Manager"** action on individual published/shared records.
+
+### C. Work Management & Collaboration
+6. **Link Issues to Tasks:** Optional `task_id` reference on Issues (allowing both task-specific blockers and general onboarding issues).
+7. **Comments on Tasks & Issues:** Threaded discussion between Recruit and Manager on published tasks and issues.
+8. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
+9. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
+10. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
+11. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
+12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
+
+### D. Discovery, Analytics & Additional Reports
+13. **Additional Management Reports (PDF & CSV):**
+    - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
+    - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
+    - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
+    - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
+14. **Global Search & Tag Filtering:** Cross-entity keyword search and tag-based filtering.
+15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
+16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
