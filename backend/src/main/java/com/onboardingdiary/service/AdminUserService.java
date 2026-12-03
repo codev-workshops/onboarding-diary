@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.FeedbackStatus;
@@ -24,8 +25,6 @@ import com.onboardingdiary.repository.IssueRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +52,7 @@ public class AdminUserService {
     private static final List<NoteStatus> OPEN_NOTE_STATUSES = List.of(NoteStatus.SHARED_WITH_MANAGER);
 
     private final UserRepository userRepository;
+    private final BusinessTime businessTime;
     private final DepartmentRepository departmentRepository;
     private final TaskRepository taskRepository;
     private final IssueRepository issueRepository;
@@ -230,7 +230,7 @@ public class AdminUserService {
                 : user;
 
         target.setAccountStatus(AccountStatus.DISABLED);
-        target.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(1));
+        target.setTokensValidAfter(businessTime.now().plusMillis(1));
         User saved = userRepository.saveAndFlush(target);
         return toAdminUserResponse(saved);
     }

@@ -74,6 +74,9 @@ const usersFixture: AdminUserItem[] = [
 ];
 
 const server = setupServer(
+  http.get('/api/admin/notifications', () =>
+    HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0, first: true, last: true }),
+  ),
   http.get('/api/departments', () =>
     HttpResponse.json([{ id: '10000000-0000-0000-0000-000000000001', code: 'ENGINEERING', name: 'Engineering' }]),
   ),

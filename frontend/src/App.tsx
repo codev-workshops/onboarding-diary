@@ -9,6 +9,7 @@ import { LoginPage } from './features/auth/LoginPage';
 import { SignupPage } from './features/auth/SignupPage';
 import { AccountPage } from './features/account/AccountPage';
 import { ManageUsersPage } from './features/admin/ManageUsersPage';
+import { NotificationsPage } from './features/admin/NotificationsPage';
 import { TaskLogPage } from './features/tasks/TaskLogPage';
 import { TaskDetailPage } from './features/tasks/TaskDetailPage';
 import { IssueLogPage } from './features/issues/IssueLogPage';
@@ -70,6 +71,7 @@ export function AppRoutes() {
 
           <Route element={<RequireRole allowedRoles={['ADMIN']} />}>
             <Route path="/admin/users" element={<ManageUsersPage />} />
+            <Route path="/admin/notifications" element={<NotificationsPage />} />
           </Route>
         </Route>
       </Route>

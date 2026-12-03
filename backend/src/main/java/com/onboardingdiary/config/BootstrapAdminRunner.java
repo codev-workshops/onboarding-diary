@@ -6,7 +6,6 @@ import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.UserRepository;
-import java.time.Instant;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +25,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
     private final UserRepository userRepository;
     private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
+    private final BusinessTime businessTime;
 
     @Value("${app.bootstrap.admin.email:}")
     private String adminEmail;
@@ -60,7 +60,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
         admin.setRole(UserRole.ADMIN);
         admin.setAccountStatus(AccountStatus.ACTIVE);
         admin.setDepartment(generalDept);
-        admin.setTokensValidAfter(Instant.now());
+        admin.setTokensValidAfter(businessTime.now());
 
         userRepository.save(admin);
         log.info("Bootstrapped initial ADMIN user: {}", admin.getEmail());

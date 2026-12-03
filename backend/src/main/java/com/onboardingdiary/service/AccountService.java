@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.dto.AuthResponse;
 import com.onboardingdiary.dto.ChangePasswordRequest;
@@ -13,7 +14,6 @@ import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.JwtService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final UserRepository userRepository;
+    private final BusinessTime businessTime;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final UserMapper userMapper;
@@ -68,7 +69,7 @@ public class AccountService {
             throw new BadRequestException("INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
         }
 
-        Instant newCutoff = Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(1);
+        Instant newCutoff = businessTime.now().plusMillis(1);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setTokensValidAfter(newCutoff);
 
@@ -81,7 +82,7 @@ public class AccountService {
     public void revokeSessions(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(1));
+        user.setTokensValidAfter(businessTime.now().plusMillis(1));
         userRepository.saveAndFlush(user);
     }
 }
