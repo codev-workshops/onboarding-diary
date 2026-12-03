@@ -62,6 +62,24 @@ export function AuthProvider({
   }, [clearSession]);
 
   useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'onboarding_diary_jwt') {
+        return;
+      }
+      if (!event.newValue) {
+        setToken(null);
+        setUser(null);
+        return;
+      }
+      setToken(event.newValue);
+      setIsLoading(true);
+      void refreshProfile();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [refreshProfile]);
+
+  useEffect(() => {
     if (token && !user) {
       void refreshProfile();
     } else {
