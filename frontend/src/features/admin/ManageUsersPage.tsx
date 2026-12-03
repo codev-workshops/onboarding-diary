@@ -88,16 +88,39 @@ export function ManageUsersPage() {
   const [disableError, setDisableError] = useState<string | null>(null);
   const [submittingDisable, setSubmittingDisable] = useState(false);
 
-  const loadReferenceAndManagers = useCallback(async () => {
+  const loadDepartments = useCallback(async () => {
     try {
-      const [depts, mgrPage] = await Promise.all([
-        listDepartments(),
-        listAdminUsers({ role: ['MANAGER'], status: ['ACTIVE'], page: 0, size: 100 }),
-      ]);
+      const depts = await listDepartments();
       setDepartments(depts);
-      setActiveManagers(mgrPage.content);
     } catch {
       // Errors surfaced on main table load
+    }
+  }, []);
+
+  const loadManagersForDepartment = useCallback(async (deptId: string | null | undefined) => {
+    if (!deptId) {
+      setActiveManagers([]);
+      return;
+    }
+    try {
+      const collected: AdminUserItem[] = [];
+      let nextPage = 0;
+      let isLast = false;
+      while (!isLast) {
+        const res = await listAdminUsers({
+          role: ['MANAGER'],
+          status: ['ACTIVE'],
+          department_id: deptId,
+          page: nextPage,
+          size: 100,
+        });
+        collected.push(...res.content);
+        isLast = res.last;
+        nextPage += 1;
+      }
+      setActiveManagers(collected);
+    } catch {
+      setActiveManagers([]);
     }
   }, []);
 
@@ -122,8 +145,8 @@ export function ManageUsersPage() {
   }, [query, roles, statuses, departmentId, page, size]);
 
   useEffect(() => {
-    void loadReferenceAndManagers();
-  }, [loadReferenceAndManagers]);
+    void loadDepartments();
+  }, [loadDepartments]);
 
   useEffect(() => {
     void loadUsers();
@@ -136,6 +159,7 @@ export function ManageUsersPage() {
     setEditManagerId(user.managerId ?? '');
     setEditError(null);
     setEditConflict(false);
+    void loadManagersForDepartment(user.departmentId);
   };
 
   const eligibleManagersForEdit = activeManagers.filter(
@@ -159,7 +183,7 @@ export function ManageUsersPage() {
         version: editingUser.version,
       });
       setEditingUser(null);
-      await Promise.all([loadUsers(), loadReferenceAndManagers()]);
+      await loadUsers();
     } catch (err) {
       if (
         axios.isAxiosError<ApiErrorEnvelope>(err) &&
@@ -177,6 +201,9 @@ export function ManageUsersPage() {
     setDisablingUser(user);
     setReplacementManagerId('');
     setDisableError(null);
+    if (user.role === 'MANAGER' && user.activeReportCount > 0) {
+      void loadManagersForDepartment(user.departmentId);
+    }
   };
 
   const eligibleReplacements = activeManagers.filter(
@@ -201,7 +228,7 @@ export function ManageUsersPage() {
         replacementManagerId: replacementManagerId || null,
       });
       setDisablingUser(null);
-      await Promise.all([loadUsers(), loadReferenceAndManagers()]);
+      await loadUsers();
     } catch (err) {
       setDisableError(extractErrorMessage(err, 'Failed to disable user.'));
     } finally {
@@ -213,7 +240,7 @@ export function ManageUsersPage() {
     setPageError(null);
     try {
       await enableAdminUser(user.id, { version: user.version });
-      await Promise.all([loadUsers(), loadReferenceAndManagers()]);
+      await loadUsers();
     } catch (err) {
       setPageError(extractErrorMessage(err, 'Failed to enable user.'));
     }
@@ -430,8 +457,10 @@ export function ManageUsersPage() {
                 label="Department"
                 value={editDepartmentId}
                 onChange={(e) => {
-                  setEditDepartmentId(e.target.value);
+                  const nextDept = e.target.value;
+                  setEditDepartmentId(nextDept);
                   setEditManagerId('');
+                  void loadManagersForDepartment(nextDept);
                 }}
               >
                 <MenuItem value="">None</MenuItem>
