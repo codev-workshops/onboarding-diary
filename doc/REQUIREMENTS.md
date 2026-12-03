@@ -248,9 +248,9 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 ### Epic 7 — Dashboard
 
-- **US-23 (Recruit Dashboard):** As a Recruit, I see summary counts across Tasks, Issues, Feedback, and Notes (with clear distinction for Drafts), task completion progress (`Completed / Total Published`), open issues count, and recent entries across all 4 categories.
-- **US-24 (Manager Dashboard):** As a Manager, I see aggregate summary counts, task completion progress, open issues at a glance, and recent entries across my assigned recruits' published/shared records, with a recruit filter dropdown.
-- **US-25 (Admin Dashboard):** As an Admin, I see organization-wide summary counts, task completion progress, open issues, recent published/shared entries (filterable by department/recruit), plus a Pending Users count linking to User Management.
+- **US-23 (Recruit Dashboard):** As a Recruit, I see summary counts across Tasks, Issues, Feedback, and Notes (with clear distinction for Drafts), task completion progress (`Completed / Total Published`), task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues count with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), and recent entries across all 4 categories.
+- **US-24 (Manager Dashboard):** As a Manager, I see aggregate summary counts, task completion progress, task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues at a glance with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), and recent entries across my assigned recruits' published/shared records, with a recruit filter dropdown.
+- **US-25 (Admin Dashboard):** As an Admin, I see organization-wide summary counts, task completion progress, task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), recent published/shared entries (filterable by department/recruit), plus a Pending Users count linking to User Management.
 
 ### Epic 8 — Reports (PDF & CSV)
 
@@ -270,7 +270,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
    - Accessible to all authenticated roles (including `PENDING`).
    - Shows pending-activation banner for `PENDING` users; displays read-only role/department/manager; editable name & start date; Change Password form requiring current password.
 3. **Dashboard (`/dashboard`):**
-   - Summary stat cards (Tasks total/completed %, Open Issues, Feedback count, Notes count).
+   - Summary stat cards (Tasks total/completed % + counts by priority `LOW` / `MEDIUM` / `HIGH`, Open Issues total + counts by severity `LOW` / `MEDIUM` / `HIGH` / `CRITICAL`, Feedback count, Notes count).
    - Recent entries feed across all 4 categories with quick links.
    - Manager/Admin recruit filter selector; Admin pending-users alert card.
 4. **Task Log (`/tasks`), Issue Log (`/issues`), Feedback (`/feedback`), Additional Notes (`/notes`):**
@@ -341,7 +341,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `DELETE /api/notes/{id}` (`RECRUIT` owner only; `PRIVATE` only — returns `409` if `SHARED_WITH_MANAGER` or `CLOSED`)
 
 ### Dashboard & Reports
-- `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, open issues count, recent entries across all 4 categories
+- `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, task counts by priority (`LOW`/`MEDIUM`/`HIGH`), open issues count & breakdown by severity (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), recent entries across all 4 categories
 - `GET /api/reports/export?type=TASKS|ISSUES|FEEDBACK|COMBINED&format=PDF|CSV&date_from=&date_to=&recruit_id=&include_notes=` — Streams downloadable PDF or CSV with proper `Content-Type` and `Content-Disposition` headers
 
 ### Standard Error Contract
