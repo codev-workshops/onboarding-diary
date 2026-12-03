@@ -14,6 +14,7 @@ import com.onboardingdiary.domain.AdminNotification;
 import com.onboardingdiary.domain.AdminNotificationType;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.AuditEventRepository;
 import com.onboardingdiary.repository.AdminNotificationRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.service.AdminNotificationService;
@@ -50,6 +51,9 @@ class AdminNotificationIntegrationTest {
     private AdminNotificationRepository notificationRepository;
 
     @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    @Autowired
     private AdminNotificationService notificationService;
 
     @Autowired
@@ -63,6 +67,7 @@ class AdminNotificationIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        auditEventRepository.deleteAll();
         notificationRepository.deleteAll();
     }
 

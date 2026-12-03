@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueStatus;
 import com.onboardingdiary.domain.Task;
@@ -30,6 +31,7 @@ public class TaskBlockingService {
     private final TaskRepository taskRepository;
     private final IssueRepository issueRepository;
     private final TaskIssueLinkRepository linkRepository;
+    private final AuditRecorder auditRecorder;
 
     /** Locks every issue linked to the task, in id order, before the task itself is locked. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -56,30 +58,37 @@ public class TaskBlockingService {
         return hasOpenIssue(taskId) ? TaskStatus.BLOCKED : TaskStatus.TODO;
     }
 
-    /** Re-evaluates one already-locked task. Returns true when its status changed. */
+    /**
+     * Re-evaluates one already-locked task. Returns true when its status changed; the automatic change is recorded
+     * in the task's history under the user whose request triggered it.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean recompute(Task task) {
+    public boolean recompute(Task task, UUID actorId) {
         TaskStatus status = task.getStatus();
         boolean open = hasOpenIssue(task.getId());
+        TaskStatus target = null;
         if (open && (status == TaskStatus.TODO || status == TaskStatus.IN_PROGRESS)) {
-            task.setStatus(TaskStatus.BLOCKED);
-            return true;
+            target = TaskStatus.BLOCKED;
+        } else if (!open && status == TaskStatus.BLOCKED) {
+            target = TaskStatus.IN_PROGRESS;
         }
-        if (!open && status == TaskStatus.BLOCKED) {
-            task.setStatus(TaskStatus.IN_PROGRESS);
-            return true;
+        if (target == null) {
+            return false;
         }
-        return false;
+        task.setStatus(target);
+        auditRecorder.record(DiaryEntityType.TASK, task.getId(), actorId, false, AuditRecorder.STATUS,
+                AuditRecorder.label(status), AuditRecorder.label(target));
+        return true;
     }
 
     /** After an (already locked) issue resolves or loses links: locks and re-evaluates its tasks in id order. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recomputeTasksOf(UUID issueId) {
+    public void recomputeTasksOf(UUID issueId, UUID actorId) {
         List<UUID> taskIds = linkRepository.findTaskIdsByIssueId(issueId);
         if (taskIds.isEmpty()) {
             return;
         }
-        taskRepository.findAllByIdForUpdate(taskIds).forEach(this::recompute);
+        taskRepository.findAllByIdForUpdate(taskIds).forEach(task -> recompute(task, actorId));
         taskRepository.flush();
     }
 }

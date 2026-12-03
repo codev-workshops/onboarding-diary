@@ -19,6 +19,7 @@ import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.AuditEventRepository;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.TaskRepository;
@@ -51,6 +52,7 @@ class ReferenceDataAdminIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
+    @Autowired private AuditEventRepository auditEventRepository;
     @Autowired private DepartmentRepository departmentRepository;
     @Autowired private TaskCategoryRepository taskCategoryRepository;
     @Autowired private TaskRepository taskRepository;
@@ -67,6 +69,7 @@ class ReferenceDataAdminIntegrationTest {
     /** Shared in-memory DB: remove everything this class created so other suites see only seed data. */
     @AfterEach
     void cleanUp() {
+        auditEventRepository.deleteAll();
         taskRepository.findAll().stream()
                 .filter(t -> t.getTitle().startsWith(PREFIX))
                 .forEach(taskRepository::delete);

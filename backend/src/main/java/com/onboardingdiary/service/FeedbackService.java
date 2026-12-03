@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +58,7 @@ public class FeedbackService {
     private final FeedbackCsvExporter feedbackCsvExporter;
     private final CommentRepository commentRepository;
     private final DiaryChildCleaner childCleaner;
+    private final AuditRecorder auditRecorder;
 
     @Transactional(readOnly = true)
     public PageResponse<FeedbackResponse> listFeedback(
@@ -156,6 +158,8 @@ public class FeedbackService {
         }
 
         Feedback saved = feedbackRepository.saveAndFlush(feedback);
+        auditRecorder.created(DiaryEntityType.FEEDBACK, saved.getId(), currentUser.id(),
+                !initialStatus.isPublished(), saved.getSubject());
         return toResponse(saved);
     }
 
@@ -166,6 +170,7 @@ public class FeedbackService {
             UpdateFeedbackRequest request
     ) {
         Feedback feedback = loadOwnedMutableFeedback(currentUser, feedbackId, request.version());
+        Map<String, String> before = AuditRecorder.snapshot(feedback);
 
         if (request.entryDate() != null) {
             feedback.setEntryDate(request.entryDate());
@@ -191,8 +196,7 @@ public class FeedbackService {
             applyTransition(currentUser, feedback, request.status());
         }
 
-        Feedback saved = feedbackRepository.saveAndFlush(feedback);
-        return toResponse(saved);
+        return toResponse(saveAudited(currentUser, feedback, before));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -202,9 +206,9 @@ public class FeedbackService {
             VersionActionRequest request
     ) {
         Feedback feedback = loadOwnedMutableFeedback(currentUser, feedbackId, request.version());
+        Map<String, String> before = AuditRecorder.snapshot(feedback);
         applyTransition(currentUser, feedback, FeedbackStatus.CLOSED);
-        Feedback saved = feedbackRepository.saveAndFlush(feedback);
-        return toResponse(saved);
+        return toResponse(saveAudited(currentUser, feedback, before));
     }
 
     /** Manager "Acknowledge & close" with an optional comment in the same transaction (US-61). */
@@ -225,12 +229,16 @@ public class FeedbackService {
                     "This feedback was modified by another session. Please reload and try again."
             );
         }
+        Map<String, String> before = AuditRecorder.snapshot(feedback);
         if (request.comment() != null && !request.comment().isBlank()) {
+            String body = CommentService.body(request.comment());
             commentRepository.save(CommentService.newComment(DiaryEntityType.FEEDBACK, feedbackId,
-                    userRepository.getReferenceById(currentUser.id()), CommentService.body(request.comment())));
+                    userRepository.getReferenceById(currentUser.id()), body));
+            auditRecorder.record(DiaryEntityType.FEEDBACK, feedbackId, currentUser.id(), false,
+                    AuditRecorder.COMMENT, null, body);
         }
         applyTransition(currentUser, feedback, FeedbackStatus.CLOSED);
-        return toResponse(feedbackRepository.saveAndFlush(feedback));
+        return toResponse(saveAudited(currentUser, feedback, before));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -276,6 +284,13 @@ public class FeedbackService {
             );
         }
         return feedback;
+    }
+
+    private Feedback saveAudited(AuthenticatedUser currentUser, Feedback feedback, Map<String, String> before) {
+        Feedback saved = feedbackRepository.saveAndFlush(feedback);
+        auditRecorder.changes(DiaryEntityType.FEEDBACK, saved.getId(), currentUser.id(),
+                !saved.getStatus().isPublished(), before, AuditRecorder.snapshot(saved));
+        return saved;
     }
 
     private void applyTransition(AuthenticatedUser currentUser, Feedback feedback, FeedbackStatus targetStatus) {

@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +62,7 @@ public class AdditionalNoteService {
     private final AdditionalNoteCsvExporter noteCsvExporter;
     private final CommentRepository commentRepository;
     private final DiaryChildCleaner childCleaner;
+    private final AuditRecorder auditRecorder;
     private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
@@ -148,6 +150,7 @@ public class AdditionalNoteService {
         note.setTags(normalizeTags(request.tags()));
 
         AdditionalNote saved = noteRepository.saveAndFlush(note);
+        auditRecorder.created(DiaryEntityType.NOTE, saved.getId(), currentUser.id(), true, saved.getTitle());
         return toResponse(saved);
     }
 
@@ -158,9 +161,9 @@ public class AdditionalNoteService {
             UpdateAdditionalNoteRequest request
     ) {
         AdditionalNote note = loadOwnedMutableNote(currentUser, noteId, request.version());
+        Map<String, String> before = AuditRecorder.snapshot(note);
         applyContentUpdates(note, request);
-        AdditionalNote saved = noteRepository.saveAndFlush(note);
-        return toResponse(saved);
+        return toResponse(saveAudited(currentUser, note, before));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -170,10 +173,10 @@ public class AdditionalNoteService {
             UpdateAdditionalNoteRequest request
     ) {
         AdditionalNote note = loadOwnedMutableNote(currentUser, noteId, request.version());
+        Map<String, String> before = AuditRecorder.snapshot(note);
         applyContentUpdates(note, request);
         applyTransition(currentUser, note, NoteStatus.SHARED_WITH_MANAGER);
-        AdditionalNote saved = noteRepository.saveAndFlush(note);
-        return toResponse(saved);
+        return toResponse(saveAudited(currentUser, note, before));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -183,10 +186,10 @@ public class AdditionalNoteService {
             UpdateAdditionalNoteRequest request
     ) {
         AdditionalNote note = loadOwnedMutableNote(currentUser, noteId, request.version());
+        Map<String, String> before = AuditRecorder.snapshot(note);
         applyContentUpdates(note, request);
         applyTransition(currentUser, note, NoteStatus.CLOSED);
-        AdditionalNote saved = noteRepository.saveAndFlush(note);
-        return toResponse(saved);
+        return toResponse(saveAudited(currentUser, note, before));
     }
 
     /** Manager "Acknowledge & close" on a Shared Note with an optional comment (US-61). */
@@ -207,12 +210,23 @@ public class AdditionalNoteService {
                     "This note was modified by another session. Please reload and try again."
             );
         }
+        Map<String, String> before = AuditRecorder.snapshot(note);
         if (request.comment() != null && !request.comment().isBlank()) {
+            String body = CommentService.body(request.comment());
             commentRepository.save(CommentService.newComment(DiaryEntityType.NOTE, noteId,
-                    userRepository.getReferenceById(currentUser.id()), CommentService.body(request.comment())));
+                    userRepository.getReferenceById(currentUser.id()), body));
+            auditRecorder.record(DiaryEntityType.NOTE, noteId, currentUser.id(), false,
+                    AuditRecorder.COMMENT, null, body);
         }
         applyTransition(currentUser, note, NoteStatus.CLOSED);
-        return toResponse(noteRepository.saveAndFlush(note));
+        return toResponse(saveAudited(currentUser, note, before));
+    }
+
+    private AdditionalNote saveAudited(AuthenticatedUser currentUser, AdditionalNote note, Map<String, String> before) {
+        AdditionalNote saved = noteRepository.saveAndFlush(note);
+        auditRecorder.changes(DiaryEntityType.NOTE, saved.getId(), currentUser.id(),
+                !saved.getStatus().isShared(), before, AuditRecorder.snapshot(saved));
+        return saved;
     }
 
     @Transactional(rollbackFor = Exception.class)

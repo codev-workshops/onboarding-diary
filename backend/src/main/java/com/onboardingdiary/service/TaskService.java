@@ -34,6 +34,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -68,6 +69,7 @@ public class TaskService {
     private final TaskIssueLinkRepository linkRepository;
     private final CommentRepository commentRepository;
     private final DiaryChildCleaner childCleaner;
+    private final AuditRecorder auditRecorder;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -205,7 +207,10 @@ public class TaskService {
             task.setDepartment(assignee.getDepartment());
             task.setManager(assignee.getManager());
         }
-        return taskRepository.saveAndFlush(task);
+        Task saved = taskRepository.saveAndFlush(task);
+        auditRecorder.created(DiaryEntityType.TASK, saved.getId(), creator.getId(),
+                !initialStatus.isPublished(), saved.getTitle());
+        return saved;
     }
 
     // READ COMMITTED: the blocking recompute must see links and issues committed by concurrent requests.
@@ -239,6 +244,7 @@ public class TaskService {
             throw new ForbiddenException("TASK_FIELD_NOT_EDITABLE", "Only the task creator can edit its details.");
         }
         boolean changesStatus = request.status() != null && request.status() != task.getStatus();
+        Map<String, String> before = AuditRecorder.snapshot(task);
         if (changesStatus && !permissionPolicy.canChangeStatus(currentUser, task)) {
             throw new ForbiddenException("TASK_STATUS_NOT_EDITABLE", "Only the assigned recruit can change the task status.");
         }
@@ -296,6 +302,8 @@ public class TaskService {
         }
 
         Task saved = taskRepository.saveAndFlush(task);
+        auditRecorder.changes(DiaryEntityType.TASK, saved.getId(), currentUser.id(), !saved.getStatus().isPublished(),
+                before, AuditRecorder.snapshot(saved));
         return toDetailResponse(saved);
     }
 

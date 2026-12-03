@@ -1,0 +1,62 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-audit-events
+      author: onboarding-diary
+      comment: Append-only field-level history of Tasks, Issues, Feedback and Notes (US-62). Polymorphic parent, cleaned up by DiaryChildCleaner (ADR-27).
+      changes:
+        - createTable:
+            tableName: audit_events
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_audit_events
+              - column:
+                  name: entity_type
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entity_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_audit_events_actor
+                    references: users(id)
+              - column:
+                  name: occurred_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: field
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: old_value
+                  type: clob
+              - column:
+                  name: new_value
+                  type: clob
+              - column:
+                  name: draft
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: audit_events
+            indexName: idx_audit_events_entity
+            columns:
+              - column: { name: entity_type }
+              - column: { name: entity_id }
+              - column: { name: occurred_at }

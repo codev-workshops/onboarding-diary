@@ -83,6 +83,10 @@ const tasksFixture: TaskItem[] = [
 ];
 
 const server = setupServer(
+  http.get('/api/tasks/:id/history', () =>
+    HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true }),
+  ),
+  http.get('/api/tasks/:id/comments', () => HttpResponse.json([])),
   http.get('/api/task-categories', () =>
     HttpResponse.json([{ id: 'cat-1', code: 'ENVIRONMENT_SETUP', name: 'Environment Setup' }]),
   ),

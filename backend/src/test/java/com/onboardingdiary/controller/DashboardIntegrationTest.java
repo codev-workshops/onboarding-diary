@@ -23,6 +23,7 @@ import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.AuditEventRepository;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
@@ -60,6 +61,9 @@ class DashboardIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    @Autowired
     private DepartmentRepository departmentRepository;
 
     @Autowired
@@ -90,6 +94,7 @@ class DashboardIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        auditEventRepository.deleteAll();
         taskRepository.deleteAll();
         issueRepository.deleteAll();
         feedbackRepository.deleteAll();
