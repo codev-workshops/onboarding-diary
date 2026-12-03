@@ -30,7 +30,7 @@ Core principles:
 | **ADR-04** | **UUID primary keys across all entities** | Avoids auto-increment dialect quirks, prevents ID enumeration in REST URLs, and simplifies future data merges. Because UUIDs are non-sequential, the least-reports Manager auto-assignment tie-breaker selects whichever tied Manager the query returns first. |
 | **ADR-05** | **JWT + DB-backed `account_status` & `tokens_valid_after` validation** | Every authenticated request validates the JWT signature/expiry **and** loads the user's `account_status`, `role`, and `tokens_valid_after` from the DB. This gives immediate session revocation on Admin disablement, password change, logout, or user-triggered "Sign out all sessions" — with zero Redis/session-store overhead. |
 | **ADR-06** | **Strict Entity ↔ DTO separation & service-layer state machines** | Prevents over-posting (`role`, `owner_id`, `manager_id` cannot be tampered with) and guarantees consistent `409 Conflict` / `400 Bad Request` enforcement regardless of client. |
-| **ADR-07** | **CSV-only exports in V1 via Apache Commons CSV (PDF in V2)** | The original brief requests *"Download as PDF or CSV"*. CSV fits tabular onboarding logs natively, avoids PDF layout dependencies in V1, and includes CSV formula-injection neutralization. A `PdfReportWriter` can be plugged into the same presentation-layer Export Engine in V2. |
+| **ADR-07** | **CSV-only exports via Apache Commons CSV (no PDF for tabular reports)** | The original brief requests *"Download as PDF or CSV"*. CSV fits tabular onboarding logs natively and includes CSV formula-injection neutralization. **Policy:** No PDF reports will be built until a specific future report genuinely requires formatting/layout that CSV cannot support (tabular PDFs add layout overhead without adding value over CSV). |
 | **ADR-08** | **Single-call transactional REST API (no client-side orchestration)** | Every state-changing REST endpoint executes inside one `@Transactional` service method; every atomic user action (e.g., manager disable + handover, role activation + auto-assignment/auto-claim, issue update + resolve) is exposed as a single endpoint so partial failures roll back completely. |
 
 ---
@@ -492,7 +492,7 @@ Every error response uses one consistent JSON shape:
 - `include_drafts` is honored only for `RECRUIT` exports (ignored for `MANAGER`/`ADMIN`; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
 - **CSV Writer (Apache Commons CSV):** UTF-8 with standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
 - Sets `Content-Type: text/csv; charset=UTF-8` and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.csv"`.
-- *(PDF export can be added in V2 by plugging a `PdfReportWriter` into the same presentation-layer renderer without touching Domain Services.)*
+- *(No PDF writer is planned until a future report requires formatting/layout that CSV cannot support; if that need arises, a writer can plug into the same presentation-layer Export Engine without touching Domain Services.)*
 
 ---
 

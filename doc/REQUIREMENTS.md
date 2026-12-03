@@ -386,8 +386,8 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports
-13. **PDF Export Format & Additional Management Reports (PDF & CSV):**
-    - Branded PDF report generation alongside CSV for all V1 and V2 reports
+13. **Additional Management Reports (CSV; PDF only if layout requires it):**
+    - *(No PDF reports until a specific report requires formatting/layout that CSV cannot support)*
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
     - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
     - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
