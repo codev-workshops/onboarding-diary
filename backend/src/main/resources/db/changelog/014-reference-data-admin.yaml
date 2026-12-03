@@ -1,0 +1,93 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-reference-data-admin
+      author: onboarding-diary
+      changes:
+        - addColumn:
+            tableName: departments
+            columns:
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+        - addColumn:
+            tableName: task_categories
+            columns:
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+        - update:
+            tableName: departments
+            columns:
+              - column:
+                  name: updated_at
+                  valueComputed: created_at
+        - update:
+            tableName: task_categories
+            columns:
+              - column:
+                  name: updated_at
+                  valueComputed: created_at
+        - addNotNullConstraint:
+            tableName: departments
+            columnName: updated_at
+            columnDataType: timestamp(6)
+        - addNotNullConstraint:
+            tableName: task_categories
+            columnName: updated_at
+            columnDataType: timestamp(6)
+        - addColumn:
+            tableName: departments
+            columns:
+              - column:
+                  name: name_key
+                  type: varchar(200)
+        - addColumn:
+            tableName: task_categories
+            columns:
+              - column:
+                  name: name_key
+                  type: varchar(200)
+        - update:
+            tableName: departments
+            columns:
+              - column:
+                  name: name_key
+                  valueComputed: LOWER(name)
+        - update:
+            tableName: task_categories
+            columns:
+              - column:
+                  name: name_key
+                  valueComputed: CONCAT(COALESCE(department_id, 'GLOBAL'), CONCAT(':', LOWER(name)))
+        - addNotNullConstraint:
+            tableName: departments
+            columnName: name_key
+            columnDataType: varchar(200)
+        - addNotNullConstraint:
+            tableName: task_categories
+            columnName: name_key
+            columnDataType: varchar(200)
+        - addUniqueConstraint:
+            tableName: departments
+            columnNames: name_key
+            constraintName: uk_departments_name_key
+        - addUniqueConstraint:
+            tableName: task_categories
+            columnNames: name_key
+            constraintName: uk_task_categories_name_key

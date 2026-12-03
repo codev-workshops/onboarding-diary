@@ -34,6 +34,7 @@ import {
   type RecruitOption,
   type ReferenceItem,
 } from '../../api/adminApi';
+import { ReferenceOption } from '../../components/ReferenceOption';
 import {
   createTask,
   downloadTasksCsv,
@@ -126,6 +127,7 @@ export function TaskLogPage() {
     : ALL_STATUS_OPTIONS.filter((o) => o.value !== 'DRAFT');
 
   const [categories, setCategories] = useState<ReferenceItem[]>([]);
+  const [filterCategories, setFilterCategories] = useState<ReferenceItem[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -165,6 +167,9 @@ export function TaskLogPage() {
       .catch(() => {
         // Surfaced if needed
       });
+    listTaskCategories(true)
+      .then(setFilterCategories)
+      .catch(() => setFilterCategories([]));
   }, []);
 
   const loadTasks = useCallback(async () => {
@@ -334,9 +339,9 @@ export function TaskLogPage() {
               }}
             >
               <MenuItem value="">All Categories</MenuItem>
-              {categories.map((c) => (
+              {filterCategories.map((c) => (
                 <MenuItem key={c.id} value={c.id}>
-                  {c.name}
+                  <ReferenceOption name={c.name} active={c.active} />
                 </MenuItem>
               ))}
             </Select>

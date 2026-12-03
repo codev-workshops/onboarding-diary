@@ -117,7 +117,7 @@ class ReportIntegrationTest {
                 .filter(d -> !d.getId().equals(engineering.getId()))
                 .findFirst()
                 .orElseThrow();
-        category = taskCategoryRepository.findAll().get(0);
+        category = taskCategoryRepository.findByCode("TRAINING").orElseThrow();
 
         manager = createUser("Maya Manager", "maya.rep@example.com", UserRole.MANAGER, engineering, null);
         otherManager = createUser("Omar Manager", "omar.rep@example.com", UserRole.MANAGER, otherDepartment, null);

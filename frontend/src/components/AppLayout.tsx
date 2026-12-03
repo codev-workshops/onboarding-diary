@@ -25,6 +25,8 @@ import NotesIcon from '@mui/icons-material/Description';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import PeopleIcon from '@mui/icons-material/People';
 import NotificationsIcon from '@mui/icons-material/Notifications';
+import ApartmentIcon from '@mui/icons-material/Apartment';
+import CategoryIcon from '@mui/icons-material/Category';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuth } from '../auth/AuthContext';
@@ -110,6 +112,8 @@ export function AppLayout() {
           path: '/admin/users',
           icon: <PeopleIcon fontSize="small" />,
         },
+        { label: 'Departments', path: '/admin/departments', icon: <ApartmentIcon fontSize="small" /> },
+        { label: 'Task Categories', path: '/admin/task-categories', icon: <CategoryIcon fontSize="small" /> },
         {
           label: 'Notifications',
           path: '/admin/notifications',

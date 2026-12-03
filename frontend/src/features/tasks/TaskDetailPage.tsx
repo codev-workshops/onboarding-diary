@@ -25,6 +25,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../../auth/AuthContext';
 import { listTaskCategories, type ReferenceItem } from '../../api/adminApi';
+import { ReferenceOption } from '../../components/ReferenceOption';
 import {
   deleteTask,
   getTask,
@@ -62,6 +63,7 @@ export function TaskDetailPage() {
 
   const [task, setTask] = useState<TaskItem | null>(null);
   const [categories, setCategories] = useState<ReferenceItem[]>([]);
+  const [allCategories, setAllCategories] = useState<ReferenceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -107,7 +109,12 @@ export function TaskDetailPage() {
     listTaskCategories()
       .then(setCategories)
       .catch(() => {});
+    listTaskCategories(true)
+      .then(setAllCategories)
+      .catch(() => {});
   }, [loadTask]);
+
+  const currentCategoryActive = task ? allCategories.find((c) => c.id === task.categoryId)?.active : undefined;
 
   const canEdit = Boolean(
     task && user?.role === 'RECRUIT' && task.ownerId === user.id && task.status !== 'COMPLETED',
@@ -369,6 +376,12 @@ export function TaskDetailPage() {
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
                 >
+                  {task.categoryId && !categories.some((c) => c.id === task.categoryId) && (
+                    // The current category is no longer selectable; keep it until the recruit picks another (US-56).
+                    <MenuItem value={task.categoryId} disabled>
+                      <ReferenceOption name={task.categoryName} active={false} />
+                    </MenuItem>
+                  )}
                   {categories.map((c) => (
                     <MenuItem key={c.id} value={c.id}>
                       {c.name}
@@ -411,7 +424,9 @@ export function TaskDetailPage() {
               <Typography variant="caption" color="text.secondary">
                 Category
               </Typography>
-              <Typography variant="body1">{task.categoryName}</Typography>
+              <Typography variant="body1" component="div">
+                <ReferenceOption name={task.categoryName} active={currentCategoryActive} />
+              </Typography>
             </Stack>
             <Stack spacing={0.5}>
               <Typography variant="caption" color="text.secondary">

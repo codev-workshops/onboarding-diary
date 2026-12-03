@@ -107,12 +107,12 @@ class AdminAndRecruitIntegrationTest {
         mockMvc.perform(get("/api/departments")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(8));
+                .andExpect(jsonPath("$[*].code").value(org.hamcrest.Matchers.hasItem("ENGINEERING")));
 
         mockMvc.perform(get("/api/task-categories")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(7));
+                .andExpect(jsonPath("$[*].code").value(org.hamcrest.Matchers.hasItem("TRAINING")));
     }
 
     @Test

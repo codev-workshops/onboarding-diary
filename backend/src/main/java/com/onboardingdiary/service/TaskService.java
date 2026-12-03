@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
 import com.onboardingdiary.domain.TaskPriority;
@@ -20,6 +21,8 @@ import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -54,6 +57,7 @@ public class TaskService {
     private final TaskCategoryRepository taskCategoryRepository;
     private final UserRepository userRepository;
     private final TaskCsvExporter taskCsvExporter;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -141,8 +145,7 @@ public class TaskService {
 
         User owner = userRepository.findWithRelationsById(currentUser.id())
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        TaskCategory category = taskCategoryRepository.findById(request.categoryId())
-                .orElseThrow(() -> new BadRequestException("INVALID_TASK_CATEGORY", "Selected task category does not exist."));
+        TaskCategory category = selectableCategory(request.categoryId(), owner);
 
         Task task = new Task();
         task.setOwner(owner);
@@ -202,10 +205,9 @@ public class TaskService {
             }
             task.setDescription(trimmed);
         }
-        if (request.categoryId() != null) {
-            TaskCategory category = taskCategoryRepository.findById(request.categoryId())
-                    .orElseThrow(() -> new BadRequestException("INVALID_TASK_CATEGORY", "Selected task category does not exist."));
-            task.setCategory(category);
+        // Keeping a now-inactive category is allowed; only a change must pick a selectable one (US-56).
+        if (request.categoryId() != null && !request.categoryId().equals(task.getCategory().getId())) {
+            task.setCategory(selectableCategory(request.categoryId(), task.getOwner()));
         }
         if (request.priority() != null) {
             task.setPriority(request.priority());
@@ -345,6 +347,25 @@ public class TaskService {
                     "Start date cannot be after end date."
             );
         }
+    }
+
+    private TaskCategory selectableCategory(UUID categoryId, User recruit) {
+        TaskCategory category = taskCategoryRepository.findById(categoryId)
+                .orElseThrow(() -> new BadRequestException("INVALID_TASK_CATEGORY", "Selected task category does not exist."));
+        // Shared lock + re-read so an Admin rescope/deactivation (which locks the row for update) cannot interleave.
+        entityManager.refresh(category, LockModeType.PESSIMISTIC_READ);
+        if (!category.isActive()) {
+            throw new BadRequestException("CATEGORY_INACTIVE", "Selected task category is inactive.");
+        }
+        Department scope = category.getDepartment();
+        if (scope != null) {
+            Department recruitDepartment = recruit.getDepartment();
+            if (recruitDepartment == null || !scope.getId().equals(recruitDepartment.getId()) || !scope.isActive()) {
+                throw new BadRequestException("CATEGORY_NOT_AVAILABLE",
+                        "Selected task category is not available for your department.");
+            }
+        }
+        return category;
     }
 
     private String formatStatus(TaskStatus status) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
@@ -179,5 +179,27 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start In Progress' })).not.toBeInTheDocument();
+  });
+
+  it('keeps an inactive current category visible with an Inactive label (US-56)', async () => {
+    server.use(
+      http.get('/api/task-categories', ({ request }) =>
+        new URL(request.url).searchParams.get('include_inactive')
+          ? HttpResponse.json([
+              { id: 'cat-1', code: 'ENVIRONMENT_SETUP', name: 'Environment Setup', active: false, departmentId: null },
+              { id: 'cat-2', code: 'TRAINING', name: 'Training', active: true, departmentId: null },
+            ])
+          : HttpResponse.json([{ id: 'cat-2', code: 'TRAINING', name: 'Training', active: true, departmentId: null }]),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAt('/tasks/task-2', recruitProfile);
+
+    const select = await screen.findByLabelText('Category');
+    await waitFor(() => expect(select).toHaveTextContent('Environment Setup'));
+    expect(select).toHaveTextContent('Inactive');
+    await user.click(select);
+    expect(screen.getByRole('option', { name: /Environment Setup/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'Training' })).toBeInTheDocument();
   });
 });

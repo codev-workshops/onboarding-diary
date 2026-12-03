@@ -42,6 +42,7 @@ import {
   type ReferenceItem,
   type RecruitOption,
 } from '../../api/adminApi';
+import { ReferenceOption } from '../../components/ReferenceOption';
 import { MultiToggleFilter, type ToggleOption } from '../../components/MultiToggleFilter';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
@@ -122,7 +123,7 @@ export function AdditionalNotesPage() {
 
   useEffect(() => {
     if (isAdmin) {
-      listDepartments()
+      listDepartments(true)
         .then(setDepartments)
         .catch(() => setDepartments([]));
     }
@@ -321,7 +322,7 @@ export function AdditionalNotesPage() {
                 <MenuItem value="">All Departments</MenuItem>
                 {departments.map((d) => (
                   <MenuItem key={d.id} value={d.id}>
-                    {d.name}
+                    <ReferenceOption name={d.name} active={d.active} />
                   </MenuItem>
                 ))}
               </TextField>
