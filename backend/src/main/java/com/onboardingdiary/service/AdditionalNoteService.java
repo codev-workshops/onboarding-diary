@@ -1,9 +1,11 @@
 package com.onboardingdiary.service;
 
 import com.onboardingdiary.domain.AdditionalNote;
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.NoteStatus;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.dto.AcknowledgeRequest;
 import com.onboardingdiary.dto.AdditionalNoteResponse;
 import com.onboardingdiary.dto.CreateAdditionalNoteRequest;
 import com.onboardingdiary.dto.PageResponse;
@@ -15,6 +17,7 @@ import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.export.AdditionalNoteCsvExporter;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
+import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
 import jakarta.persistence.EntityManager;
@@ -56,6 +59,8 @@ public class AdditionalNoteService {
     private final AdditionalNoteRepository noteRepository;
     private final UserRepository userRepository;
     private final AdditionalNoteCsvExporter noteCsvExporter;
+    private final CommentRepository commentRepository;
+    private final DiaryChildCleaner childCleaner;
     private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
@@ -184,6 +189,32 @@ public class AdditionalNoteService {
         return toResponse(saved);
     }
 
+    /** Manager "Acknowledge & close" on a Shared Note with an optional comment (US-61). */
+    @Transactional(rollbackFor = Exception.class)
+    public AdditionalNoteResponse acknowledgeNote(AuthenticatedUser currentUser, UUID noteId, AcknowledgeRequest request) {
+        if (currentUser.role() != UserRole.MANAGER) {
+            throw new ForbiddenException("MANAGER_ONLY", "Only managers can acknowledge notes.");
+        }
+        AdditionalNote note = noteRepository.findByIdForUpdate(noteId)
+                .filter(found -> canView(currentUser, found))
+                .orElseThrow(() -> new NotFoundException("NOTE_NOT_FOUND", "Note not found."));
+        if (note.getStatus().isTerminal()) {
+            throw new ConflictException("TERMINAL_STATE_IMMUTABLE", "Closed notes cannot be modified.");
+        }
+        if (!request.version().equals(note.getVersion())) {
+            throw new ConflictException(
+                    "OPTIMISTIC_LOCK_CONFLICT",
+                    "This note was modified by another session. Please reload and try again."
+            );
+        }
+        if (request.comment() != null && !request.comment().isBlank()) {
+            commentRepository.save(CommentService.newComment(DiaryEntityType.NOTE, noteId,
+                    userRepository.getReferenceById(currentUser.id()), CommentService.body(request.comment())));
+        }
+        applyTransition(currentUser, note, NoteStatus.CLOSED);
+        return toResponse(noteRepository.saveAndFlush(note));
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void deleteNote(AuthenticatedUser currentUser, UUID noteId, Long version) {
         if (currentUser.role() != UserRole.RECRUIT) {
@@ -206,6 +237,7 @@ public class AdditionalNoteService {
                     "This note was modified by another session. Please reload and try again."
             );
         }
+        childCleaner.deleteChildren(DiaryEntityType.NOTE, noteId);
         noteRepository.delete(note);
         noteRepository.flush();
     }
@@ -379,7 +411,7 @@ public class AdditionalNoteService {
         };
     }
 
-    private boolean canView(AuthenticatedUser currentUser, AdditionalNote note) {
+    boolean canView(AuthenticatedUser currentUser, AdditionalNote note) {
         return switch (currentUser.role()) {
             case RECRUIT -> note.getOwner().getId().equals(currentUser.id());
             case MANAGER -> note.getStatus().isShared()

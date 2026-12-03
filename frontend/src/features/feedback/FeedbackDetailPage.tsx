@@ -22,9 +22,13 @@ import {
   Typography,
 } from '@mui/material';
 import { useAuth } from '../../auth/AuthContext';
+import { AcknowledgeDialog } from '../../components/AcknowledgeDialog';
+import { CommentsPanel } from '../../components/CommentsPanel';
+import { DetailTabs } from '../../components/DetailTabs';
 import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import {
+  acknowledgeFeedback,
   closeFeedback,
   deleteFeedback,
   getFeedback,
@@ -45,6 +49,8 @@ export function FeedbackDetailPage() {
   const { user } = useAuth();
 
   const [item, setItem] = useState<FeedbackItem | null>(null);
+  const [commentCount, setCommentCount] = useState(0);
+  const [ackOpen, setAckOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +94,7 @@ export function FeedbackDetailPage() {
   }, [loadFeedback]);
 
   const isOwnerRecruit = Boolean(item && user && user.role === 'RECRUIT' && user.id === item.ownerId);
+  const canAcknowledge = Boolean(item && user?.role === 'MANAGER' && item.status === 'SUBMITTED');
   const isEditable = Boolean(isOwnerRecruit && item && item.status !== 'CLOSED');
 
   const handleMutationError = (err: unknown) => {
@@ -259,6 +266,11 @@ export function FeedbackDetailPage() {
             color={feedbackStatusColor(item.status)}
           />
           <Chip label={`v${item.version}`} size="small" variant="outlined" />
+          {canAcknowledge && (
+            <Button size="small" variant="contained" onClick={() => setAckOpen(true)}>
+              Acknowledge &amp; close
+            </Button>
+          )}
         </Stack>
       </Stack>
 
@@ -416,6 +428,41 @@ export function FeedbackDetailPage() {
           </Stack>
         )}
       </Paper>
+
+      {item.status !== 'DRAFT' && (
+        <DetailTabs
+          ariaLabel="Feedback sections"
+          tabs={[
+            {
+              value: 'comments',
+              label: `Comments (${commentCount})`,
+              content: (
+                <CommentsPanel
+                  parent="feedback"
+                  parentId={item.id}
+                  refreshKey={item.version}
+                  canComment={user?.role !== 'ADMIN' && item.status !== 'CLOSED'}
+                  closedText={item.status === 'CLOSED' ? 'Closed feedback accepts no new comments.' : undefined}
+                  onCountChange={setCommentCount}
+                />
+              ),
+            },
+          ]}
+        />
+      )}
+
+      <AcknowledgeDialog
+        open={ackOpen}
+        recordLabel="feedback"
+        onClose={() => setAckOpen(false)}
+        onSubmit={async (comment) => {
+          const updated = await acknowledgeFeedback(item.id, item.version, comment);
+          setItem(updated);
+          setAckOpen(false);
+          setError(null);
+          setSuccess('Feedback acknowledged and closed.');
+        }}
+      />
 
       <Dialog
         open={Boolean(confirmAction)}

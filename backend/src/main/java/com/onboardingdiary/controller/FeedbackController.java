@@ -2,6 +2,7 @@ package com.onboardingdiary.controller;
 
 import com.onboardingdiary.domain.FeedbackStatus;
 import com.onboardingdiary.domain.FeedbackType;
+import com.onboardingdiary.dto.AcknowledgeRequest;
 import com.onboardingdiary.dto.CreateFeedbackRequest;
 import com.onboardingdiary.dto.FeedbackResponse;
 import com.onboardingdiary.dto.PageResponse;
@@ -116,6 +117,16 @@ public class FeedbackController {
             @Valid @RequestBody VersionActionRequest request
     ) {
         return feedbackService.closeFeedback(currentUser, id, request);
+    }
+
+    @PostMapping("/{id}/acknowledge")
+    @PreAuthorize("hasRole('MANAGER')")
+    public FeedbackResponse acknowledgeFeedback(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody AcknowledgeRequest request
+    ) {
+        return feedbackService.acknowledgeFeedback(currentUser, id, request);
     }
 
     @DeleteMapping("/{id}")

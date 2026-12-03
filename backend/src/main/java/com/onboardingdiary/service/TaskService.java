@@ -2,6 +2,7 @@ package com.onboardingdiary.service;
 
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
 import com.onboardingdiary.domain.TaskPriority;
@@ -19,6 +20,7 @@ import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.export.TaskCsvExporter;
 import com.onboardingdiary.repository.TaskCategoryRepository;
+import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.TaskIssueLinkRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
@@ -64,6 +66,8 @@ public class TaskService {
     private final TaskPermissionPolicy permissionPolicy;
     private final TaskBlockingService blockingService;
     private final TaskIssueLinkRepository linkRepository;
+    private final CommentRepository commentRepository;
+    private final DiaryChildCleaner childCleaner;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -133,7 +137,7 @@ public class TaskService {
         if (!permissionPolicy.canView(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
         }
-        return toResponse(task);
+        return toDetailResponse(task);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -157,7 +161,7 @@ public class TaskService {
 
         User recruit = userRepository.findWithRelationsById(currentUser.id())
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        return toResponse(saveNewTask(recruit, recruit, request, initialStatus));
+        return toDetailResponse(saveNewTask(recruit, recruit, request, initialStatus));
     }
 
     /** US-58: published To Do task for one of the Manager's own active recruits. */
@@ -181,7 +185,7 @@ public class TaskService {
                 || !assignee.getManager().getId().equals(manager.getId())) {
             throw new BadRequestException("INVALID_ASSIGNEE", "Assignee must be one of your active recruits.");
         }
-        return toResponse(saveNewTask(manager, assignee, request, TaskStatus.TODO));
+        return toDetailResponse(saveNewTask(manager, assignee, request, TaskStatus.TODO));
     }
 
     private Task saveNewTask(User creator, User assignee, CreateTaskRequest request, TaskStatus initialStatus) {
@@ -292,10 +296,11 @@ public class TaskService {
         }
 
         Task saved = taskRepository.saveAndFlush(task);
-        return toResponse(saved);
+        return toDetailResponse(saved);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    // READ COMMITTED: after the row lock, the link/comment checks must see rows committed by concurrent requests.
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void deleteTask(AuthenticatedUser currentUser, UUID taskId) {
         if (currentUser.role() != UserRole.RECRUIT && currentUser.role() != UserRole.MANAGER) {
             throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "Only recruits and managers can delete onboarding tasks.");
@@ -308,11 +313,17 @@ public class TaskService {
         if (!permissionPolicy.canDelete(currentUser, task)) {
             throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "You cannot delete this task.");
         }
+        // Same row lock that commenting and linking take, so neither can commit between this check and the delete.
+        entityManager.refresh(task, LockModeType.PESSIMISTIC_WRITE);
+        if (!permissionPolicy.canView(currentUser, task) || !permissionPolicy.canDelete(currentUser, task)) {
+            throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "You cannot delete this task.");
+        }
         if (TaskPermissionPolicy.isManagerAssigned(task)) {
-            if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)) {
+            if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)
+                    || commentRepository.existsForEntity(DiaryEntityType.TASK, taskId)) {
                 throw new ConflictException(
                         "DELETE_NOT_ALLOWED",
-                        "Only untouched To Do tasks without links can be deleted."
+                        "Only untouched To Do tasks without links or comments can be deleted."
                 );
             }
         } else if (task.getStatus() != TaskStatus.DRAFT) {
@@ -321,6 +332,7 @@ public class TaskService {
                     "Only draft tasks can be deleted."
             );
         }
+        childCleaner.deleteChildren(DiaryEntityType.TASK, taskId);
         taskRepository.delete(task);
         taskRepository.flush();
     }
@@ -449,7 +461,15 @@ public class TaskService {
         };
     }
 
+    private TaskResponse toDetailResponse(Task task) {
+        return toResponse(task, commentRepository.existsForEntity(DiaryEntityType.TASK, task.getId()));
+    }
+
     private TaskResponse toResponse(Task task) {
+        return toResponse(task, null);
+    }
+
+    private TaskResponse toResponse(Task task, Boolean everCommented) {
         return new TaskResponse(
                 task.getId(),
                 task.getCreator().getId(),
@@ -470,7 +490,8 @@ public class TaskService {
                 task.getManager() != null ? task.getManager().getName() : null,
                 task.getVersion(),
                 task.getCreatedAt(),
-                task.getUpdatedAt()
+                task.getUpdatedAt(),
+                everCommented
         );
     }
 }

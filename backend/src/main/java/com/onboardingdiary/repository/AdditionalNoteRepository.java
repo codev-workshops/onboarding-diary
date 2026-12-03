@@ -4,6 +4,7 @@ import com.onboardingdiary.domain.AdditionalNote;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.NoteStatus;
 import com.onboardingdiary.domain.User;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,11 +16,16 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AdditionalNoteRepository extends JpaRepository<AdditionalNote, UUID>, JpaSpecificationExecutor<AdditionalNote> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AdditionalNote a where a.id = :id")
+    Optional<AdditionalNote> findByIdForUpdate(@Param("id") UUID id);
 
     @EntityGraph(attributePaths = {"owner", "department", "manager", "tags"})
     Optional<AdditionalNote> findWithRelationsById(UUID id);

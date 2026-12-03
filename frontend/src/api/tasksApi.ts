@@ -25,6 +25,8 @@ export interface TaskItem {
   version: number;
   createdAt: string;
   updatedAt: string;
+  /** Any comment ever, withdrawn ones included (detail responses only). */
+  everCommented?: boolean | null;
 }
 
 export interface TaskListParams {

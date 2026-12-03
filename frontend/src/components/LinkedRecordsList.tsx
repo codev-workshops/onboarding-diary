@@ -6,6 +6,8 @@ import { StatusChip } from './StatusChip';
 
 interface LinkedRecordsListProps {
   title: string;
+  /** Rendered inside a DetailTabs panel: no surrounding card or heading. */
+  embedded?: boolean;
   records: LinkedRecord[];
   basePath: '/tasks' | '/issues';
   emptyText: string;
@@ -18,6 +20,7 @@ interface LinkedRecordsListProps {
 /** Linked issues on a task, or linked tasks on an issue (US-59). */
 export function LinkedRecordsList({
   title,
+  embedded = false,
   records,
   basePath,
   emptyText,
@@ -26,12 +29,14 @@ export function LinkedRecordsList({
   onUnlink,
   busy,
 }: LinkedRecordsListProps) {
-  return (
-    <Paper sx={{ p: 3, mt: 2 }}>
+  const content = (
+    <>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-        <Typography variant="h6" fontWeight={700}>
-          {title} ({records.length})
-        </Typography>
+        {!embedded && (
+          <Typography variant="h6" fontWeight={700}>
+            {title} ({records.length})
+          </Typography>
+        )}
         {actions && (
           <Stack direction="row" spacing={1}>
             {actions}
@@ -66,6 +71,7 @@ export function LinkedRecordsList({
           ))}
         </Stack>
       )}
-    </Paper>
+    </>
   );
+  return embedded ? content : <Paper sx={{ p: 3, mt: 2 }}>{content}</Paper>;
 }

@@ -97,6 +97,11 @@ export async function closeNote(id: string, payload: UpdateNotePayload): Promise
   return response.data;
 }
 
+export async function acknowledgeNote(id: string, version: number, comment?: string): Promise<NoteItem> {
+  const response = await apiClient.post<NoteItem>(`/api/notes/${id}/acknowledge`, { version, comment });
+  return response.data;
+}
+
 export async function deleteNote(id: string, version: number): Promise<void> {
   await apiClient.delete(`/api/notes/${id}`, { params: { version } });
 }

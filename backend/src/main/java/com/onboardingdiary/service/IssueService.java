@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueSeverity;
 import com.onboardingdiary.domain.IssueStatus;
@@ -53,6 +54,7 @@ public class IssueService {
     private final UserRepository userRepository;
     private final IssueCsvExporter issueCsvExporter;
     private final TaskBlockingService blockingService;
+    private final DiaryChildCleaner childCleaner;
 
     @Transactional(readOnly = true)
     public PageResponse<IssueResponse> listIssues(
@@ -254,6 +256,7 @@ public class IssueService {
                     "Only draft issues can be deleted."
             );
         }
+        childCleaner.deleteChildren(DiaryEntityType.ISSUE, issueId);
         issueRepository.delete(issue);
         issueRepository.flush();
     }

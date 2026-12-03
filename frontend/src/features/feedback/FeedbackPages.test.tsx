@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
@@ -21,6 +21,16 @@ const mockCloseFeedback = vi.fn();
 const mockCreateFeedback = vi.fn();
 const mockDeleteFeedback = vi.fn();
 const mockDownloadFeedbackCsv = vi.fn();
+const mockAcknowledgeFeedback = vi.fn();
+const mockListComments = vi.fn();
+const mockAddComment = vi.fn();
+
+vi.mock('../../api/commentsApi', () => ({
+  listComments: (...args: unknown[]) => mockListComments(...args),
+  addComment: (...args: unknown[]) => mockAddComment(...args),
+  updateComment: vi.fn(),
+  deleteComment: vi.fn(),
+}));
 
 vi.mock('../../api/feedbackApi', () => ({
   listFeedback: (...args: unknown[]) => mockListFeedback(...args),
@@ -30,6 +40,7 @@ vi.mock('../../api/feedbackApi', () => ({
   createFeedback: (...args: unknown[]) => mockCreateFeedback(...args),
   deleteFeedback: (...args: unknown[]) => mockDeleteFeedback(...args),
   downloadFeedbackCsv: (...args: unknown[]) => mockDownloadFeedbackCsv(...args),
+  acknowledgeFeedback: (...args: unknown[]) => mockAcknowledgeFeedback(...args),
 }));
 
 vi.mock('../../api/adminApi', () => ({
@@ -93,6 +104,7 @@ describe('FeedbackPage & FeedbackDetailPage (US-17..US-19)', () => {
       last: true,
     });
     mockGetFeedback.mockResolvedValue(sampleSubmittedFeedback);
+    mockListComments.mockResolvedValue([]);
     mockCloseFeedback.mockResolvedValue({
       ...sampleSubmittedFeedback,
       status: 'CLOSED',
@@ -143,4 +155,53 @@ describe('FeedbackPage & FeedbackDetailPage (US-17..US-19)', () => {
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close Feedback' })).not.toBeInTheDocument();
   });
+
+  it('lets the Manager comment and acknowledge & close with an optional comment (US-60, US-61)', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: managerUser });
+    const comment = {
+      id: 'c-1',
+      authorId: 'u-mgr',
+      authorName: 'Maya Manager',
+      authorRole: 'MANAGER',
+      body: 'Glad it helped!',
+      createdAt: '2026-12-03T10:05:00Z',
+      updatedAt: '2026-12-03T10:05:00Z',
+      edited: false,
+      editableUntil: '2026-12-03T10:20:00Z',
+      canModify: true,
+      version: 0,
+    };
+    mockAddComment.mockResolvedValue(comment);
+    mockAcknowledgeFeedback.mockResolvedValue({ ...sampleSubmittedFeedback, status: 'CLOSED', version: 2 });
+
+    render(
+      <ThemeProvider theme={appTheme}>
+        <MemoryRouter initialEntries={['/feedback/fb-1']}>
+          <Routes>
+            <Route path="/feedback/:id" element={<FeedbackDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    expect(await screen.findByRole('tab', { name: 'Comments (0)' })).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('Write a comment (max 2,000 characters)'), 'Glad it helped!');
+    mockListComments.mockResolvedValue([comment]);
+    await user.click(screen.getByRole('button', { name: 'Post comment' }));
+    expect(mockAddComment).toHaveBeenCalledWith('feedback', 'fb-1', 'Glad it helped!');
+    expect(await screen.findByText('Glad it helped!')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Comments (1)' })).toBeInTheDocument();
+    expect(screen.getByText(/Maya Manager \(Manager\)/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Acknowledge & close' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Comment (optional)'), 'Thanks, noted.');
+    await user.click(within(dialog).getByRole('button', { name: 'Close feedback' }));
+    expect(await screen.findByText('Feedback acknowledged and closed.')).toBeInTheDocument();
+    expect(mockAcknowledgeFeedback).toHaveBeenCalledWith('fb-1', 1, 'Thanks, noted.');
+    expect(screen.queryByRole('button', { name: 'Acknowledge & close' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Post comment' })).not.toBeInTheDocument();
+    expect(screen.getByText('Closed feedback accepts no new comments.')).toBeInTheDocument();
+  }, 15_000);
 });
