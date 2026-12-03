@@ -104,6 +104,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 ### 3.3 Task Log
 
 - **Fields:**
+  - `owner_id` (required, system-managed; references the Recruit `users.id` who owns the task, set on creation and immutable)
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
   - `title` (required, non-empty, max 150 chars)
   - `description` (optional, max 4,000 chars)
@@ -123,6 +124,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 ### 3.4 Issue Log
 
 - **Fields:**
+  - `owner_id` (required, system-managed; references the Recruit `users.id` who owns the issue, set on creation and immutable)
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
   - `title` (required, non-empty, max 150 chars)
   - `description` (required, non-empty, max 4,000 chars)
@@ -141,6 +143,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 ### 3.5 Feedback Notes
 
 - **Fields:**
+  - `owner_id` (required, system-managed; references the Recruit `users.id` who owns the feedback entry, set on creation and immutable)
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
   - `subject` (required, non-empty, max 150 chars)
   - `type` (required, enum: `POSITIVE`, `SUGGESTION`, `CONCERN`)
@@ -158,6 +161,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 ### 3.6 Additional Notes
 
 - **Fields:**
+  - `owner_id` (required, system-managed; references the Recruit `users.id` who owns the note, set on creation and immutable)
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
   - `title` (required, non-empty, max 150 chars)
   - `content` (required, non-empty, max 10,000 chars)
