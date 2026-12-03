@@ -38,9 +38,9 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - When an Admin assigns a user the `RECRUIT` role and a `department`, selecting a `manager` is **optional**.
   - If the Admin omits `manager`, the system automatically assigns the **active** `MANAGER` in that department with the **fewest currently assigned active recruits** (deterministic tie-breaker: earliest created / lowest user ID).
   - If no active `MANAGER` exists in that department yet, `manager_id` remains `NULL` (unassigned). As soon as the **first active `MANAGER`** is added (or re-enabled) in that department, all `ACTIVE` recruits in that department with `manager_id IS NULL` — along with any of their non-closed published/shared Tasks, Issues, Feedback, and Notes that have `manager_id IS NULL` — are **automatically assigned** to that Manager.
-  - Admins can explicitly set or change a Recruit's `manager` within the same department at any time. When changing a Recruit's manager, the Admin has an **optional checkbox/flag (`transfer_open_items`)** to also move all of that recruit's **non-closed** published/shared records (`TODO`/`IN_PROGRESS`/`BLOCKED` Tasks, `OPEN`/`IN_PROGRESS` Issues, `SUBMITTED` Feedback, `SHARED_WITH_MANAGER` Notes) to the new manager; already closed/completed records stay with the original manager.
+  - Admins can explicitly set or change a Recruit's `manager` within the same department at any time. When changing a Recruit's manager, the Admin has an **optional checkbox/flag (`transfer_open_items`)** to also move all of that recruit's **non-closed** published/shared records (`TODO`/`IN_PROGRESS` Tasks, `OPEN`/`IN_PROGRESS` Issues, `SUBMITTED` Feedback, `SHARED_WITH_MANAGER` Notes) to the new manager; already closed/completed records stay with the original manager.
 - **Manager Disablement & Handover Invariant:**
-  - A disabled Manager **cannot** have any non-disabled (`ACTIVE`) recruits assigned to them, nor any **non-closed** published/shared Tasks (`TODO`, `IN_PROGRESS`, `BLOCKED`), Issues (`OPEN`, `IN_PROGRESS`), Feedback (`SUBMITTED`), or Additional Notes (`SHARED_WITH_MANAGER`) stamped with their `manager_id`.
+  - A disabled Manager **cannot** have any non-disabled (`ACTIVE`) recruits assigned to them, nor any **non-closed** published/shared Tasks (`TODO`, `IN_PROGRESS`), Issues (`OPEN`, `IN_PROGRESS`), Feedback (`SUBMITTED`), or Additional Notes (`SHARED_WITH_MANAGER`) stamped with their `manager_id`.
   - When disabling a Manager who has active recruits or non-closed records, the Admin selects an **active replacement Manager** in the same department; the system atomically reassigns all active recruits and moves all non-closed published/shared Tasks, Issues, Feedback, and Notes to the replacement Manager, then disables the account.
   - Attempting to disable a Manager while active recruits or non-closed records remain without providing a valid active replacement Manager (or when no other active Manager exists in that department) is rejected with `409 Conflict`.
   - Already closed/completed records (`COMPLETED` Tasks, `RESOLVED` Issues, `CLOSED` Feedback, `CLOSED` Notes) and disabled recruits' historical records remain anchored to the disabled Manager for audit history.
@@ -109,7 +109,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - `title` (required, non-empty, max 150 chars)
   - `description` (optional, max 4,000 chars)
   - `category_id` (required, must reference an active `task_categories` record)
-  - `status` (required, enum: `DRAFT`, `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`; default `DRAFT`)
+  - `status` (required, enum: `DRAFT`, `TODO`, `IN_PROGRESS`, `COMPLETED`; default `DRAFT`)
   - `priority` (required, enum: `LOW`, `MEDIUM`, `HIGH`; default `MEDIUM`)
   - `department_id` (system-managed; stamped on transition out of `DRAFT`)
   - `manager_id` (system-managed; `NULL` while `DRAFT`, stamped with recruit's current `manager_id` on transition out of `DRAFT`)
@@ -117,11 +117,10 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - Initial state: `DRAFT` (private to Recruit).
   - Allowed directed transitions:
     - `DRAFT` → `TODO` *(publishes the task and stamps `department_id` & `manager_id`)*
-    - `TODO` → `IN_PROGRESS`, `BLOCKED`
-    - `IN_PROGRESS` → `BLOCKED`, `COMPLETED`
-    - `BLOCKED` → `IN_PROGRESS`, `COMPLETED`
+    - `TODO` → `IN_PROGRESS`
+    - `IN_PROGRESS` → `COMPLETED`
     - `COMPLETED` → *(terminal / closed — read-only/frozen, no further transitions or edits)*
-  - **Forbidden transitions:** Any transition not listed above (e.g., reverting to `DRAFT`, moving backward to `TODO`, or reopening `COMPLETED`) returns HTTP `409 Conflict`.
+  - **Forbidden transitions:** Any transition not listed above (e.g., reverting to `DRAFT`, moving backward to `TODO`, or reopening/editing `COMPLETED`) returns HTTP `409 Conflict`. *(Note: the `BLOCKED` task state and Task ↔ Issue linking are deferred to V2 — see Section 8.)*
 - **Delete rule:** Recruit can delete their own tasks **only while `status == DRAFT`** (housekeeping before publishing). Deleting a published task is forbidden (HTTP `409 Conflict`).
 - **Filters:** `date` (exact or `date_from` / `date_to`), `category_id`, `status` (plus `recruit_id` for Manager/Admin).
 
@@ -214,7 +213,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 - **US-09 (Create Task):** As a Recruit, I can create a task entry (defaulting to `DRAFT`, or created directly as `TODO`) with date, title, description, category, status, and priority.
   - *AC:* If created in `DRAFT`, `manager_id` is `NULL` and invisible to Manager/Admin; if created directly in `TODO`, `department_id` and `manager_id` are stamped immediately.
-- **US-10 (Publish & Update Task):** As a Recruit, I can edit my non-completed tasks and advance them along the allowed state machine (`DRAFT` → `TODO`, `TODO` → `IN_PROGRESS`/`BLOCKED`, `IN_PROGRESS` ↔ `BLOCKED`, `IN_PROGRESS`/`BLOCKED` → `COMPLETED`).
+- **US-10 (Publish & Update Task):** As a Recruit, I can edit my non-completed tasks and advance them along the allowed state machine (`DRAFT` → `TODO` → `IN_PROGRESS` → `COMPLETED`).
   - *AC:* Moving `DRAFT` → `TODO` stamps `department_id` and `manager_id`; any disallowed transition (such as reverting to `DRAFT`, returning to `TODO`, or reopening/editing `COMPLETED`) returns `409 Conflict`.
 - **US-11 (Delete Draft Task):** As a Recruit, I can delete my own task entry while it is in `DRAFT` (with confirmation) for data housekeeping.
   - *AC:* Deleting a `DRAFT` task removes it completely; attempting to delete a published task returns `409 Conflict` (and the Delete action is hidden/disabled in the UI).
@@ -373,7 +372,11 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 4. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
 
 ### C. Work Management & Collaboration
-5. **Link Issues to Tasks:** Optional `task_id` reference on Issues (allowing both task-specific blockers and general onboarding issues).
+5. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
+   - Many-to-many link between Tasks and Issues (allowing both task-specific blockers and standalone general issues).
+   - Connecting an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task automatically moves the task to `BLOCKED`; manually moving a task to `BLOCKED` requires connecting an existing open issue or creating a new connected `OPEN` issue.
+   - A task must remain `BLOCKED` while any connected open issue exists; when all connected open issues are `RESOLVED` or disconnected, the task automatically unblocks to `IN_PROGRESS` (and `BLOCKED` → `COMPLETED` is also supported once unblocked).
+   - Task Details displays a list of connected issues (title + state); Issue Details displays a list of connected tasks (title + state).
 6. **Comments & Manager-Driven Close Workflows:** Threaded discussion between Recruit and Manager on published tasks/issues, plus Manager acknowledgement/close workflows for Feedback and Shared Notes.
 7. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
 8. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
@@ -427,5 +430,5 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Issue-to-Task linking, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search & tag filtering, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search & tag filtering, Onboarding checklists, and Dashboard analytics charts.
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
