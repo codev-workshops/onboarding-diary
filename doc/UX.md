@@ -1,0 +1,150 @@
+# Onboarding Diary Application — UX Specification & User Journeys
+
+**Status:** Draft for Review  
+**Requirements Baseline:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md)  
+**Architecture Baseline:** [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md)  
+**Interactive Clickable Prototype:** [`doc/ux-prototype.html`](./ux-prototype.html) *(self-contained — open directly in any browser or view inline in Devin)*
+
+---
+
+## 1. UX Principles & Design System (MUI Light Corporate Theme)
+
+### 1.1 Visual Language & Palette
+- **Theme:** Clean corporate **Material UI (MUI v6)** light theme designed for high scanability and zero visual clutter.
+  - **Primary:** Deep Indigo (`#1E3A8A` / `#2563EB`) for primary actions, active navigation, and focus rings.
+  - **Surface & Background:** Soft neutral canvas (`#F8FAFC`), crisp elevated white cards/tables (`#FFFFFF`), subtle borders (`#E2E8F0`).
+  - **Typography:** Inter / Roboto system stack; tabular numerals (`font-variant-numeric: tabular-nums`) on all Dashboard stat cards and table dates/counts.
+- **Semantic Status, Priority & Severity Chips:**
+  - **Lifecycle Statuses:**
+    - `DRAFT` / `PRIVATE` → Neutral outline chip with lock icon (clearly private to Recruit)
+    - `TODO` / `OPEN` / `SUBMITTED` / `SHARED_WITH_MANAGER` → Soft Blue chip (published / visible to Manager)
+    - `IN_PROGRESS` → Soft Amber chip
+    - `COMPLETED` / `RESOLVED` → Soft Green chip (terminal / frozen)
+    - `CLOSED` → Slate chip with lock icon (terminal / frozen)
+  - **Task Priority:** `LOW` (Slate), `MEDIUM` (Amber), `HIGH` (Red-Orange)
+  - **Issue Severity:** `LOW` (Slate), `MEDIUM` (Amber), `HIGH` (Orange), `CRITICAL` (Red)
+  - **Feedback Type:** `POSITIVE` (Green), `SUGGESTION` (Blue), `CONCERN` (Red-Orange)
+
+### 1.2 Navigation Shell & Responsive Behavior
+- **Desktop (`md+`, ≥ 900px):** Persistent **240px left sidebar** + **56px top AppBar** showing the current page title, active user name + Role chip (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`), Account link, and Sign Out button.
+- **Mobile & Tablet (`xs` / `sm`, < 900px):** Top AppBar gains a hamburger icon opening the sidebar as a temporary slide-over MUI `Drawer`. Filter bars stack cleanly; tables scroll horizontally with sticky first column (`Title` / `Subject` / `Name`).
+- **Create / Edit / Detail Pattern:** Slide-over **Right Drawer** (520px desktop, full-screen mobile) over the list tables so users never lose their active filter bar or scroll position. Destructive or irreversible actions use focused **Confirmation Modals**.
+
+---
+
+## 2. User Journeys by Role
+
+### 2.1 `PENDING` User Journey (New Self-Registered User)
+
+```mermaid
+flowchart LR
+    A["/signup\nEnter Name, Email, Password"] -->|"POST /api/auth/signup"| B["Auto Sign-In\nRedirect to /account"]
+    B --> C["Pending Activation Banner\n'Waiting for Admin to assign role & department'"]
+    C --> D["Allowed Actions:\nEdit Name & Start Date\nChange Password\nSign Out All Sessions\nSign Out"]
+    C -.->|"Attempt /dashboard or /tasks"| E["Route Guard Redirects to /account\n+ Info Banner (403 on API)"]
+    C -->|"Admin assigns role"| F["Next load/refresh unlocks\nRecruit / Manager / Admin shell"]
+```
+
+- **Key UX touchpoints:**
+  - Left sidebar shows only **Account** (other items hidden so `PENDING` users don't hit dead links).
+  - Prominent info banner at the top of `/account` explains *why* other pages are locked and what happens next.
+
+---
+
+### 2.2 `RECRUIT` User Journey (Daily Onboarding Diary)
+
+```mermaid
+flowchart TD
+    L["/login"] --> D["/dashboard\nCompletion %, Priority & Severity Breakdown, Recent Entries"]
+    D --> T["/tasks\nCreate DRAFT or TODO → Publish → In Progress → Completed"]
+    D --> I["/issues\nCreate DRAFT or OPEN → In Progress → Resolved (resolution_notes req.)"]
+    D --> F["/feedback\nCreate DRAFT → Submit → Close"]
+    D --> N["/notes\nCreate PRIVATE (up to 20 tags) → Share with Manager → Close"]
+    D --> R["/reports\nCombined / Entity CSV Export by Date Range"]
+    T & I & F & N -->|"Inline Export CSV"| CSV["Download CSV\n(exact UI table columns & active filters)"]
+```
+
+- **Key UX touchpoints:**
+  - **Privacy clarity:** `DRAFT` and `PRIVATE` items display an explicit lock badge (*"Private — only visible to you"*).
+  - **One-way confirmation dialogs:** Publishing out of `DRAFT`, clicking **Share with Manager** on a Note, and clicking **Close** on Feedback/Notes always show a confirmation dialog explaining the action cannot be undone and that published/shared items cannot be deleted.
+  - **State-driven controls:** Status dropdown/action buttons only offer valid next states; Delete button is shown **only** while `DRAFT` / `PRIVATE`; terminal states (`COMPLETED`, `RESOLVED`, `CLOSED`) switch the drawer to read-only mode with a *"Frozen / Read-only"* banner.
+  - **Issue resolution guard:** Selecting `RESOLVED` reveals and marks `resolution_notes` required immediately in the form (Zod validation) before the request is sent.
+
+---
+
+### 2.3 `MANAGER` User Journey (Read-Only Oversight & Reporting)
+
+```mermaid
+flowchart TD
+    L["/login"] --> D["/dashboard\nAssigned Recruits Aggregate + Recruit Filter Dropdown"]
+    D --> V["/tasks, /issues, /feedback, /notes\nRead-Only Tables (Published/Shared Only)"]
+    V -->|"Click row"| DR["Read-Only Detail Drawer\n(No Edit/Delete/Create buttons)"]
+    V -->|"Filter by Recruit, Date, Status, Tag..."| CSV1["Inline Export CSV\n(matching active table columns & filters)"]
+    D --> R["/reports\nSelect 1 Recruit or All My Recruits + Date Range + Type → Download CSV"]
+```
+
+- **Key UX touchpoints:**
+  - Every log screen shows a **Recruit** column and a **Recruit filter dropdown** (scoped to the Manager's assigned recruits).
+  - `DRAFT` and `PRIVATE` records never appear anywhere in counts, tables, tag filters, or CSV exports.
+  - No `+ New`, `Edit`, `Delete`, `Share`, or `Close` controls are rendered.
+
+---
+
+### 2.4 `ADMIN` User Journey (Activation, Handover & Org-Wide Oversight)
+
+```mermaid
+flowchart TD
+    L["/login"] --> D["/dashboard\nOrg-Wide Stats + Pending Users Alert Card"]
+    D -->|"Click Pending Users Alert"| AU["/admin/users\nTabs: All | Pending | Disabled\nFilters: Role, Department, Status"]
+    AU -->|"Edit User"| EM["Edit User Modal\nAssign Role, Department, Optional Manager\n(Blank = least-reports auto-assign)\nCheckbox: Transfer non-closed items on Manager change"]
+    AU -->|"Disable Manager"| HM["Disable Manager Handover Modal\nShows active recruits & non-closed item counts\nSelect Active Same-Dept Replacement Manager\nAtomic 1-click handover + disable"]
+    AU -->|"Disable/Demote Sole Admin"| LG["Inline Guard Notice\nLast Active Admin Cannot Be Demoted or Disabled"]
+    D --> O["Org-Wide Read-Only Logs & /reports CSV Export\n(Filterable by Department & Recruit)"]
+```
+
+- **Key UX touchpoints:**
+  - **Zero-dead-end Manager disablement:** Clicking **Disable** on a Manager first fetches `GET /api/admin/users/{id}/handover-summary`. If active recruits or non-closed items exist, the modal shows the exact counts (*e.g., "2 active recruits, 7 non-closed records"*) and requires selecting an active same-department replacement Manager before enabling the confirm button (or explains that another active Manager must be added/enabled first).
+  - **First-Manager auto-claim feedback:** When activating/enabling the first active Manager in a department, a confirmation toast notes how many unassigned recruits/records were automatically claimed.
+
+---
+
+## 3. Screen Inventory, Layouts & Table Column Parity
+
+> **CSV Column Parity Rule:** Every inline **Export CSV** button on `/tasks`, `/issues`, `/feedback`, and `/notes` exports the **exact same columns** displayed in that screen's table (respecting active filters), matching the presentation-layer Export Engine contract in `doc/ARCHITECTURE.md`.
+
+| Screen / Route | Accessible Roles | Layout & Key Elements | Table Columns (= Inline CSV Columns) |
+|---|---|---|---|
+| **Login (`/login`)** | Public | Centered card: Email, Password, Sign In button, link to `/signup`, inline generic error alert on failure. | — |
+| **Sign Up (`/signup`)** | Public | Centered card: Full Name, Email, Password (policy helper: ≥8 chars, 1 letter, 1 number), Confirm Password, Create Account button. | — |
+| **Account (`/account`)** | All authenticated (incl. `PENDING`) | Pending activation banner (if `PENDING`); Profile card (read-only Email, Role, Department, Manager; editable Name & Start Date); Change Password card (Current, New, Confirm); Session Security card (**Sign Out All Sessions** button with confirmation calling `POST /api/account/revoke-sessions`). | — |
+| **Dashboard (`/dashboard`)** | `RECRUIT`, `MANAGER`, `ADMIN` | Scope filter bar (Manager: Recruit dropdown; Admin: Department + Recruit dropdowns); Admin **Pending Users** alert banner; 4 KPI stat cards (Tasks + completion % bar, Open Issues, Feedback, Notes — with Recruit draft sub-counts); **Tasks by Priority** (`LOW`/`MEDIUM`/`HIGH`) & **Open Issues by Severity** (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`) breakdown cards; **Recent Entries** feed across all 4 categories. | — |
+| **Task Log (`/tasks`)** | `RECRUIT` (R/W), `MANAGER`/`ADMIN` (RO) | Filter bar (`Date From/To`, `Category`, `Status`, plus `Recruit` for Manager/Admin), **Export CSV**, `+ New Task` (Recruit). Slide-over drawer for Create/Edit/Detail with valid-only next-state buttons and Draft-only Delete. | `Date`, `Title`, `Category`, `Priority`, `Status`, `Description` *(+ `Recruit` for Manager/Admin)* |
+| **Issue Log (`/issues`)** | `RECRUIT` (R/W), `MANAGER`/`ADMIN` (RO) | Filter bar (`Status`, `Severity`, `Date From/To`, plus `Recruit`), **Export CSV**, `+ New Issue` (Recruit). Drawer requires non-empty `resolution_notes` when moving to `RESOLVED`; read-only once `RESOLVED`. | `Date`, `Title`, `Severity`, `Status`, `Description`, `Resolution Notes` *(+ `Recruit` for Manager/Admin)* |
+| **Feedback (`/feedback`)** | `RECRUIT` (R/W), `MANAGER`/`ADMIN` (RO) | Filter bar (`Type`, `Status`, `Date From/To`, plus `Recruit`), **Export CSV**, `+ New Feedback` (Recruit). Explicit **Submit Feedback** (`DRAFT → SUBMITTED`) and **Close Feedback** (`SUBMITTED → CLOSED`) buttons with confirmation dialogs. | `Date`, `Subject`, `Type`, `Status`, `Details` *(+ `Recruit` for Manager/Admin)* |
+| **Additional Notes (`/notes`)** | `RECRUIT` (R/W), `MANAGER`/`ADMIN` (RO) | Filter bar (`Status`, `Tag` chip/input, `Date From/To`, plus `Recruit`), **Export CSV**, `+ New Note` (Recruit). Drawer has multi-tag chip editor (up to 20 lowercase tags, max 30 chars, deduplicated) and explicit **Share with Manager** & **Close Note** action buttons (never toggles) with confirmation dialogs. Clicking any tag chip in the table filters by that tag. | `Date`, `Title`, `Status`, `Tags`, `Content` *(+ `Recruit` for Manager/Admin)* |
+| **Reports (`/reports`)** | `RECRUIT`, `MANAGER`, `ADMIN` | Single focused card: Report Type (`Tasks`, `Issues`, `Feedback`, `Combined`), Date Range (`From` – `To`, validates `From <= To`), Recruit selector (Manager: All My Recruits or specific; Admin: All or specific; Recruit: Self), optional checkboxes (`Include Shared Notes` for Combined; `Include Own Drafts` for Recruit only), **Download CSV** primary button. | Single-type: matches table columns above. `COMBINED`: `Entry Type`, `Date`, `Recruit`, `Title / Subject`, `Category / Type / Severity`, `Priority`, `Status`, `Details / Content`, `Tags / Resolution Notes`. |
+| **Admin Users (`/admin/users`)** | `ADMIN` only | Quick tabs (`All`, `Pending (N)`, `Disabled`), filter bar (`Role`, `Department`, `Account Status`). Table rows have **Edit** (Role/Department/Manager + optional `transfer_open_items`) and **Disable / Re-enable** (opens Manager Handover modal when applicable). | `Name`, `Email`, `Role`, `Status`, `Department`, `Manager`, `Start Date`, `Actions` |
+
+---
+
+## 4. Validation, Error, Empty & Concurrency UX Patterns
+
+1. **Proactive Client-Side Validation (React Hook Form + Zod):**
+   - Required text fields validate non-empty after trimming (no artificial minimum character limits) and show live character counters near max lengths (`150`, `4,000`, `10,000`).
+   - Conditional rules validate immediately before submission (`date_from <= date_to`, `resolution_notes` required when `status === 'RESOLVED'`, max 20 tags / 30 chars per tag).
+2. **Human-Readable Server Errors:**
+   - Every business-rule or state-machine `400`/`409` response displays the server's `error.message` cleanly in an inline MUI `Alert` inside the active drawer/modal (or snackbar for table actions), mapping `error.details[].field` onto individual form inputs.
+3. **Optimistic Locking (`409 OPTIMISTIC_LOCK_CONFLICT`):**
+   - If another tab or Admin modified the record since it was opened, the drawer shows a clear warning banner: *"This record was updated elsewhere. Reload the latest version before saving."* with a **Reload Latest** button.
+4. **Session Revocation & Account Disablement:**
+   - On `401 SESSION_REVOKED` or `403 ACCOUNT_DISABLED`, the Axios interceptor clears local auth state, redirects to `/login`, and displays a clear banner (*"Your session was signed out"* or *"Your account has been disabled. Please contact an administrator."*).
+5. **Empty & Loading States:**
+   - Tables show MUI skeleton rows while loading and purposeful empty states (e.g., *"No tasks match your filters — Clear filters"* or *"Start your onboarding diary by creating your first task"* for Recruits).
+
+---
+
+## 5. Interactive Clickable Prototype
+
+An interactive, self-contained HTML prototype covering **all 4 roles**, **all 10 screens**, **all drawers/modals**, and **live state-machine & validation interactions** is provided at [`doc/ux-prototype.html`](./ux-prototype.html).
+
+Use the **Role Switcher** in the prototype's top bar (`Pending`, `Recruit`, `Manager`, `Admin`, plus `Login / Sign Up`) to click through every user journey and screen before implementation begins.
