@@ -94,7 +94,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 |---|---|---|
 | `email` | Yes | Valid email format, normalized lowercase, unique across all users, max 255 chars. Immutable in V1. |
 | `password` | Yes | Minimum 8 characters, at least 1 letter and 1 number; stored hashed (never plaintext). Changing password requires verifying current password. |
-| `name` | Yes | Trimmed non-empty string, 2–100 chars. |
+| `name` | Yes | Trimmed non-empty string, max 100 chars. |
 | `role` | Yes | Enum: `PENDING` (default on signup), `RECRUIT`, `MANAGER`, `ADMIN`. Admin-managed. |
 | `department_id` | When active | Required when `role != PENDING`; must reference an active Department. Admin-managed. |
 | `manager_id` | No | Only valid when `role == RECRUIT`; if provided, must reference a user with `role == MANAGER` in the **same `department_id`**. Auto-assigned on activation if omitted and a Manager exists in that department. |
@@ -105,7 +105,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 - **Fields:**
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
-  - `title` (required, 3–150 chars)
+  - `title` (required, non-empty, max 150 chars)
   - `description` (optional, max 4,000 chars)
   - `category_id` (required, must reference an active `task_categories` record)
   - `status` (required, enum: `DRAFT`, `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`; default `DRAFT`)
@@ -124,8 +124,8 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 - **Fields:**
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
-  - `title` (required, 3–150 chars)
-  - `description` (required, 5–4,000 chars)
+  - `title` (required, non-empty, max 150 chars)
+  - `description` (required, non-empty, max 4,000 chars)
   - `severity` (required, enum: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`; default `MEDIUM`)
   - `status` (required, enum: `DRAFT`, `OPEN`, `IN_PROGRESS`, `RESOLVED`; default `DRAFT`)
   - `resolution_notes` (optional while `DRAFT`, `OPEN`, or `IN_PROGRESS`; **required, non-empty, max 4,000 chars when `status == RESOLVED`**)
@@ -142,9 +142,9 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 - **Fields:**
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
-  - `subject` (required, 3–150 chars)
+  - `subject` (required, non-empty, max 150 chars)
   - `type` (required, enum: `POSITIVE`, `SUGGESTION`, `CONCERN`)
-  - `details` (required, 5–4,000 chars)
+  - `details` (required, non-empty, max 4,000 chars)
   - `status` (required, enum: `DRAFT`, `SUBMITTED`, `CLOSED`; default `DRAFT`)
   - `department_id` / `manager_id` (system-managed; `NULL` while `DRAFT`, stamped on transition to `SUBMITTED`)
 - **State Machine & Visibility:**
@@ -159,9 +159,9 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 - **Fields:**
   - `date` (required, ISO date `YYYY-MM-DD`, defaults to today)
-  - `title` (required, 3–150 chars)
-  - `content` (required, 1–10,000 chars)
-  - `tags` (optional list of up to 10 tags; each tag trimmed, lowercase, 1–30 chars, deduplicated)
+  - `title` (required, non-empty, max 150 chars)
+  - `content` (required, non-empty, max 10,000 chars)
+  - `tags` (optional list of up to 10 tags; each tag trimmed, non-empty, lowercase, max 30 chars, deduplicated)
   - `status` (required, enum: `PRIVATE`, `SHARED_WITH_MANAGER`, `CLOSED`; default `PRIVATE`)
   - `department_id` / `manager_id` (system-managed; `NULL` while `PRIVATE`, stamped when shared)
 - **Lifecycle Transition & UI Control:**
