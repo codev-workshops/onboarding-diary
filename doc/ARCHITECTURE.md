@@ -1,0 +1,528 @@
+# Onboarding Diary Application — Software Architecture Document
+
+**Status:** Draft for Review  
+**Requirements Baseline:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md)  
+**Original Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)
+
+---
+
+## 1. Architectural Goals & Design Principles
+
+This architecture translates the approved V1 requirements in `doc/REQUIREMENTS.md` into a clean, maintainable, and database-portable full-stack system while keeping clear extension seams for V2 (Step 3 extensions) and V3 (future organizational workflows).
+
+Core principles:
+1. **Zero SQL in Application & Migration Code (Database Portability):** The system uses **Spring Data JPA** (derived queries, JPA `Specification`, and standard JPQL — zero `nativeQuery = true`) paired with **Liquibase YAML changelogs** so switching from H2 to **PostgreSQL** or **MariaDB** requires only a Spring Profile and JDBC driver change — zero code or migration rewrites.
+2. **Low-Resource Exercise Footprint:** File-based **H2** is used for local development (and in-memory H2 for automated tests) **strictly to reduce resource consumption for this exercise** — not as a production database recommendation.
+3. **Privacy-by-Default & Server-Side Invariants:** Every privacy rule (`DRAFT` / `PRIVATE` isolation), role gate (`PENDING` lockout, `DISABLED` rejection), state-machine transition, and Manager handover invariant is enforced on the server inside explicit service/transaction boundaries — never trusted to the frontend.
+4. **Clean Separation of Concerns:** Dedicated Request/Response DTOs (never exposing JPA entities over HTTP), layered backend packages, feature-oriented React modules, and OpenAPI-documented REST contracts.
+5. **Pragmatic V1 with Clean V2/V3 Seams:** Only V1 features are built in Phase 1, while schema and module boundaries intentionally accommodate V2 extensions (e.g., Task ↔ Issue linking, TOTP 2FA, allowed signup domains, Dashboard Tag Cloud) and V3 organizational transfers without breaking changes.
+
+---
+
+## 2. Architecture Decision Records (ADRs)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-01** | **Monorepo layout (`backend/`, `frontend/`, `doc/`)** | Keeps API contract, UI, migrations, and documentation versioned together in one PR workflow. |
+| **ADR-02** | **File-based H2 (`dev`) & in-memory H2 (`test`) for this exercise** | **Chosen strictly to reduce resource consumption on this exercise** (no Docker/database daemon required to run or evaluate locally). Production targets PostgreSQL or MariaDB via Spring Profiles. |
+| **ADR-03** | **Liquibase (YAML) instead of Flyway (SQL)** | Eliminates dialect-specific DDL SQL completely. Every table, constraint, index, and seed dataset is expressed in DB-agnostic YAML changelogs that run identically on H2, PostgreSQL, and MariaDB. |
+| **ADR-04** | **UUID primary keys across all entities** | Avoids auto-increment dialect quirks, prevents ID enumeration in REST URLs, and simplifies future data merges. Because UUIDs are non-sequential, the least-reports Manager auto-assignment tie-breaker selects whichever tied Manager the query returns first. |
+| **ADR-05** | **JWT + DB-backed `account_status` & `tokens_valid_after` validation** | Every authenticated request validates the JWT signature/expiry **and** loads the user's `account_status`, `role`, and `tokens_valid_after` from the DB. This gives immediate session revocation on Admin disablement, password change, logout, or user-triggered "Sign out all sessions" — with zero Redis/session-store overhead. |
+| **ADR-06** | **Strict Entity ↔ DTO separation & service-layer state machines** | Prevents over-posting (`role`, `owner_id`, `manager_id` cannot be tampered with) and guarantees consistent `409 Conflict` / `400 Bad Request` enforcement regardless of client. |
+| **ADR-07** | **Pure-Java exports (OpenPDF + Apache Commons CSV)** | Zero external binaries or headless-browser overhead; streams PDF/CSV directly from Spring MVC with CSV formula-injection neutralization. |
+
+---
+
+## 3. High-Level System Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser (React + TypeScript + MUI)"]
+
+    subgraph Frontend["Frontend (Vite Dev Server / Static SPA)"]
+        Router["React Router v6 + Role Guards"]
+        Query["TanStack Query + Axios"]
+        Forms["React Hook Form + Zod"]
+    end
+
+    subgraph Backend["Backend (Spring Boot 3.4 / Java 17+)"]
+        Sec["Spring Security + JWT Filter\n(DB check: account_status & tokens_valid_after)"]
+        API["REST Controllers + OpenAPI 3.1\n(@RestControllerAdvice Error Envelope)"]
+        Svc["Domain Services\n(State Machines, Scoping, Handover Tx)"]
+        Exp["Export Engine\n(OpenPDF + Apache Commons CSV)"]
+        JPA["Spring Data JPA\n(Repositories + Specifications, Zero Native SQL)"]
+        LB["Liquibase YAML Runner"]
+    end
+
+    DB[("Relational DB\nDev: File H2 | Test: Mem H2\nProd-ready: PostgreSQL / MariaDB")]
+
+    Browser --> Frontend
+    Query -->|"HTTPS / REST JSON + Bearer JWT"| Sec
+    Sec --> API
+    API --> Svc
+    API --> Exp
+    Svc --> JPA
+    Exp --> JPA
+    JPA --> DB
+    LB -->|"Startup Schema & Seed"| DB
+```
+
+### Local Development vs. Production Topology
+- **Local Development (`dev` profile):** Vite dev server (`http://localhost:5173`) proxies `/api/**` to Spring Boot (`http://localhost:8080`). Spring Boot persists to a local file-based H2 database (`./data/onboarding-diary`) managed by Liquibase.
+- **Automated Tests (`test` profile):** Spring Boot uses an isolated in-memory H2 database (`jdbc:h2:mem:testdb`) initialized by the exact same Liquibase changelogs.
+- **Production (`postgres` / `mariadb` profile):** Built frontend static assets served behind a reverse proxy (or CDN/Nginx) routing `/api/**` to Spring Boot connected to PostgreSQL or MariaDB with secrets supplied via environment variables.
+
+---
+
+## 4. Technology Stack & Target Runtimes
+
+| Layer | Technology | Version / Notes |
+|---|---|---|
+| **Backend Runtime** | Java LTS + Maven Wrapper (`./mvnw`) | **Java 17 LTS** (matches VM runtime; Java 21 LTS compatible) |
+| **Backend Framework** | Spring Boot | **3.4.x** (`spring-boot-starter-web`, `data-jpa`, `security`, `validation`, `actuator`) |
+| **API Documentation** | `springdoc-openapi-starter-webmvc-ui` | OpenAPI 3.1 JSON (`/v3/api-docs`) + Swagger UI (`/swagger-ui.html`) |
+| **Boilerplate Reduction** | Lombok | `@Getter`, `@Setter`, `@Builder`, `@RequiredArgsConstructor` (avoid `@Data` on JPA entities) |
+| **Migrations** | Liquibase Core (`liquibase-core`) | YAML changelogs only — zero raw SQL |
+| **Auth & Crypto** | `jjwt` (JJWT 0.12.x) + Spring `BCryptPasswordEncoder` | HMAC-SHA256 (`HS256`) signed JWTs + BCrypt password hashing (cost 10+) |
+| **PDF / CSV Export** | OpenPDF (`com.github.librepdf:openpdf`) + Apache Commons CSV | Streaming `byte[]` / `StreamingResponseBody` exports |
+| **Database (Exercise)** | H2 Database | File-based (`dev`) / in-memory (`test`) — **chosen strictly to reduce exercise resource consumption** |
+| **Database (Prod-Ready)** | PostgreSQL / MariaDB | Supported via Spring Profiles + JDBC driver dependency (zero code/changelog changes) |
+| **Frontend Runtime** | Node.js LTS | **Node 20+ LTS** (v24 available on VM) |
+| **Frontend Framework** | React + TypeScript + Vite | React 18/19, strict TypeScript (`"strict": true`) |
+| **UI Library** | Material UI (MUI v6) + `@mui/x-date-pickers` + `dayjs` | Responsive layout, accessible tables, dialogs, date pickers |
+| **Routing & Data** | React Router v6 + TanStack Query v5 + Axios | Role/status route guards, server-state caching, centralized JWT/401 handling |
+| **Forms & Validation** | React Hook Form + Zod (`@hookform/resolvers`) | Schema-driven validation matching backend rules |
+| **Backend Testing** | JUnit 5, Mockito, AssertJ, Spring Test (`MockMvc`), JaCoCo | Unit tests + `@WebMvcTest` + `@DataJpaTest` + `@SpringBootTest` |
+| **Frontend Testing** | Vitest, React Testing Library, `@testing-library/user-event`, MSW | Component, form, guard, and mocked-API integration tests |
+
+---
+
+## 5. Monorepo Structure & Backend Package Layout
+
+### 5.1 Repository Layout
+```text
+onboarding-diary/
+├── doc/
+│   ├── reference/
+│   │   └── Onboarding_Diary_App_Requirements.pdf
+│   ├── REQUIREMENTS.md
+│   └── ARCHITECTURE.md
+├── backend/
+│   ├── mvnw / mvnw.cmd
+│   ├── pom.xml
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/onboardingdiary/
+│       │   │   ├── OnboardingDiaryApplication.java
+│       │   │   ├── config/          # SecurityConfig, OpenApiConfig, CorsConfig, ClockConfig
+│       │   │   ├── security/        # JwtService, JwtAuthenticationFilter, AuthenticatedUser
+│       │   │   ├── common/          # BaseEntity, ApiError, GlobalExceptionHandler, AccessScopeResolver
+│       │   │   ├── auth/            # AuthController, AuthService, AccountController, DTOs
+│       │   │   ├── admin/           # AdminUserController, AdminUserService, DTOs
+│       │   │   ├── reference/       # Department, TaskCategory entities/repos/controllers
+│       │   │   ├── user/            # User entity, Role, AccountStatus, UserRepository
+│       │   │   ├── task/            # Task entity, TaskStatus, TaskPriority, Specification, Controller, Service, DTOs
+│       │   │   ├── issue/           # Issue entity, IssueStatus, IssueSeverity, Specification, Controller, Service, DTOs
+│       │   │   ├── feedback/        # Feedback entity, FeedbackType, FeedbackStatus, Specification, Controller, Service, DTOs
+│       │   │   ├── note/            # AdditionalNote, NoteTag, NoteStatus, Specification, Controller, Service, DTOs
+│       │   │   ├── dashboard/       # DashboardController, DashboardService, DashboardResponse DTOs
+│       │   │   └── report/          # ReportController, ReportService, PdfReportWriter, CsvReportWriter
+│       │   └── resources/
+│       │       ├── application.yml
+│       │       ├── application-dev.yml
+│       │       ├── application-postgres.yml
+│       │       ├── application-mariadb.yml
+│       │       └── db/changelog/
+│       │           ├── db.changelog-master.yaml
+│       │           ├── 001-initial-schema.yaml
+│       │           └── 002-seed-reference-and-admin.yaml
+│       └── test/
+│           ├── java/com/onboardingdiary/...
+│           └── resources/application-test.yml
+└── frontend/
+    ├── package.json
+    ├── vite.config.ts
+    ├── tsconfig.json
+    └── src/
+        ├── main.tsx
+        ├── App.tsx
+        ├── theme/                   # MUI theme & responsive typography
+        ├── api/                     # Axios client, auth interceptor, endpoint modules, TS types
+        ├── auth/                    # AuthContext, token storage, RouteGuards
+        ├── components/              # Layout shell, ConfirmDialog, StatusChip, ExportButtons
+        ├── features/
+        │   ├── auth/                # LoginPage, SignupPage
+        │   ├── account/             # AccountPage (profile, password change, revoke sessions)
+        │   ├── dashboard/           # DashboardPage (stat cards, priority/severity breakdowns, recent feed)
+        │   ├── tasks/               # TasksPage, TaskFormDialog, TaskDetailDialog
+        │   ├── issues/              # IssuesPage, IssueFormDialog, IssueDetailDialog
+        │   ├── feedback/            # FeedbackPage, FeedbackFormDialog
+        │   ├── notes/               # NotesPage, NoteFormDialog, TagChipsInput
+        │   ├── reports/             # ReportsPage
+        │   └── admin/               # AdminUsersPage, EditUserDialog, DisableManagerHandoverDialog
+        └── test/                    # Vitest setup, MSW handlers, test utilities
+```
+
+### 5.2 Backend Layering Rules
+- **Controllers** handle HTTP binding, `@Valid` DTO validation, OpenAPI annotations, and HTTP status mapping only. No business logic or repository access.
+- **Services** own `@Transactional` boundaries, authorization/ownership checks, state-machine validation, manager stamping, and handover workflows.
+- **Repositories** extend `JpaRepository<Entity, UUID>` and `JpaSpecificationExecutor<Entity>`. Only derived queries, JPA `Specification`, and portable JPQL are permitted — **never** `nativeQuery = true`.
+- **Entities** are persistence models only; they are never serialized directly in controller responses or accepted directly as request bodies.
+
+---
+
+## 6. Relational Data Model & ERD (Zero-SQL / Liquibase YAML)
+
+### 6.1 Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    DEPARTMENTS ||--o{ USERS : "employs"
+    DEPARTMENTS ||--o{ TASK_CATEGORIES : "scopes (V2)"
+    USERS ||--o{ USERS : "manages (manager_id)"
+
+    USERS ||--o{ TASKS : "owns (owner_id)"
+    USERS ||--o{ ISSUES : "owns (owner_id)"
+    USERS ||--o{ FEEDBACK : "owns (owner_id)"
+    USERS ||--o{ ADDITIONAL_NOTES : "owns (owner_id)"
+
+    TASK_CATEGORIES ||--o{ TASKS : "categorizes"
+    ADDITIONAL_NOTES ||--o{ NOTE_TAGS : "has tags"
+
+    DEPARTMENTS {
+        uuid id PK
+        varchar code UK
+        varchar name UK
+        boolean active
+        timestamp created_at
+    }
+
+    TASK_CATEGORIES {
+        uuid id PK
+        varchar code UK
+        varchar name
+        uuid department_id FK "NULL = global (V1)"
+        boolean active
+        timestamp created_at
+    }
+
+    USERS {
+        uuid id PK
+        varchar email UK
+        varchar password_hash
+        varchar name
+        varchar role "PENDING|RECRUIT|MANAGER|ADMIN"
+        varchar account_status "ACTIVE|DISABLED"
+        uuid department_id FK "nullable while PENDING"
+        uuid manager_id FK "nullable"
+        date start_date "nullable"
+        timestamp tokens_valid_after "JWT revocation cutoff"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    TASKS {
+        uuid id PK
+        uuid owner_id FK
+        date entry_date
+        varchar title
+        clob description
+        uuid category_id FK
+        varchar status "DRAFT|TODO|IN_PROGRESS|COMPLETED"
+        varchar priority "LOW|MEDIUM|HIGH"
+        uuid department_id FK "stamped on publish"
+        uuid manager_id FK "stamped on publish"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    ISSUES {
+        uuid id PK
+        uuid owner_id FK
+        date entry_date
+        varchar title
+        clob description
+        varchar severity "LOW|MEDIUM|HIGH|CRITICAL"
+        varchar status "DRAFT|OPEN|IN_PROGRESS|RESOLVED"
+        clob resolution_notes "required when RESOLVED"
+        uuid department_id FK "stamped on publish"
+        uuid manager_id FK "stamped on publish"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    FEEDBACK {
+        uuid id PK
+        uuid owner_id FK
+        date entry_date
+        varchar subject
+        varchar type "POSITIVE|SUGGESTION|CONCERN"
+        clob details
+        varchar status "DRAFT|SUBMITTED|CLOSED"
+        uuid department_id FK "stamped on submit"
+        uuid manager_id FK "stamped on submit"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    ADDITIONAL_NOTES {
+        uuid id PK
+        uuid owner_id FK
+        date entry_date
+        varchar title
+        clob content
+        varchar status "PRIVATE|SHARED_WITH_MANAGER|CLOSED"
+        uuid department_id FK "stamped on share"
+        uuid manager_id FK "stamped on share"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    NOTE_TAGS {
+        uuid note_id PK,FK
+        varchar tag PK "lowercase, max 30 chars"
+    }
+```
+
+### 6.2 Portable Type Mapping (Liquibase YAML ↔ JPA)
+
+To guarantee identical behavior across **H2**, **PostgreSQL**, and **MariaDB**:
+- **Primary & Foreign Keys:** Liquibase `varchar(36)` (paired with `@JdbcTypeCode(SqlTypes.VARCHAR)` on `java.util.UUID` in Hibernate 6). Storing UUIDs as canonical 36-character strings avoids MariaDB/H2/Postgres binary-UUID collation and byte-order mismatches while keeping queries, logs, and Liquibase seed changelogs completely readable and portable.
+- **Enums:** Stored as `varchar(32)` with `@Enumerated(EnumType.STRING)` (never ordinal, never DB-native `ENUM` types).
+- **Long Text (`description`, `resolution_notes`, `details`, `content`):** Liquibase `clob` / `varchar(4000)` or `varchar(10000)` (avoiding `JSONB` or vendor text types). Specifically, `varchar(4000)` for `description`/`resolution_notes`/`details` and `clob` (with Hibernate `@Lob` or `length = 10000`) for `additional_notes.content` ensures portability across H2, PostgreSQL, and MariaDB.
+- **Dates & Timestamps:** `date` → `java.time.LocalDate`; `timestamp` (UTC) → `java.time.Instant` (stored in UTC across all profiles).
+- **Column Naming:** `entry_date` is used in the DB schema (exposed as `date` in JSON DTOs) to avoid reserved-word collisions with SQL `DATE`.
+
+### 6.3 Indexing Strategy
+
+All indexes are declared via Liquibase `<createIndex>` YAML elements:
+- `users`: unique index on `email`; indexes on `(department_id, role, account_status)` and `(manager_id, account_status)` for fast Manager scoping, least-reports aggregation, and handover checks.
+- `tasks`: indexes on `(owner_id, entry_date)`, `(manager_id, status, entry_date)`, `(department_id, status)`, and `(category_id)`.
+- `issues`: indexes on `(owner_id, entry_date)`, `(manager_id, status, severity)`, and `(department_id, status)`.
+- `feedback`: indexes on `(owner_id, entry_date)` and `(manager_id, status, type)`.
+- `additional_notes`: indexes on `(owner_id, entry_date)` and `(manager_id, status)`.
+- `note_tags`: composite primary key `(note_id, tag)` plus secondary index on `(tag)` for fast `GET /api/notes?tag=...` filtering and future V2 Dashboard Tag Cloud counts.
+
+### 6.4 Database Portability Profiles
+
+Switching databases requires zero Java or Liquibase changes:
+- `application-dev.yml` (default for this exercise): `jdbc:h2:file:./data/onboarding-diary;MODE=STRICT;DATABASE_TO_LOWER=TRUE`
+- `application-test.yml`: `jdbc:h2:mem:onboarding-diary-test;MODE=STRICT;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1`
+- `application-postgres.yml`: `jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}`
+- `application-mariadb.yml`: `jdbc:mariadb://${DB_HOST}:${DB_PORT}/${DB_NAME}`
+
+Spring JPA is configured with `spring.jpa.hibernate.ddl-auto=validate` in all profiles so Hibernate verifies entity mappings against Liquibase's schema on startup and never silently mutates tables.
+
+### 6.5 Seed Data (Liquibase Changeset `002`)
+- **Departments (8):** `ENGINEERING`, `PRODUCT`, `DESIGN`, `OPERATIONS`, `PEOPLE_HR`, `SALES`, `FINANCE`, `GENERAL`.
+- **Task Categories (7 global, `department_id = NULL`):** `SETUP`, `TRAINING`, `DOCUMENTATION`, `MEETINGS`, `PROJECT`, `HR_ADMIN`, `OTHER`.
+- **Initial Admin Account:** Seeded idempotently at startup via an `ApplicationRunner` (reading `APP_BOOTSTRAP_ADMIN_EMAIL` / `APP_BOOTSTRAP_ADMIN_PASSWORD` with safe dev defaults) if zero `ADMIN` users exist, so passwords are always BCrypt-hashed at runtime and never hardcoded in plaintext in changelogs.
+
+---
+
+## 7. Authentication, Session Revocation & Authorization
+
+### 7.1 JWT Structure & DB-Backed Validation Flow
+
+Every issued JWT contains:
+- `sub`: `user.id` (UUID string)
+- `iat`: Issued-at timestamp (epoch seconds)
+- `iat_ms`: Issued-at epoch milliseconds (custom claim for sub-second precision against `tokens_valid_after`)
+- `exp`: Expiration timestamp (default 24h, configurable via `app.jwt.expiration-ms`)
+- `role`: Informational claim (authoritative `role` is always read from the DB on each request so Admin role changes take effect immediately)
+
+```mermaid
+sequenceDiagram
+    participant C as Client (React)
+    participant F as JwtAuthenticationFilter
+    participant DB as UserRepository (DB)
+    participant Ctrl as Controller / Service
+
+    C->>F: HTTP Request + Authorization: Bearer <JWT>
+    F->>F: Verify HMAC-SHA256 signature & exp
+    alt Invalid / Expired Signature
+        F-->>C: 401 Unauthorized (INVALID_TOKEN)
+    else Valid Signature
+        F->>DB: findById(sub)
+        alt User missing OR account_status == DISABLED
+            F-->>C: 401/403 (ACCOUNT_DISABLED / UNAUTHORIZED)
+        else token.iat_ms < user.tokens_valid_after.toEpochMilli()
+            F-->>C: 401 Unauthorized (SESSION_REVOKED)
+        else Valid & Active
+            F->>F: Populate SecurityContext with DB role & department_id
+            F->>Ctrl: Dispatch request
+            Ctrl-->>C: 200 / 201 / 204 Response
+        end
+    end
+```
+
+### 7.2 `tokens_valid_after` Revocation Rules
+
+The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) acts as a per-user session validity watermark:
+- **User-triggered revocation (`POST /api/account/revoke-sessions`):** Any authenticated user (including `PENDING`) can reset `tokens_valid_after = Instant.now()` from their Account page to immediately invalidate all existing JWTs across all devices/browsers.
+- **Automatic revocation triggers:** `tokens_valid_after` is automatically set to `Instant.now()` on:
+  1. `POST /api/auth/logout`
+  2. `POST /api/account/change-password` (if the user stays logged in after password change, a fresh JWT issued *after* the new watermark is returned, or the client is prompted to re-login)
+  3. `POST /api/admin/users/{id}/disable` (combined with `account_status = DISABLED`)
+- **Millisecond precision:** Comparing the JWT's `iat_ms` against `user.tokens_valid_after.toEpochMilli()` (`iat_ms >= tokens_valid_after_ms`) eliminates the classic 1-second truncation bug where a token freshly issued in the same second as a reset could be falsely rejected.
+
+### 7.3 Authorization & Privacy Enforcement
+
+1. **URL-level Security (`SecurityFilterChain`):**
+   - Public: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /actuator/health`, `/swagger-ui/**`, `/v3/api-docs/**` (OpenAPI UI toggleable off in prod).
+   - Authenticated (including `PENDING`): `/api/auth/logout`, `/api/account/**`.
+   - Active roles only (`RECRUIT`, `MANAGER`, `ADMIN` — `PENDING` receives `403 Forbidden`): `/api/departments`, `/api/task-categories`, `/api/tasks/**`, `/api/issues/**`, `/api/feedback/**`, `/api/notes/**`, `/api/dashboard`, `/api/reports/**`.
+   - `ADMIN` only: `/api/admin/**`.
+2. **Method-level & Domain Scoping (`AccessScopeResolver`):**
+   - Every list, detail, dashboard, and report query builds a mandatory JPA `Specification` via a central `AccessScopeResolver`:
+     - **`RECRUIT`:** `owner_id == currentUser.id` (sees own drafts/private + published/shared).
+     - **`MANAGER`:** `manager_id == currentUser.id` **AND** `status NOT IN (DRAFT, PRIVATE)`.
+     - **`ADMIN`:** `status NOT IN (DRAFT, PRIVATE)` (optionally filtered by `department_id` or `recruit_id`).
+   - Single-record `GET /{entity}/{id}` applies the exact same scope predicate and returns `404 Not Found` if out of scope or `DRAFT`/`PRIVATE` to another user — preventing record-existence leakage.
+   - Write operations (`POST`, `PATCH`, `DELETE`, `share`, `close`) require `RECRUIT` role **and** `entity.owner_id == currentUser.id`.
+
+---
+
+## 8. Core Domain Workflows & Transaction Boundaries
+
+### 8.1 Centralized State-Machine Enforcement
+
+Each domain entity delegates status transitions to a pure, unit-testable transition guard inside its enum/service:
+
+| Entity | Allowed Transitions | Terminal / Read-Only State | Delete Allowed |
+|---|---|---|---|
+| **Task** | `DRAFT → TODO → IN_PROGRESS → COMPLETED` | `COMPLETED` | `DRAFT` only |
+| **Issue** | `DRAFT → OPEN`, `OPEN → IN_PROGRESS \| RESOLVED`, `IN_PROGRESS → RESOLVED` | `RESOLVED` | `DRAFT` only |
+| **Feedback** | `DRAFT → SUBMITTED → CLOSED` | `CLOSED` | `DRAFT` only |
+| **Additional Note** | `PRIVATE → SHARED_WITH_MANAGER → CLOSED` | `CLOSED` | `PRIVATE` only |
+
+- Any disallowed transition, edit to a terminal record, or delete of a non-`DRAFT`/non-`PRIVATE` record throws `DomainConflictException` → HTTP `409 Conflict`.
+- Transitioning an Issue to `RESOLVED` without trimmed non-empty `resolution_notes` throws `ValidationException` → HTTP `400 Bad Request`.
+- **Ownership & Stamping:** On creation, `owner_id = currentUser.id` (immutable). While `DRAFT`/`PRIVATE`, `department_id = NULL` and `manager_id = NULL`. On creation directly in a published state (`TODO`/`OPEN`/`SUBMITTED`) or on transition out of `DRAFT`/`PRIVATE`, the service stamps `department_id = owner.department_id` and `manager_id = owner.manager_id`.
+
+### 8.2 Transactional Admin Workflows (`@Transactional`)
+
+All multi-entity Admin operations execute inside a single ACID database transaction:
+
+1. **Assign Role / Department / Manager (`PATCH /api/admin/users/{id}`):**
+   - Last-Admin guard: rejects demoting the sole remaining `ACTIVE` `ADMIN` (`409 Conflict`).
+   - Non-`PENDING` role requires a valid active `department_id`.
+   - If `role == RECRUIT`:
+     - If `manager_id` is supplied: validates target is `ACTIVE`, `role == MANAGER`, and `target.department_id == user.department_id`.
+     - If `manager_id` is omitted: queries active Managers in that department ordered by `COUNT(active recruits)` ascending (`LEFT JOIN` via JPQL); picks the first Manager returned by the query (per ADR-04), or leaves `manager_id = NULL` if none exists.
+     - If changing an existing Recruit's `manager_id` with `transfer_open_items == true`: bulk-updates `manager_id` on that recruit's non-closed published/shared Tasks (`TODO`, `IN_PROGRESS`), Issues (`OPEN`, `IN_PROGRESS`), Feedback (`SUBMITTED`), and Notes (`SHARED_WITH_MANAGER`). Closed/completed records stay anchored to the previous Manager.
+   - **First Active Manager Auto-Claim:** Whenever a user becomes an `ACTIVE` `MANAGER` in a department (via role assignment or `enable`), if that department has `ACTIVE` recruits with `manager_id IS NULL`, the transaction assigns those recruits — and all of their non-closed published/shared records with `manager_id IS NULL` — to this Manager.
+
+2. **Disable User with Manager Handover (`POST /api/admin/users/{id}/disable`):**
+   - Last-Admin guard: rejects disabling the sole remaining `ACTIVE` `ADMIN` (`409 Conflict`).
+   - If target is a `MANAGER`:
+     - Checks whether any `ACTIVE` recruits or non-closed published/shared Tasks, Issues, Feedback, or Notes reference `manager_id == target.id`.
+     - If any exist and `replacement_manager_id` is missing/invalid (must be a different `ACTIVE` `MANAGER` in the same `department_id`), returns `409 Conflict` with counts of blocking recruits and open records so the UI can prompt selection.
+     - When a valid `replacement_manager_id` is provided, atomically updates all `ACTIVE` recruits and all non-closed published/shared Tasks, Issues, Feedback, and Notes from `target.id` → `replacement_manager_id`. Closed/completed records remain anchored to the disabled Manager.
+   - Sets `account_status = DISABLED` and `tokens_valid_after = Instant.now()`.
+
+---
+
+## 9. REST API, OpenAPI & Error-Handling Design
+
+### 9.1 OpenAPI 3.1 Contract
+- Auto-generated via `springdoc-openapi` with Bearer JWT security scheme, grouped tags (`Auth`, `Account`, `Reference`, `Admin`, `Tasks`, `Issues`, `Feedback`, `Notes`, `Dashboard`, `Reports`), and `@Schema` descriptions on DTOs.
+- All endpoints follow the logical contract in `doc/REQUIREMENTS.md` Section 6, plus:
+  - `POST /api/account/revoke-sessions` — Resets `users.tokens_valid_after = now()` to invalidate all existing sessions for the current user.
+  - `GET /api/admin/users/{id}/handover-summary` — Returns counts of active recruits and non-closed records for a Manager so the Admin disable modal can preview the handover before submitting.
+
+### 9.2 Unified Error Envelope (`@RestControllerAdvice`)
+
+Every error response uses one consistent JSON shape:
+```json
+{
+  "error": {
+    "code": "CONFLICT_INVALID_TRANSITION",
+    "message": "Completed tasks cannot be modified or reopened.",
+    "details": [
+      { "field": "status", "message": "Transition COMPLETED -> IN_PROGRESS is not allowed" }
+    ]
+  }
+}
+```
+
+| HTTP Status | Typical Error Codes |
+|---|---|
+| `400 Bad Request` | `VALIDATION_ERROR` (Bean Validation, invalid date range `date_from > date_to`, missing `resolution_notes` on `RESOLVED`) |
+| `401 Unauthorized` | `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `SESSION_REVOKED` |
+| `403 Forbidden` | `PENDING_ACCOUNT_RESTRICTED`, `ACCOUNT_DISABLED`, `FORBIDDEN_ROLE` |
+| `404 Not Found` | `RESOURCE_NOT_FOUND` (also used for out-of-scope or private records) |
+| `409 Conflict` | `DUPLICATE_EMAIL`, `INVALID_STATE_TRANSITION`, `DELETE_NOT_ALLOWED`, `RECORD_CLOSED`, `LAST_ADMIN_GUARD`, `MANAGER_HANDOVER_REQUIRED` |
+
+---
+
+## 10. Dashboard Aggregation & Report Export Pipeline
+
+### 10.1 Dashboard Aggregation (`GET /api/dashboard`)
+- Uses lightweight JPQL `COUNT` + `GROUP BY` aggregate queries scoped by `AccessScopeResolver` (never loading full entity lists into memory just to count):
+  - Task totals, `COMPLETED / totalPublished` percentage, draft count (Recruit only), and counts by priority (`LOW`, `MEDIUM`, `HIGH`).
+  - Open Issue count (`OPEN` + `IN_PROGRESS`) and breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
+  - Feedback and Additional Notes counts (with Recruit draft/private counts separated).
+  - Recent entries feed (top N most recently updated records across all 4 categories, merged and sorted in memory).
+  - Pending users count (returned for `ADMIN` only).
+
+### 10.2 PDF & CSV Export Pipeline (`GET /api/reports/export`)
+- Serves both the dedicated `/reports` screen (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`) and the inline **Export PDF / Export CSV** buttons on `/tasks`, `/issues`, `/feedback`, and `/notes` (accepting optional entity filters like `category_id`, `status`, `severity`, `type`, `tag` alongside `date_from`, `date_to`, `recruit_id`, `include_notes`, `include_drafts`).
+- Enforces the same `AccessScopeResolver` rules (`include_drafts` is ignored for Manager/Admin; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
+- **PDF Writer (OpenPDF):** Renders branded header metadata (report title, date range, scope/recruit, UTC generated timestamp), summary counts block, and styled tables with page numbers.
+- **CSV Writer (Apache Commons CSV):** UTF-8 with BOM-safe standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
+- Sets `Content-Type` (`application/pdf` or `text/csv; charset=UTF-8`) and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.<ext>"`.
+
+---
+
+## 11. Frontend Architecture (React + TypeScript + MUI)
+
+- **State Management Split:**
+  - *Server state:* **TanStack Query** (`useQuery` / `useMutation`) with structured query keys (`['tasks', filters]`, `['dashboard', scope]`, `['admin-users', filters]`) and targeted invalidation on mutations.
+  - *Auth/session state:* Lightweight `AuthContext` backed by `GET /api/account/me` on boot.
+  - *Form state:* **React Hook Form + Zod** schemas enforcing required/non-empty text fields (no artificial minimum lengths), max lengths, tag normalization (up to 20 lowercase deduplicated tags ≤ 30 chars), and conditional `resolution_notes` when `status === 'RESOLVED'`.
+- **HTTP & Error Handling:** Centralized Axios instance attaches `Authorization: Bearer <token>`, parses the standard `{ error: { code, message, details } }` envelope, and automatically clears auth state + redirects to `/login` on `401` (`SESSION_REVOKED` / `INVALID_TOKEN`) or `403` (`ACCOUNT_DISABLED`).
+- **Route Guards:**
+  - `PublicOnlyRoute`: `/login`, `/signup` (redirects authenticated users to `/account` if `PENDING`, else `/dashboard`).
+  - `AuthenticatedRoute`: `/account` (accessible to all authenticated roles, including `PENDING`).
+  - `ActiveRoleRoute`: `/dashboard`, `/tasks`, `/issues`, `/feedback`, `/notes`, `/reports` (redirects `PENDING` to `/account` with status banner).
+  - `AdminRoute`: `/admin/users` (redirects non-`ADMIN` to `/dashboard`).
+- **One-Way Action UX:** Explicit confirmation dialogs (never toggle switches) for first-time publish out of `DRAFT`, Note **Share with Manager**, Feedback/Note **Close**, and Admin **Disable Manager** handover.
+
+---
+
+## 12. Testing & Quality Strategy
+
+### 12.1 Tooling
+- **Backend:** **JUnit 5** + **Mockito** + **AssertJ** (unit tests), **`@WebMvcTest` + `MockMvc`** (controller/security/validation slices), **`@DataJpaTest`** (repository & JPA `Specification` queries on in-memory H2), **`@SpringBootTest`** (end-to-end API & transaction tests on in-memory H2), and **JaCoCo** for coverage reporting.
+- **Frontend:** **Vitest** + **React Testing Library** (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`) + **MSW (Mock Service Worker)** for deterministic API mocking.
+
+### 12.2 Critical Invariant Test Matrix
+Every PR during implementation must keep automated tests green for:
+1. **Privacy isolation:** `DRAFT` / `PRIVATE` records never appear in Manager/Admin list, detail (`404`), dashboard, or PDF/CSV export responses.
+2. **JWT & `tokens_valid_after` revocation:** Revoking sessions, changing password, logging out, or disabling an account immediately rejects previously valid tokens.
+3. **State machines:** Every allowed transition succeeds; every disallowed transition, terminal edit, and published/shared delete returns `409 Conflict`.
+4. **Manager lifecycle & handover atomicity:** Least-reports auto-assignment, first-manager auto-claim of `manager_id IS NULL` recruits/records, `transfer_open_items` toggle, Manager disable handover (moving active recruits + non-closed records while preserving closed/completed history), and Last-Admin guard.
+5. **Export integrity:** Valid PDF/CSV generation, date-range validation, and CSV formula-injection neutralization.
+
+---
+
+## 13. Extensibility Seams for V2 & V3
+
+| Future Scope | How V1 Architecture Accommodates It Cleanly |
+|---|---|
+| **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks. No existing table rewrites. |
+| **V2: Self-Signup Toggle, Allowed Email Domains & Email Verification** | Add `system_settings` key-value table checked in `AuthService.signup()` + optional `email_verified` column & Spring Mail adapter. |
+| **V2: TOTP 2FA (Multi-Device + Recovery Codes)** | Add `user_totp_devices` and `user_recovery_codes` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract. |
+| **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); simply populate and filter by user's department. |
+| **V2: Dashboard Tag Cloud & Multi-Tag Filtering** | Normalized `note_tags(note_id, tag)` with index on `tag` directly supports `GROUP BY tag` frequency queries scoped by `AccessScopeResolver`. |
+| **V2: Comments, Audit Log & Additional Reports** | Modular `report/` writer registry and UUID PKs allow adding new report types, `comments`, and `audit_events` tables cleanly. |
+| **V3: Voluntary Recruit/Manager Department Transfers** | Record-level `department_id` and `manager_id` stamping on all published/shared records is already in place from V1, keeping historical ownership and reporting intact. |
+
+---
+
+## 14. Security Hardening & Known Tradeoffs
+
+- **Security:** BCrypt password hashing; generic login failure messages (no user enumeration); strict CORS restricted to configured frontend origin; JWT signing secret loaded from environment variable (`APP_JWT_SECRET`, minimum 256-bit); input validation on all DTOs; CSV formula neutralization; React JSX escaping against XSS.
+- **Tradeoff — DB lookup per authenticated request:** Validating `account_status` and `tokens_valid_after` against the database on every request adds one indexed PK lookup (`users.id`) per API call. At onboarding-diary scale this takes <1 ms and completely eliminates stale-token risk and Redis infrastructure; if scale ever requires it, a short-lived cache invalidated on user updates can be dropped behind `UserRepository` with zero API changes.
+- **Tradeoff — H2 file database in `dev`:** H2 is single-process and unsuitable for multi-instance production deployments. It is used strictly to minimize resource consumption for this exercise; switching to PostgreSQL or MariaDB is a configuration-only profile swap.
