@@ -388,7 +388,10 @@ The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) 
 ## 8. Core Domain Workflows & Transaction Boundaries
 
 ### 8.1 Transactional API Rule (No Client-Side Orchestration)
-- **Write endpoints:** Every REST API call that mutates database state invokes exactly one `@Transactional` service entry point. Any validation failure, invariant violation, or persistence error rolls back the entire unit of work cleanly.
+- **Write endpoints:** Every REST API call that mutates database state invokes exactly one `@Transactional(rollbackFor = Exception.class)` service entry point.
+- **Exception-driven commit/rollback semantics:**
+  - **No exception escaping the transaction = commit.**
+  - **All errors are handled through exceptions** (unchecked domain `RuntimeException` hierarchy — never error-code return values). Any exception that is not caught internally and escapes the `@Transactional` service boundary to the controller/global error handler **automatically rolls back the entire transaction** before `@RestControllerAdvice` serializes the HTTP error response to the client.
 - **Read endpoints:** Query services use `@Transactional(readOnly = true)` for consistent snapshot reads without write overhead.
 - **Atomic user-action endpoints (never split across multiple client calls):**
   - `POST /api/tasks` / `POST /api/issues` / `POST /api/feedback` — creating directly in a published state creates the record and stamps `department_id` & `manager_id` atomically.
@@ -445,7 +448,9 @@ All multi-entity Admin operations execute inside a single ACID database transact
   - `POST /api/account/revoke-sessions` — Resets `users.tokens_valid_after = now()` to invalidate all existing sessions for the current user.
   - `GET /api/admin/users/{id}/handover-summary` — Returns counts of active recruits and non-closed records for a Manager so the Admin disable modal can preview the handover before submitting.
 
-### 9.2 Unified Error Envelope (`@RestControllerAdvice`)
+### 9.2 Exception-Driven Error Handling & Unified Error Envelope (`@RestControllerAdvice`)
+
+All domain, validation, authorization, and persistence errors are raised as exceptions (custom unchecked `RuntimeException` subclasses such as `DomainValidationException`, `ResourceNotFoundException`, `ForbiddenOperationException`, and `DomainConflictException`). Services never swallow domain errors or return error flags — letting an exception propagate out of a `@Transactional(rollbackFor = Exception.class)` method guarantees transaction rollback before `GlobalExceptionHandler` (`@RestControllerAdvice`) translates it into the standard JSON error envelope (with a catch-all `500 Internal Server Error` handler that logs the stack trace server-side without leaking internals).
 
 Every error response uses one consistent JSON shape:
 ```json
@@ -467,6 +472,7 @@ Every error response uses one consistent JSON shape:
 | `403 Forbidden` | `PENDING_ACCOUNT_RESTRICTED`, `ACCOUNT_DISABLED`, `FORBIDDEN_ROLE` |
 | `404 Not Found` | `RESOURCE_NOT_FOUND` (also used for out-of-scope or private records) |
 | `409 Conflict` | `DUPLICATE_EMAIL`, `INVALID_STATE_TRANSITION`, `DELETE_NOT_ALLOWED`, `RECORD_CLOSED`, `LAST_ADMIN_GUARD`, `MANAGER_HANDOVER_REQUIRED` |
+| `500 Internal Server Error` | `INTERNAL_ERROR` (unexpected exception; transaction rolled back, details logged server-side only) |
 
 ---
 
