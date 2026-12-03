@@ -57,6 +57,11 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -235,10 +240,51 @@ class CommentIntegrationTest {
     @Test
     void managerTaskWithCommentsCannotBeDeleted() throws Exception {
         Task task = task(manager, recruit, TaskStatus.TODO);
-        addComment("tasks", task.getId(), recruit, "Question").andExpect(status().isCreated());
+        String id = commentId(addComment("tasks", task.getId(), recruit, "Question"));
         mockMvc.perform(delete("/api/tasks/{id}", task.getId()).header("Authorization", bearer(manager)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DELETE_NOT_ALLOWED"));
+
+        // A comment its author withdrew no longer blocks deleting the untouched task.
+        mockMvc.perform(delete("/api/comments/{id}", id).param("version", "0").header("Authorization", bearer(recruit)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/tasks/{id}", task.getId()).header("Authorization", bearer(manager)))
+                .andExpect(status().isNoContent());
+        assertThat(commentRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void taskDeleteWaitsForAConcurrentCommentAndThenRefuses() throws Exception {
+        Task task = task(manager, recruit, TaskStatus.TODO);
+        CountDownLatch locked = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            // Mimics CommentService.add: lock the parent row, insert, commit a moment later.
+            Future<?> commenter = pool.submit(() -> transactionTemplate.executeWithoutResult(tx -> {
+                taskRepository.findAllByIdForUpdate(List.of(task.getId()));
+                Comment racing = new Comment();
+                racing.setEntityType(DiaryEntityType.TASK);
+                racing.setEntityId(task.getId());
+                racing.setAuthor(userRepository.getReferenceById(recruit.getId()));
+                racing.setBody("Racing comment");
+                commentRepository.saveAndFlush(racing);
+                locked.countDown();
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+            mockMvc.perform(delete("/api/tasks/{id}", task.getId()).header("Authorization", bearer(manager)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("DELETE_NOT_ALLOWED"));
+            commenter.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(taskRepository.findById(task.getId())).isPresent();
+        assertThat(commentRepository.existsActiveForEntity(DiaryEntityType.TASK, task.getId())).isTrue();
     }
 
     // ---- US-61 Manager acknowledge & close ----
@@ -271,7 +317,7 @@ class CommentIntegrationTest {
         acknowledge("notes", note.getId(), manager, Map.of("version", 0))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
-        assertThat(commentRepository.existsForEntity(DiaryEntityType.NOTE, note.getId())).isFalse();
+        assertThat(commentRepository.existsActiveForEntity(DiaryEntityType.NOTE, note.getId())).isFalse();
         acknowledge("notes", note(NoteStatus.PRIVATE).getId(), manager, Map.of("version", 0))
                 .andExpect(status().isNotFound());
         acknowledge("feedback", feedback(FeedbackStatus.SUBMITTED).getId(), manager,

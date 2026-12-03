@@ -299,7 +299,8 @@ public class TaskService {
         return toResponse(saved);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    // READ COMMITTED: after the row lock, the link/comment checks must see rows committed by concurrent requests.
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void deleteTask(AuthenticatedUser currentUser, UUID taskId) {
         if (currentUser.role() != UserRole.RECRUIT && currentUser.role() != UserRole.MANAGER) {
             throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "Only recruits and managers can delete onboarding tasks.");
@@ -312,9 +313,14 @@ public class TaskService {
         if (!permissionPolicy.canDelete(currentUser, task)) {
             throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "You cannot delete this task.");
         }
+        // Same row lock that commenting and linking take, so neither can commit between this check and the delete.
+        entityManager.refresh(task, LockModeType.PESSIMISTIC_WRITE);
+        if (!permissionPolicy.canView(currentUser, task) || !permissionPolicy.canDelete(currentUser, task)) {
+            throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "You cannot delete this task.");
+        }
         if (TaskPermissionPolicy.isManagerAssigned(task)) {
             if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)
-                    || commentRepository.existsForEntity(DiaryEntityType.TASK, taskId)) {
+                    || commentRepository.existsActiveForEntity(DiaryEntityType.TASK, taskId)) {
                 throw new ConflictException(
                         "DELETE_NOT_ALLOWED",
                         "Only untouched To Do tasks without links or comments can be deleted."
