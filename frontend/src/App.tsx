@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import { RequireAuth, RequireRole } from './auth/RouteGuards';
 import { AppLayout } from './components/AppLayout';
 import { LoginPage } from './features/auth/LoginPage';
+import { ForcedEnrollmentPage } from './features/auth/ForcedEnrollmentPage';
 import { SignupPage } from './features/auth/SignupPage';
 import { AccountPage } from './features/account/AccountPage';
 import { ManageUsersPage } from './features/admin/ManageUsersPage';
@@ -51,6 +52,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/login/enroll" element={<ForcedEnrollmentPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>

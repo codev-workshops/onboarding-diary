@@ -12,6 +12,15 @@ export type FeedbackStatus = 'DRAFT' | 'SUBMITTED' | 'CLOSED';
 
 export type NoteStatus = 'PRIVATE' | 'SHARED_WITH_MANAGER' | 'CLOSED';
 
+export type TotpPolicy = 'NOT_AVAILABLE' | 'OPTIONAL' | 'MANDATORY';
+
+export interface TwoFactorStatus {
+  policy: TotpPolicy;
+  enrolled: boolean;
+  enrolledAt: string | null;
+  recoveryCodesRemaining: number;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -24,6 +33,7 @@ export interface UserProfile {
   managerName: string | null;
   startDate: string | null;
   version: number;
+  twoFactor?: TwoFactorStatus;
 }
 
 export interface PageResponse<T> {

@@ -55,3 +55,10 @@ export function extractErrorMessage(error: unknown, fallback = 'Something went w
   }
   return fallback;
 }
+
+export function extractErrorCode(error: unknown): string | undefined {
+  if (axios.isAxiosError<ApiErrorEnvelope>(error)) {
+    return error.response?.data?.error?.code;
+  }
+  return undefined;
+}

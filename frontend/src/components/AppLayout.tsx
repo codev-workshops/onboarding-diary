@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Alert,
   AppBar,
   Badge,
   Box,
@@ -86,6 +87,9 @@ export function AppLayout() {
   const { user, clearSession } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [recoveryNotice, setRecoveryNotice] = useState<number | null>(
+    () => (location.state as { recoveryCodesRemaining?: number } | null)?.recoveryCodesRemaining ?? null,
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const unacknowledged = useUnacknowledgedCount(user?.role === 'ADMIN', location.pathname);
 
@@ -267,6 +271,21 @@ export function AppLayout() {
           maxWidth: 1440,
         }}
       >
+        {recoveryNotice !== null && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 2 }}
+            onClose={() => setRecoveryNotice(null)}
+            action={
+              <Button color="inherit" size="small" onClick={() => { setRecoveryNotice(null); navigate('/account'); }}>
+                Go to Account
+              </Button>
+            }
+          >
+            You signed in with a recovery code. {recoveryNotice} recovery code{recoveryNotice === 1 ? '' : 's'} left —
+            consider changing your device or regenerating your codes.
+          </Alert>
+        )}
         <Outlet />
       </Box>
     </Box>

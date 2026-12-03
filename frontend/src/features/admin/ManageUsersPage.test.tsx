@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
@@ -55,6 +55,7 @@ const usersFixture: AdminUserItem[] = [
     activeReportCount: 2,
     version: 1,
     createdAt: '2026-12-01T00:00:00Z',
+    twoFactorEnrolled: true,
   },
   {
     id: 'u-mgr2',
@@ -150,5 +151,45 @@ describe('ManageUsersPage (US-06..US-09)', () => {
     expect(
       await screen.findByText('Please select a replacement manager from the same department.'),
     ).toBeInTheDocument();
+  });
+
+  it('shows 2FA status and resets an enrolled user after Admin password re-authentication (US-38)', async () => {
+    let resetBody: unknown = null;
+    server.use(
+      http.post('/api/admin/users/:id/totp/reset', async ({ request, params }) => {
+        resetBody = { id: params.id, ...((await request.json()) as object) };
+        if ((resetBody as { password?: string }).password === 'wrong') {
+          return HttpResponse.json(
+            { error: { code: 'REAUTHENTICATION_FAILED', message: 'Your password is incorrect.', details: [], timestamp: '', path: '' } },
+            { status: 400 },
+          );
+        }
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderManageUsers();
+
+    const jordanRow = (await screen.findByText('Jordan Manager')).closest('tr')!;
+    expect(within(jordanRow).getByText('Enrolled')).toBeInTheDocument();
+    const samRow = screen.getByText('Sam Pending').closest('tr')!;
+    expect(within(samRow).getByText('Not enrolled')).toBeInTheDocument();
+    expect(within(samRow).queryByRole('button', { name: /reset 2fa/i })).not.toBeInTheDocument();
+
+    await user.click(within(jordanRow).getByRole('button', { name: /reset 2fa/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/reset two-factor for jordan manager/i)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /reset 2fa/i }));
+    expect(await within(dialog).findByText(/enter your password/i)).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText(/your password/i), 'wrong');
+    await user.click(within(dialog).getByRole('button', { name: /reset 2fa/i }));
+    expect(await within(dialog).findByText(/password is incorrect/i)).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText(/your password/i));
+    await user.type(within(dialog).getByLabelText(/your password/i), 'Admin123!');
+    await user.click(within(dialog).getByRole('button', { name: /reset 2fa/i }));
+    expect(await screen.findByText(/two-factor authentication was reset for jordan manager/i)).toBeInTheDocument();
+    expect(resetBody).toEqual({ id: 'u-mgr1', password: 'Admin123!' });
   });
 });

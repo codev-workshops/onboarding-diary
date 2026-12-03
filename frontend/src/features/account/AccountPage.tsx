@@ -16,11 +16,19 @@ import {
   Typography,
 } from '@mui/material';
 import { changePassword, revokeAllSessions, updateProfile } from '../../api/authApi';
-import { extractErrorMessage } from '../../api/client';
+import { extractErrorCode, extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { StatusChip } from '../../components/StatusChip';
+import { TwoFactorCard } from './TwoFactorCard';
+import {
+  VerificationCodeField,
+  emptyVerification,
+  isVerificationComplete,
+  toPayload,
+  type VerificationValue,
+} from '../twofactor/VerificationCodeField';
 
 const profileSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(120, 'Name must be at most 120 characters'),
@@ -56,6 +64,8 @@ export function AccountPage() {
 
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [passwordVerification, setPasswordVerification] = useState<VerificationValue>(emptyVerification);
+  const [passwordCodeError, setPasswordCodeError] = useState<string | null>(null);
 
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -115,18 +125,34 @@ export function AccountPage() {
     }
   };
 
+  const twoFactorActive = Boolean(user.twoFactor?.enrolled && user.twoFactor.policy !== 'NOT_AVAILABLE');
+
   const onPasswordSubmit = async (values: PasswordFormValues) => {
     setPasswordError(null);
     setPasswordSuccess(null);
+    setPasswordCodeError(null);
+    if (twoFactorActive && !isVerificationComplete(passwordVerification)) {
+      setPasswordCodeError(
+        passwordVerification.useRecovery ? 'Enter a recovery code like XXXXX-XXXXX.' : 'Enter the 6-digit code.',
+      );
+      return;
+    }
     try {
       const res = await changePassword({
         currentPassword: values.currentPassword,
         newPassword: values.newPassword,
+        ...(twoFactorActive ? toPayload(passwordVerification) : {}),
       });
       setSession(res.token, res.user);
       passwordForm.reset();
+      setPasswordVerification(emptyVerification);
       setPasswordSuccess('Password updated. All older sessions have been signed out.');
     } catch (err) {
+      const code = extractErrorCode(err);
+      if (code === 'VERIFICATION_FAILED' || code === 'VERIFICATION_REQUIRED') {
+        setPasswordCodeError(extractErrorMessage(err));
+        return;
+      }
       setPasswordError(extractErrorMessage(err, 'Failed to change password.'));
     }
   };
@@ -301,6 +327,18 @@ export function AccountPage() {
                 error={Boolean(passwordForm.formState.errors.confirmNewPassword)}
                 helperText={passwordForm.formState.errors.confirmNewPassword?.message}
               />
+              {twoFactorActive && (
+                <VerificationCodeField
+                  value={passwordVerification}
+                  onChange={(v) => {
+                    setPasswordVerification(v);
+                    setPasswordCodeError(null);
+                  }}
+                  error={Boolean(passwordCodeError)}
+                  helperText={passwordCodeError ?? undefined}
+                  disabled={passwordForm.formState.isSubmitting}
+                />
+              )}
               <Box>
                 <Button
                   type="submit"
@@ -314,6 +352,8 @@ export function AccountPage() {
           </Box>
         </Stack>
       </Paper>
+
+      {user.twoFactor && <TwoFactorCard status={user.twoFactor} />}
 
       <Paper sx={{ p: 3 }}>
         <Stack spacing={1.5}>

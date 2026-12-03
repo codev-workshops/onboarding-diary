@@ -29,6 +29,7 @@ export interface AdminUserItem {
   activeReportCount: number;
   version: number;
   createdAt: string;
+  twoFactorEnrolled?: boolean;
 }
 
 export async function listDepartments(): Promise<ReferenceItem[]> {
@@ -86,4 +87,11 @@ export async function disableAdminUser(
 export async function enableAdminUser(id: string, payload: { version: number }): Promise<AdminUserItem> {
   const res = await apiClient.post<AdminUserItem>(`/api/admin/users/${id}/enable`, payload);
   return res.data;
+}
+
+export async function resetUserTwoFactor(
+  userId: string,
+  payload: { code?: string; recoveryCode?: string; password?: string },
+): Promise<void> {
+  await apiClient.post(`/api/admin/users/${userId}/totp/reset`, payload);
 }
