@@ -32,6 +32,7 @@ Core principles:
 | **ADR-06** | **Strict Entity ↔ DTO separation & service-layer state machines** | Prevents over-posting (`role`, `owner_id`, `manager_id` cannot be tampered with) and guarantees consistent `409 Conflict` / `400 Bad Request` enforcement regardless of client. |
 | **ADR-07** | **CSV-only exports via Apache Commons CSV (no PDF for tabular reports)** | The original brief requests *"Download as PDF or CSV"*. CSV fits tabular onboarding logs natively and includes CSV formula-injection neutralization. **Policy:** No PDF reports will be built until a specific future report genuinely requires formatting/layout that CSV cannot support (tabular PDFs add layout overhead without adding value over CSV). |
 | **ADR-08** | **Single-call transactional REST API (no client-side orchestration)** | Every state-changing REST endpoint executes inside one `@Transactional` service method; every atomic user action (e.g., manager disable + handover, role activation + auto-assignment/auto-claim, issue update + resolve) is exposed as a single endpoint so partial failures roll back completely. |
+| **ADR-09** | **Optimistic locking via JPA `@Version` + client-sent `version` on `PATCH`** | All mutable domain entities (`users`, `tasks`, `issues`, `feedback`, `additional_notes`) inherit a `BIGINT version` column (`@Version`). Response DTOs include `version`, and `PATCH` requests must send the loaded `version` — preventing both concurrent DB lost updates and stale browser-tab overwrites (`409 OPTIMISTIC_LOCK_CONFLICT`). |
 
 ---
 
@@ -220,6 +221,7 @@ erDiagram
         uuid manager_id FK "nullable"
         date start_date "nullable"
         timestamp tokens_valid_after "JWT revocation cutoff"
+        bigint version "JPA @Version optimistic lock"
         timestamp created_at
         timestamp updated_at
     }
@@ -235,6 +237,7 @@ erDiagram
         varchar priority "LOW|MEDIUM|HIGH"
         uuid department_id FK "stamped on publish"
         uuid manager_id FK "stamped on publish"
+        bigint version "JPA @Version optimistic lock"
         timestamp created_at
         timestamp updated_at
     }
@@ -250,6 +253,7 @@ erDiagram
         clob resolution_notes "required when RESOLVED"
         uuid department_id FK "stamped on publish"
         uuid manager_id FK "stamped on publish"
+        bigint version "JPA @Version optimistic lock"
         timestamp created_at
         timestamp updated_at
     }
@@ -264,6 +268,7 @@ erDiagram
         varchar status "DRAFT|SUBMITTED|CLOSED"
         uuid department_id FK "stamped on submit"
         uuid manager_id FK "stamped on submit"
+        bigint version "JPA @Version optimistic lock"
         timestamp created_at
         timestamp updated_at
     }
@@ -277,6 +282,7 @@ erDiagram
         varchar status "PRIVATE|SHARED_WITH_MANAGER|CLOSED"
         uuid department_id FK "stamped on share"
         uuid manager_id FK "stamped on share"
+        bigint version "JPA @Version optimistic lock"
         timestamp created_at
         timestamp updated_at
     }
@@ -393,6 +399,7 @@ The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) 
 - **Exception-driven commit/rollback semantics:**
   - **No exception escaping the transaction = commit.**
   - **All errors are handled through exceptions** (unchecked domain `RuntimeException` hierarchy — never error-code return values). Any exception that is not caught internally and escapes the `@Transactional` service boundary to the controller/global error handler **automatically rolls back the entire transaction** before `@RestControllerAdvice` serializes the HTTP error response to the client.
+- **Optimistic locking (`@Version`):** `BaseEntity` defines `@Version private Long version` (`BIGINT NOT NULL DEFAULT 0`). Every response DTO returns `version`, and every `PATCH` request requires the client's loaded `version` — the service verifies `request.version().equals(entity.getVersion())` before mutating (throwing `ConflictException("OPTIMISTIC_LOCK_CONFLICT")` on mismatch) and JPA enforces the atomic `WHERE id = ? AND version = ?` check on flush (`OptimisticLockingFailureException` → `409 Conflict` with rollback).
 - **Read endpoints:** Query services use `@Transactional(readOnly = true)` for consistent snapshot reads without write overhead.
 - **Atomic user-action endpoints (never split across multiple client calls):**
   - `POST /api/tasks` / `POST /api/issues` / `POST /api/feedback` — creating directly in a published state creates the record and stamps `department_id` & `manager_id` atomically.
@@ -472,7 +479,7 @@ Every error response uses one consistent JSON shape:
 | `401 Unauthorized` | `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `SESSION_REVOKED` |
 | `403 Forbidden` | `PENDING_ACCOUNT_RESTRICTED`, `ACCOUNT_DISABLED`, `FORBIDDEN_ROLE` |
 | `404 Not Found` | `RESOURCE_NOT_FOUND` (also used for out-of-scope or private records) |
-| `409 Conflict` | `DUPLICATE_EMAIL`, `INVALID_STATE_TRANSITION`, `DELETE_NOT_ALLOWED`, `RECORD_CLOSED`, `LAST_ADMIN_GUARD`, `MANAGER_HANDOVER_REQUIRED` |
+| `409 Conflict` | `DUPLICATE_EMAIL`, `INVALID_STATE_TRANSITION`, `DELETE_NOT_ALLOWED`, `RECORD_CLOSED`, `LAST_ADMIN_GUARD`, `MANAGER_HANDOVER_REQUIRED`, `OPTIMISTIC_LOCK_CONFLICT` |
 | `500 Internal Server Error` | `INTERNAL_ERROR` (unexpected exception; transaction rolled back, details logged server-side only) |
 
 ---
