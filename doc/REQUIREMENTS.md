@@ -3,7 +3,7 @@
 **Status:** Approved (Finalized for Architecture & UX)  
 **Source Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
 **Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.  
-**V2 Refinement:** Section 11 holds the refined V2 specifications (Draft — under refinement).
+**V2 Refinement:** Section 11 holds the approved V2 specifications; unplanned items are deferred to V3 (Section 9).
 
 ---
 
@@ -253,12 +253,12 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 - **US-24 (Manager Dashboard):** As a Manager, I see aggregate summary counts, task completion progress, task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues at a glance with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), and recent entries across my assigned recruits' published/shared records, with a recruit filter dropdown.
 - **US-25 (Admin Dashboard):** As an Admin, I see organization-wide summary counts, task completion progress, task counts by priority (`LOW`, `MEDIUM`, `HIGH`), open issues with breakdown by severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), recent published/shared entries (filterable by department/recruit), plus a Pending Users count linking to User Management.
 
-### Epic 8 — Reports (CSV in V1; PDF in V2)
+### Epic 8 — Reports (CSV in V1; PDF deferred to V3)
 
 - **US-26 (Generate & Download Report):** As a Recruit (own data), Manager (one assigned recruit or all assigned recruits), or Admin (any recruit or all recruits), I can select a **date range** (`date_from` to `date_to`) and **report type** (`TASKS`, `ISSUES`, `FEEDBACK`, or `COMBINED`) and download the generated **CSV** file.
   - *AC:* `date_from <= date_to` is enforced; `COMBINED` includes Tasks, Issues, Feedback, and (optionally via checkbox) Shared Additional Notes.
 - **US-27 (Report Privacy & Scoping):** Generated reports strictly enforce role scoping and never include `DRAFT` or `PRIVATE` records in Manager or Admin reports (Recruits' own reports exclude `DRAFT`/`PRIVATE` by default, with an optional toggle to include their own drafts if desired).
-- **US-28 (Clean Output Format):** CSV reports use UTF-8 with standard escaping, CSV formula-injection neutralization, and consistent column headers (for `COMBINED` CSV, includes an `entry_type` column). *(PDF format is deferred to V2; CSV satisfies the brief's "Download as PDF or CSV" requirement cleanly for tabular data.)*
+- **US-28 (Clean Output Format):** CSV reports use UTF-8 with standard escaping, CSV formula-injection neutralization, and consistent column headers (for `COMBINED` CSV, includes an `entry_type` column). *(PDF format is deferred to V3; CSV satisfies the brief's "Download as PDF or CSV" requirement cleanly for tabular data.)*
 
 ---
 
@@ -344,7 +344,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 
 ### Dashboard & Reports
 - `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, task counts by priority (`LOW`/`MEDIUM`/`HIGH`), open issues count & breakdown by severity (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), recent entries across all 4 categories
-- `GET /api/reports/export?type=TASKS|ISSUES|FEEDBACK|COMBINED&format=CSV&date_from=&date_to=&recruit_id=&include_notes=` — Streams downloadable CSV with proper `Content-Type` and `Content-Disposition` headers (`format` defaults to `CSV`; `PDF` pluggable in V2)
+- `GET /api/reports/export?type=TASKS|ISSUES|FEEDBACK|COMBINED&format=CSV&date_from=&date_to=&recruit_id=&include_notes=` — Streams downloadable CSV with proper `Content-Type` and `Content-Disposition` headers (`format` defaults to `CSV`; `PDF` pluggable in V3)
 
 ### Standard Error Contract
 - Consistent JSON envelope: `{ "error": { "code": "...", "message": "...", "details": [...] } }`
@@ -387,7 +387,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 11. ~~**Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.~~ *(Removed from V2 — Section 11.20.)*
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
-### D. Discovery, Analytics & Additional Reports *(Future — not in V2 scope, except the priority/severity pie charts in Section 11.18)*
+### D. Discovery, Analytics & Additional Reports *(Moved to V3 — not in V2 scope, except the priority/severity pie charts delivered in Section 11.18; see Section 9)*
 13. **Additional Management Reports (CSV; PDF only if layout requires it):**
     - *(No PDF reports until a specific report requires formatting/layout that CSV cannot support)*
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
@@ -401,6 +401,10 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 ---
 
 ## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
+
+**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud, onboarding checklists, and dashboard trend charts (completion velocity, issue resolution trends, category distribution).
+
+**V3 organizational provisions:**
 
 These organizational workflows are intentionally **not** in V1 or V2 scope, but V1's data model (record-level `department_id` & `manager_id` stamping on publish/share, and `task_categories.department_id`) is explicitly designed to support them cleanly when needed:
 
@@ -435,7 +439,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
 - **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
-- **Future (beyond V2):** Additional management reports, global search / multi-tag filtering / tag cloud, onboarding checklists, and dashboard trend charts (Section 8.D).
+- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud, onboarding checklists, and dashboard trend charts (Section 8.D, now listed in Section 9).
 - **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
@@ -443,7 +447,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ## 11. V2 Refined Specifications (Step 3 Extensions)
 
-**Status:** Draft — under refinement for V2. Items below refine Section 8 backlog entries and supersede their earlier wording where they differ.
+**Status:** Approved for V2 development (`doc/PROJECT_PLAN.md` Part B). Items below refine Section 8 backlog entries and supersede their earlier wording where they differ.
 
 **Configuration over Admin UI:** The Onboarding Diary is a single-tenant deployment, so V2 security policies are **deployment configuration** (Spring properties / environment variables), not Admin settings screens. Values are read at startup; changing them requires an application restart. Invalid values fail startup with a clear message (fail-fast).
 
