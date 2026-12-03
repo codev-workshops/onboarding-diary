@@ -1,6 +1,6 @@
-import { apiClient } from "./client";
-import type { CommentParent } from "./commentsApi";
-import type { PageResponse } from "./types";
+import { apiClient } from './client';
+import type { CommentParent } from './commentsApi';
+import type { PageResponse } from './types';
 
 export interface HistoryEntry {
   id: string;
@@ -19,11 +19,8 @@ export async function listHistory(
   page = 0,
   size = 20,
 ): Promise<PageResponse<HistoryEntry>> {
-  const { data } = await apiClient.get<PageResponse<HistoryEntry>>(
-    `/api/${parent}/${parentId}/history`,
-    {
-      params: { page, size },
-    },
-  );
+  const { data } = await apiClient.get<PageResponse<HistoryEntry>>(`/api/${parent}/${parentId}/history`, {
+    params: { page, size },
+  });
   return data;
 }

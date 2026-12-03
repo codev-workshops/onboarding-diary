@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
-import axios from "axios";
+import { useCallback, useEffect, useState } from 'react';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import axios from 'axios';
 import {
   Alert,
   Box,
@@ -20,14 +20,14 @@ import {
   Stack,
   TextField,
   Typography,
-} from "@mui/material";
-import { useAuth } from "../../auth/AuthContext";
-import { AcknowledgeDialog } from "../../components/AcknowledgeDialog";
-import { CommentsPanel } from "../../components/CommentsPanel";
-import { DetailTabs } from "../../components/DetailTabs";
-import { HistoryPanel } from "../../components/HistoryPanel";
-import { extractErrorMessage } from "../../api/client";
-import type { ApiErrorEnvelope } from "../../api/types";
+} from '@mui/material';
+import { useAuth } from '../../auth/AuthContext';
+import { AcknowledgeDialog } from '../../components/AcknowledgeDialog';
+import { CommentsPanel } from '../../components/CommentsPanel';
+import { DetailTabs } from '../../components/DetailTabs';
+import { HistoryPanel } from '../../components/HistoryPanel';
+import { extractErrorMessage } from '../../api/client';
+import type { ApiErrorEnvelope } from '../../api/types';
 import {
   acknowledgeFeedback,
   closeFeedback,
@@ -36,13 +36,13 @@ import {
   updateFeedback,
   type FeedbackItem,
   type FeedbackType,
-} from "../../api/feedbackApi";
+} from '../../api/feedbackApi';
 import {
   feedbackStatusColor,
   feedbackTypeColor,
   formatFeedbackStatus,
   formatFeedbackType,
-} from "./FeedbackPage";
+} from './FeedbackPage';
 
 export function FeedbackDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -58,13 +58,16 @@ export function FeedbackDetailPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmAction, setConfirmAction] = useState<
-    null | { kind: "DELETE" } | { kind: "SUBMIT" } | { kind: "CLOSE" }
+    | null
+    | { kind: 'DELETE' }
+    | { kind: 'SUBMIT' }
+    | { kind: 'CLOSE' }
   >(null);
 
-  const [entryDate, setEntryDate] = useState("");
-  const [subject, setSubject] = useState("");
-  const [type, setType] = useState<FeedbackType>("POSITIVE");
-  const [details, setDetails] = useState("");
+  const [entryDate, setEntryDate] = useState('');
+  const [subject, setSubject] = useState('');
+  const [type, setType] = useState<FeedbackType>('POSITIVE');
+  const [details, setDetails] = useState('');
 
   const loadFeedback = useCallback(async () => {
     if (!id) return;
@@ -91,21 +94,12 @@ export function FeedbackDetailPage() {
     void loadFeedback();
   }, [loadFeedback]);
 
-  const isOwnerRecruit = Boolean(
-    item && user && user.role === "RECRUIT" && user.id === item.ownerId,
-  );
-  const canAcknowledge = Boolean(
-    item && user?.role === "MANAGER" && item.status === "SUBMITTED",
-  );
-  const isEditable = Boolean(
-    isOwnerRecruit && item && item.status !== "CLOSED",
-  );
+  const isOwnerRecruit = Boolean(item && user && user.role === 'RECRUIT' && user.id === item.ownerId);
+  const canAcknowledge = Boolean(item && user?.role === 'MANAGER' && item.status === 'SUBMITTED');
+  const isEditable = Boolean(isOwnerRecruit && item && item.status !== 'CLOSED');
 
   const handleMutationError = (err: unknown) => {
-    if (
-      axios.isAxiosError<ApiErrorEnvelope>(err) &&
-      err.response?.data?.error?.code === "OPTIMISTIC_LOCK_CONFLICT"
-    ) {
+    if (axios.isAxiosError<ApiErrorEnvelope>(err) && err.response?.data?.error?.code === 'OPTIMISTIC_LOCK_CONFLICT') {
       setConflict(true);
     }
     setError(extractErrorMessage(err));
@@ -114,7 +108,7 @@ export function FeedbackDetailPage() {
   const handleSave = async () => {
     if (!item) return;
     if (!entryDate || !subject.trim() || !details.trim()) {
-      setError("Entry date, subject, and details are required.");
+      setError('Entry date, subject, and details are required.');
       return;
     }
     setSaving(true);
@@ -130,7 +124,7 @@ export function FeedbackDetailPage() {
         version: item.version,
       });
       setItem(updated);
-      setSuccess("Feedback updated.");
+      setSuccess('Feedback updated.');
     } catch (err) {
       handleMutationError(err);
     } finally {
@@ -141,7 +135,7 @@ export function FeedbackDetailPage() {
   const handleSubmit = async () => {
     if (!item) return;
     if (!entryDate || !subject.trim() || !details.trim()) {
-      setError("Entry date, subject, and details are required.");
+      setError('Entry date, subject, and details are required.');
       return;
     }
     setSaving(true);
@@ -154,11 +148,11 @@ export function FeedbackDetailPage() {
         subject: subject.trim(),
         type,
         details: details.trim(),
-        status: "SUBMITTED",
+        status: 'SUBMITTED',
         version: item.version,
       });
       setItem(updated);
-      setSuccess("Feedback submitted.");
+      setSuccess('Feedback submitted.');
     } catch (err) {
       handleMutationError(err);
     } finally {
@@ -176,11 +170,8 @@ export function FeedbackDetailPage() {
       type !== item.type ||
       trimmedDetails !== item.details;
 
-    if (
-      hasUnsavedChanges &&
-      (!entryDate || !trimmedSubject || !trimmedDetails)
-    ) {
-      setError("Entry date, subject, and details are required.");
+    if (hasUnsavedChanges && (!entryDate || !trimmedSubject || !trimmedDetails)) {
+      setError('Entry date, subject, and details are required.');
       return;
     }
 
@@ -195,7 +186,7 @@ export function FeedbackDetailPage() {
             subject: trimmedSubject,
             type,
             details: trimmedDetails,
-            status: "CLOSED",
+            status: 'CLOSED',
             version: item.version,
           })
         : await closeFeedback(item.id, item.version);
@@ -204,7 +195,7 @@ export function FeedbackDetailPage() {
       setSubject(updated.subject);
       setType(updated.type);
       setDetails(updated.details);
-      setSuccess("Feedback closed.");
+      setSuccess('Feedback closed.');
     } catch (err) {
       handleMutationError(err);
     } finally {
@@ -218,7 +209,7 @@ export function FeedbackDetailPage() {
     setError(null);
     try {
       await deleteFeedback(item.id);
-      navigate("/feedback");
+      navigate('/feedback');
     } catch (err) {
       setError(extractErrorMessage(err));
       setSaving(false);
@@ -227,7 +218,7 @@ export function FeedbackDetailPage() {
 
   if (loading) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
         <CircularProgress />
       </Box>
     );
@@ -237,7 +228,7 @@ export function FeedbackDetailPage() {
     return (
       <Box>
         <Alert severity="error" sx={{ mb: 2 }}>
-          {error ?? "Feedback entry not found."}
+          {error ?? 'Feedback entry not found.'}
         </Alert>
         <Button component={RouterLink} to="/feedback" variant="outlined">
           Back to Feedback
@@ -249,21 +240,16 @@ export function FeedbackDetailPage() {
   return (
     <Box>
       <Breadcrumbs sx={{ mb: 1.5 }}>
-        <Link
-          component={RouterLink}
-          to="/feedback"
-          underline="hover"
-          color="inherit"
-        >
+        <Link component={RouterLink} to="/feedback" underline="hover" color="inherit">
           Feedback
         </Link>
         <Typography color="text.primary">{item.subject}</Typography>
       </Breadcrumbs>
 
       <Stack
-        direction={{ xs: "column", sm: "row" }}
+        direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"
-        alignItems={{ xs: "flex-start", sm: "center" }}
+        alignItems={{ xs: 'flex-start', sm: 'center' }}
         spacing={1}
         sx={{ mb: 2 }}
       >
@@ -282,11 +268,7 @@ export function FeedbackDetailPage() {
           />
           <Chip label={`v${item.version}`} size="small" variant="outlined" />
           {canAcknowledge && (
-            <Button
-              size="small"
-              variant="contained"
-              onClick={() => setAckOpen(true)}
-            >
+            <Button size="small" variant="contained" onClick={() => setAckOpen(true)}>
               Acknowledge &amp; close
             </Button>
           )}
@@ -299,11 +281,7 @@ export function FeedbackDetailPage() {
           sx={{ mb: 2 }}
           action={
             conflict ? (
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => void loadFeedback()}
-              >
+              <Button color="inherit" size="small" onClick={() => void loadFeedback()}>
                 Reload Latest
               </Button>
             ) : undefined
@@ -319,19 +297,9 @@ export function FeedbackDetailPage() {
       )}
 
       <Paper variant="outlined" sx={{ p: 2.5, mb: 2 }}>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={4}
-          useFlexGap
-          flexWrap="wrap"
-        >
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} useFlexGap flexWrap="wrap">
           <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              display="block"
-              sx={{ mb: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
               Owner (Recruit)
             </Typography>
             <Typography variant="body2" fontWeight={600}>
@@ -339,26 +307,16 @@ export function FeedbackDetailPage() {
             </Typography>
           </Box>
           <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              display="block"
-              sx={{ mb: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
               Stamped Department / Manager
             </Typography>
             <Typography variant="body2" fontWeight={600}>
-              {item.departmentName ?? "Not stamped yet (Draft)"}
-              {item.managerName ? ` — ${item.managerName}` : ""}
+              {item.departmentName ?? 'Not stamped yet (Draft)'}
+              {item.managerName ? ` — ${item.managerName}` : ''}
             </Typography>
           </Box>
           <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              display="block"
-              sx={{ mb: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
               Entry Date
             </Typography>
             <Typography variant="body2" fontWeight={600}>
@@ -371,7 +329,7 @@ export function FeedbackDetailPage() {
       <Paper variant="outlined" sx={{ p: 3 }}>
         {isEditable ? (
           <Stack spacing={2}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
                 type="date"
                 label="Entry Date"
@@ -412,26 +370,16 @@ export function FeedbackDetailPage() {
 
             <Divider />
 
-            <Stack
-              direction="row"
-              spacing={1.5}
-              flexWrap="wrap"
-              useFlexGap
-              justifyContent="space-between"
-            >
+            <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap justifyContent="space-between">
               <Stack direction="row" spacing={1}>
-                <Button
-                  variant="contained"
-                  onClick={() => void handleSave()}
-                  disabled={saving}
-                >
+                <Button variant="contained" onClick={() => void handleSave()} disabled={saving}>
                   Save Changes
                 </Button>
-                {item.status === "DRAFT" && (
+                {item.status === 'DRAFT' && (
                   <Button
                     variant="outlined"
                     color="error"
-                    onClick={() => setConfirmAction({ kind: "DELETE" })}
+                    onClick={() => setConfirmAction({ kind: 'DELETE' })}
                     disabled={saving}
                   >
                     Delete Draft
@@ -440,21 +388,21 @@ export function FeedbackDetailPage() {
               </Stack>
 
               <Stack direction="row" spacing={1}>
-                {item.status === "DRAFT" && (
+                {item.status === 'DRAFT' && (
                   <Button
                     variant="contained"
                     color="secondary"
-                    onClick={() => setConfirmAction({ kind: "SUBMIT" })}
+                    onClick={() => setConfirmAction({ kind: 'SUBMIT' })}
                     disabled={saving}
                   >
                     Submit Feedback
                   </Button>
                 )}
-                {item.status === "SUBMITTED" && (
+                {item.status === 'SUBMITTED' && (
                   <Button
                     variant="contained"
                     color="success"
-                    onClick={() => setConfirmAction({ kind: "CLOSE" })}
+                    onClick={() => setConfirmAction({ kind: 'CLOSE' })}
                     disabled={saving}
                   >
                     Close Feedback
@@ -466,22 +414,16 @@ export function FeedbackDetailPage() {
         ) : (
           <Stack spacing={2.5}>
             <Box>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                display="block"
-                sx={{ mb: 0.5 }}
-              >
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
                 Details
               </Typography>
-              <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>
+              <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
                 {item.details}
               </Typography>
             </Box>
-            {item.status === "CLOSED" && (
+            {item.status === 'CLOSED' && (
               <Alert severity="info">
-                This feedback entry is closed and locked as a read-only
-                historical record.
+                This feedback entry is closed and locked as a read-only historical record.
               </Alert>
             )}
           </Stack>
@@ -491,24 +433,18 @@ export function FeedbackDetailPage() {
       <DetailTabs
         ariaLabel="Feedback sections"
         tabs={[
-          ...(item.status !== "DRAFT"
+          ...(item.status !== 'DRAFT'
             ? [
                 {
-                  value: "comments",
+                  value: 'comments',
                   label: `Comments (${commentCount})`,
                   content: (
                     <CommentsPanel
                       parent="feedback"
                       parentId={item.id}
                       refreshKey={item.version}
-                      canComment={
-                        user?.role !== "ADMIN" && item.status !== "CLOSED"
-                      }
-                      closedText={
-                        item.status === "CLOSED"
-                          ? "Closed feedback accepts no new comments."
-                          : undefined
-                      }
+                      canComment={user?.role !== 'ADMIN' && item.status !== 'CLOSED'}
+                      closedText={item.status === 'CLOSED' ? 'Closed feedback accepts no new comments.' : undefined}
                       onCountChange={setCommentCount}
                     />
                   ),
@@ -516,15 +452,10 @@ export function FeedbackDetailPage() {
               ]
             : []),
           {
-            value: "history",
-            label: "History",
+            value: 'history',
+            label: 'History',
             content: (active: boolean) => (
-              <HistoryPanel
-                parent="feedback"
-                parentId={item.id}
-                refreshKey={item.version}
-                active={active}
-              />
+              <HistoryPanel parent="feedback" parentId={item.id} refreshKey={item.version} active={active} />
             ),
           },
         ]}
@@ -535,15 +466,11 @@ export function FeedbackDetailPage() {
         recordLabel="feedback"
         onClose={() => setAckOpen(false)}
         onSubmit={async (comment) => {
-          const updated = await acknowledgeFeedback(
-            item.id,
-            item.version,
-            comment,
-          );
+          const updated = await acknowledgeFeedback(item.id, item.version, comment);
           setItem(updated);
           setAckOpen(false);
           setError(null);
-          setSuccess("Feedback acknowledged and closed.");
+          setSuccess('Feedback acknowledged and closed.');
         }}
       />
 
@@ -554,19 +481,19 @@ export function FeedbackDetailPage() {
         fullWidth
       >
         <DialogTitle>
-          {confirmAction?.kind === "DELETE"
-            ? "Delete Draft Feedback"
-            : confirmAction?.kind === "SUBMIT"
-              ? "Submit Feedback"
-              : "Close Feedback"}
+          {confirmAction?.kind === 'DELETE'
+            ? 'Delete Draft Feedback'
+            : confirmAction?.kind === 'SUBMIT'
+              ? 'Submit Feedback'
+              : 'Close Feedback'}
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {confirmAction?.kind === "DELETE"
-              ? "Are you sure you want to permanently delete this draft feedback?"
-              : confirmAction?.kind === "SUBMIT"
-                ? "Submitting this feedback makes it visible to your Manager and Admin and it can no longer be deleted. Continue?"
-                : "Closed feedback is locked and cannot be edited afterward. Close this feedback entry?"}
+            {confirmAction?.kind === 'DELETE'
+              ? 'Are you sure you want to permanently delete this draft feedback?'
+              : confirmAction?.kind === 'SUBMIT'
+                ? 'Submitting this feedback makes it visible to your Manager and Admin and it can no longer be deleted. Continue?'
+                : 'Closed feedback is locked and cannot be edited afterward. Close this feedback entry?'}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -575,15 +502,15 @@ export function FeedbackDetailPage() {
           </Button>
           <Button
             variant="contained"
-            color={confirmAction?.kind === "DELETE" ? "error" : "primary"}
+            color={confirmAction?.kind === 'DELETE' ? 'error' : 'primary'}
             disabled={saving}
             onClick={() => {
               const action = confirmAction;
               setConfirmAction(null);
               if (!action) return;
-              if (action.kind === "DELETE") {
+              if (action.kind === 'DELETE') {
                 void handleDelete();
-              } else if (action.kind === "SUBMIT") {
+              } else if (action.kind === 'SUBMIT') {
                 void handleSubmit();
               } else {
                 void handleClose();

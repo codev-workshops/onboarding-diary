@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
-import axios from "axios";
+import { useCallback, useEffect, useState } from 'react';
+import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
+import axios from 'axios';
 import {
   Alert,
   Box,
@@ -20,22 +20,18 @@ import {
   Stack,
   TextField,
   Typography,
-} from "@mui/material";
-import { useAuth } from "../../auth/AuthContext";
-import { extractErrorMessage } from "../../api/client";
-import type { ApiErrorEnvelope } from "../../api/types";
-import { listTaskCategories, type ReferenceItem } from "../../api/adminApi";
-import { listTasks, type LinkedRecord } from "../../api/tasksApi";
-import { fetchAllPages } from "../../api/pagination";
-import { LinkedRecordsList } from "../../components/LinkedRecordsList";
-import { DetailTabs } from "../../components/DetailTabs";
-import { HistoryPanel } from "../../components/HistoryPanel";
-import { CommentsPanel } from "../../components/CommentsPanel";
-import {
-  LinkRecordDialog,
-  type LinkCandidate,
-  type LinkSubmission,
-} from "../../components/LinkRecordDialog";
+} from '@mui/material';
+import { useAuth } from '../../auth/AuthContext';
+import { extractErrorMessage } from '../../api/client';
+import type { ApiErrorEnvelope } from '../../api/types';
+import { listTaskCategories, type ReferenceItem } from '../../api/adminApi';
+import { listTasks, type LinkedRecord } from '../../api/tasksApi';
+import { fetchAllPages } from '../../api/pagination';
+import { LinkedRecordsList } from '../../components/LinkedRecordsList';
+import { DetailTabs } from '../../components/DetailTabs';
+import { HistoryPanel } from '../../components/HistoryPanel';
+import { CommentsPanel } from '../../components/CommentsPanel';
+import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteIssue,
   getIssue,
@@ -46,13 +42,13 @@ import {
   type IssueItem,
   type IssueSeverity,
   type IssueStatus,
-} from "../../api/issuesApi";
+} from '../../api/issuesApi';
 import {
   formatIssueSeverity,
   formatIssueStatus,
   issueSeverityColor,
   issueStatusColor,
-} from "./IssueLogPage";
+} from './IssueLogPage';
 
 export function IssueDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -67,16 +63,18 @@ export function IssueDetailPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmAction, setConfirmAction] = useState<
-    null | { kind: "DELETE" } | { kind: "PUBLISH" }
+    | null
+    | { kind: 'DELETE' }
+    | { kind: 'PUBLISH' }
   >(null);
   const [resolveOpen, setResolveOpen] = useState(false);
-  const [resolveNotes, setResolveNotes] = useState("");
+  const [resolveNotes, setResolveNotes] = useState('');
   const [resolveError, setResolveError] = useState<string | null>(null);
 
-  const [entryDate, setEntryDate] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [severity, setSeverity] = useState<IssueSeverity>("MEDIUM");
+  const [entryDate, setEntryDate] = useState('');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [severity, setSeverity] = useState<IssueSeverity>('MEDIUM');
 
   const [linkedTasks, setLinkedTasks] = useState<LinkedRecord[]>([]);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -100,7 +98,7 @@ export function IssueDetailPage() {
       setTitle(data.title);
       setDescription(data.description);
       setSeverity(data.severity);
-      setResolveNotes(data.resolutionNotes ?? "");
+      setResolveNotes(data.resolutionNotes ?? '');
       setLinkedTasks(await listIssueTasks(id).catch(() => []));
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -113,35 +111,19 @@ export function IssueDetailPage() {
     void loadIssue();
   }, [loadIssue]);
 
-  const isOwnerRecruit = Boolean(
-    issue && user && user.role === "RECRUIT" && user.id === issue.ownerId,
-  );
-  const isEditable = Boolean(
-    isOwnerRecruit && issue && issue.status !== "RESOLVED",
-  );
-  const canLink = Boolean(
-    isOwnerRecruit &&
-    issue &&
-    (issue.status === "OPEN" || issue.status === "IN_PROGRESS"),
-  );
+  const isOwnerRecruit = Boolean(issue && user && user.role === 'RECRUIT' && user.id === issue.ownerId);
+  const isEditable = Boolean(isOwnerRecruit && issue && issue.status !== 'RESOLVED');
+  const canLink = Boolean(isOwnerRecruit && issue && (issue.status === 'OPEN' || issue.status === 'IN_PROGRESS'));
 
   const openLinkDialog = async () => {
     try {
       const [tasks, cats] = await Promise.all([
-        fetchAllPages((page, size) =>
-          listTasks({
-            status: ["DRAFT", "TODO", "IN_PROGRESS", "BLOCKED"],
-            page,
-            size,
-          }),
-        ),
+        fetchAllPages((page, size) => listTasks({ status: ['DRAFT', 'TODO', 'IN_PROGRESS', 'BLOCKED'], page, size })),
         listTaskCategories(),
       ]);
       const linkedIds = new Set(linkedTasks.map((t) => t.id));
       setTaskCandidates(
-        tasks
-          .filter((t) => !linkedIds.has(t.id))
-          .map((t) => ({ id: t.id, title: t.title, status: t.status })),
+        tasks.filter((t) => !linkedIds.has(t.id)).map((t) => ({ id: t.id, title: t.title, status: t.status })),
       );
       setCategories(cats);
     } catch {
@@ -153,17 +135,15 @@ export function IssueDetailPage() {
   const handleLink = async (submission: LinkSubmission) => {
     if (!issue) return;
     const updated = await linkTaskToIssue(issue.id, {
-      ...(submission.kind === "existing" ? { taskId: submission.id } : {}),
-      ...(submission.kind === "newTask" ? { newTask: submission.task } : {}),
+      ...(submission.kind === 'existing' ? { taskId: submission.id } : {}),
+      ...(submission.kind === 'newTask' ? { newTask: submission.task } : {}),
       version: issue.version,
     });
     setIssue(updated);
     setLinkedTasks(await listIssueTasks(issue.id));
     setLinkOpen(false);
     setError(null);
-    setSuccess(
-      "Task linked. While this issue is open, the linked task stays Blocked.",
-    );
+    setSuccess('Task linked. While this issue is open, the linked task stays Blocked.');
   };
 
   const handleUnlink = async (record: LinkedRecord) => {
@@ -172,26 +152,19 @@ export function IssueDetailPage() {
     setError(null);
     setSuccess(null);
     try {
-      const updated = await unlinkTaskFromIssue(
-        issue.id,
-        record.id,
-        issue.version,
-      );
+      const updated = await unlinkTaskFromIssue(issue.id, record.id, issue.version);
       setIssue(updated);
       setLinkedTasks(await listIssueTasks(issue.id));
-      setSuccess("Task unlinked.");
+      setSuccess('Task unlinked.');
     } catch (err) {
-      setError(extractErrorMessage(err, "Failed to unlink task."));
+      setError(extractErrorMessage(err, 'Failed to unlink task.'));
     } finally {
       setSaving(false);
     }
   };
 
   const handleMutationError = (err: unknown) => {
-    if (
-      axios.isAxiosError<ApiErrorEnvelope>(err) &&
-      err.response?.data?.error?.code === "OPTIMISTIC_LOCK_CONFLICT"
-    ) {
+    if (axios.isAxiosError<ApiErrorEnvelope>(err) && err.response?.data?.error?.code === 'OPTIMISTIC_LOCK_CONFLICT') {
       setConflict(true);
     }
     setError(extractErrorMessage(err));
@@ -200,7 +173,7 @@ export function IssueDetailPage() {
   const handleSave = async () => {
     if (!issue) return;
     if (!title.trim() || !description.trim()) {
-      setError("Title and description are required.");
+      setError('Title and description are required.');
       return;
     }
     setSaving(true);
@@ -216,7 +189,7 @@ export function IssueDetailPage() {
         version: issue.version,
       });
       setIssue(updated);
-      setSuccess("Issue updated.");
+      setSuccess('Issue updated.');
     } catch (err) {
       handleMutationError(err);
     } finally {
@@ -224,10 +197,7 @@ export function IssueDetailPage() {
     }
   };
 
-  const handleTransition = async (
-    targetStatus: IssueStatus,
-    notes?: string,
-  ) => {
+  const handleTransition = async (targetStatus: IssueStatus, notes?: string) => {
     if (!issue) return;
     setSaving(true);
     setError(null);
@@ -259,7 +229,7 @@ export function IssueDetailPage() {
     setError(null);
     try {
       await deleteIssue(issue.id);
-      navigate("/issues");
+      navigate('/issues');
     } catch (err) {
       setError(extractErrorMessage(err));
       setSaving(false);
@@ -268,18 +238,16 @@ export function IssueDetailPage() {
 
   const handleConfirmResolve = async () => {
     if (!resolveNotes.trim()) {
-      setResolveError(
-        "Resolution notes are required before resolving an issue.",
-      );
+      setResolveError('Resolution notes are required before resolving an issue.');
       return;
     }
     setResolveError(null);
-    await handleTransition("RESOLVED", resolveNotes.trim());
+    await handleTransition('RESOLVED', resolveNotes.trim());
   };
 
   if (loading) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
         <CircularProgress />
       </Box>
     );
@@ -289,7 +257,7 @@ export function IssueDetailPage() {
     return (
       <Box>
         <Alert severity="error" sx={{ mb: 2 }}>
-          {error ?? "Issue not found."}
+          {error ?? 'Issue not found.'}
         </Alert>
         <Button component={RouterLink} to="/issues" variant="outlined">
           Back to Issue Log
@@ -301,21 +269,16 @@ export function IssueDetailPage() {
   return (
     <Box>
       <Breadcrumbs sx={{ mb: 1.5 }}>
-        <Link
-          component={RouterLink}
-          to="/issues"
-          underline="hover"
-          color="inherit"
-        >
+        <Link component={RouterLink} to="/issues" underline="hover" color="inherit">
           Issue Log
         </Link>
         <Typography color="text.primary">{issue.title}</Typography>
       </Breadcrumbs>
 
       <Stack
-        direction={{ xs: "column", sm: "row" }}
+        direction={{ xs: 'column', sm: 'row' }}
         justifyContent="space-between"
-        alignItems={{ xs: "flex-start", sm: "center" }}
+        alignItems={{ xs: 'flex-start', sm: 'center' }}
         spacing={1}
         sx={{ mb: 2 }}
       >
@@ -342,11 +305,7 @@ export function IssueDetailPage() {
           sx={{ mb: 2 }}
           action={
             conflict ? (
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => void loadIssue()}
-              >
+              <Button color="inherit" size="small" onClick={() => void loadIssue()}>
                 Reload Latest
               </Button>
             ) : undefined
@@ -362,19 +321,9 @@ export function IssueDetailPage() {
       )}
 
       <Paper variant="outlined" sx={{ p: 2.5, mb: 2 }}>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={4}
-          useFlexGap
-          flexWrap="wrap"
-        >
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} useFlexGap flexWrap="wrap">
           <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              display="block"
-              sx={{ mb: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
               Owner (Recruit)
             </Typography>
             <Typography variant="body2" fontWeight={600}>
@@ -382,26 +331,16 @@ export function IssueDetailPage() {
             </Typography>
           </Box>
           <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              display="block"
-              sx={{ mb: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
               Stamped Department / Manager
             </Typography>
             <Typography variant="body2" fontWeight={600}>
-              {issue.departmentName ?? "Not stamped yet (Draft)"}
-              {issue.managerName ? ` — ${issue.managerName}` : ""}
+              {issue.departmentName ?? 'Not stamped yet (Draft)'}
+              {issue.managerName ? ` — ${issue.managerName}` : ''}
             </Typography>
           </Box>
           <Box>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              display="block"
-              sx={{ mb: 0.5 }}
-            >
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
               Entry Date
             </Typography>
             <Typography variant="body2" fontWeight={600}>
@@ -414,7 +353,7 @@ export function IssueDetailPage() {
       <Paper variant="outlined" sx={{ p: 3 }}>
         {isEditable ? (
           <Stack spacing={2}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
                 type="date"
                 label="Entry Date"
@@ -456,26 +395,16 @@ export function IssueDetailPage() {
 
             <Divider />
 
-            <Stack
-              direction="row"
-              spacing={1.5}
-              flexWrap="wrap"
-              useFlexGap
-              justifyContent="space-between"
-            >
+            <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap justifyContent="space-between">
               <Stack direction="row" spacing={1}>
-                <Button
-                  variant="contained"
-                  onClick={() => void handleSave()}
-                  disabled={saving}
-                >
+                <Button variant="contained" onClick={() => void handleSave()} disabled={saving}>
                   Save Changes
                 </Button>
-                {issue.status === "DRAFT" && (
+                {issue.status === 'DRAFT' && (
                   <Button
                     variant="outlined"
                     color="error"
-                    onClick={() => setConfirmAction({ kind: "DELETE" })}
+                    onClick={() => setConfirmAction({ kind: 'DELETE' })}
                     disabled={saving}
                   >
                     Delete Draft
@@ -484,28 +413,27 @@ export function IssueDetailPage() {
               </Stack>
 
               <Stack direction="row" spacing={1}>
-                {issue.status === "DRAFT" && (
+                {issue.status === 'DRAFT' && (
                   <Button
                     variant="contained"
                     color="secondary"
-                    onClick={() => setConfirmAction({ kind: "PUBLISH" })}
+                    onClick={() => setConfirmAction({ kind: 'PUBLISH' })}
                     disabled={saving}
                   >
                     Publish to Open
                   </Button>
                 )}
-                {issue.status === "OPEN" && (
+                {issue.status === 'OPEN' && (
                   <Button
                     variant="contained"
                     color="warning"
-                    onClick={() => void handleTransition("IN_PROGRESS")}
+                    onClick={() => void handleTransition('IN_PROGRESS')}
                     disabled={saving}
                   >
                     Start Investigation
                   </Button>
                 )}
-                {(issue.status === "OPEN" ||
-                  issue.status === "IN_PROGRESS") && (
+                {(issue.status === 'OPEN' || issue.status === 'IN_PROGRESS') && (
                   <Button
                     variant="contained"
                     color="success"
@@ -524,37 +452,26 @@ export function IssueDetailPage() {
         ) : (
           <Stack spacing={2.5}>
             <Box>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                display="block"
-                sx={{ mb: 0.5 }}
-              >
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
                 Description
               </Typography>
-              <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>
+              <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
                 {issue.description}
               </Typography>
             </Box>
             {issue.resolutionNotes && (
               <Box>
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  display="block"
-                  sx={{ mb: 0.5 }}
-                >
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
                   Resolution Notes
                 </Typography>
-                <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>
+                <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
                   {issue.resolutionNotes}
                 </Typography>
               </Box>
             )}
-            {issue.status === "RESOLVED" && (
+            {issue.status === 'RESOLVED' && (
               <Alert severity="info">
-                This issue is resolved and locked as a read-only historical
-                record.
+                This issue is resolved and locked as a read-only historical record.
               </Alert>
             )}
           </Stack>
@@ -564,10 +481,10 @@ export function IssueDetailPage() {
       <DetailTabs
         ariaLabel="Issue sections"
         tabs={[
-          ...(issue.status !== "DRAFT"
+          ...(issue.status !== 'DRAFT'
             ? [
                 {
-                  value: "links",
+                  value: 'links',
                   label: `Linked tasks (${linkedTasks.length})`,
                   content: (
                     <LinkedRecordsList
@@ -579,38 +496,26 @@ export function IssueDetailPage() {
                       busy={saving}
                       actions={
                         canLink ? (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            onClick={() => void openLinkDialog()}
-                          >
+                          <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
                             Link task
                           </Button>
                         ) : undefined
                       }
-                      canUnlink={(record) =>
-                        canLink && record.status !== "COMPLETED"
-                      }
+                      canUnlink={(record) => canLink && record.status !== 'COMPLETED'}
                       onUnlink={(record) => setUnlinkTarget(record)}
                     />
                   ),
                 },
                 {
-                  value: "comments",
+                  value: 'comments',
                   label: `Comments (${commentCount})`,
                   content: (
                     <CommentsPanel
                       parent="issues"
                       parentId={issue.id}
                       refreshKey={issue.version}
-                      canComment={
-                        user?.role !== "ADMIN" && issue.status !== "RESOLVED"
-                      }
-                      closedText={
-                        issue.status === "RESOLVED"
-                          ? "Resolved issues accept no new comments."
-                          : undefined
-                      }
+                      canComment={user?.role !== 'ADMIN' && issue.status !== 'RESOLVED'}
+                      closedText={issue.status === 'RESOLVED' ? 'Resolved issues accept no new comments.' : undefined}
                       onCountChange={setCommentCount}
                     />
                   ),
@@ -618,15 +523,10 @@ export function IssueDetailPage() {
               ]
             : []),
           {
-            value: "history",
-            label: "History",
+            value: 'history',
+            label: 'History',
             content: (active: boolean) => (
-              <HistoryPanel
-                parent="issues"
-                parentId={issue.id}
-                refreshKey={issue.version}
-                active={active}
-              />
+              <HistoryPanel parent="issues" parentId={issue.id} refreshKey={issue.version} active={active} />
             ),
           },
         ]}
@@ -642,17 +542,12 @@ export function IssueDetailPage() {
         onSubmit={handleLink}
       />
 
-      <Dialog
-        open={Boolean(unlinkTarget)}
-        onClose={() => setUnlinkTarget(null)}
-        maxWidth="xs"
-        fullWidth
-      >
+      <Dialog open={Boolean(unlinkTarget)} onClose={() => setUnlinkTarget(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Unlink Task</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Remove the link to &ldquo;{unlinkTarget?.title}&rdquo;? If no other
-            open issue is linked, a Blocked task moves back to In Progress.
+            Remove the link to &ldquo;{unlinkTarget?.title}&rdquo;? If no other open issue is linked, a Blocked task
+            moves back to In Progress.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -678,15 +573,13 @@ export function IssueDetailPage() {
         fullWidth
       >
         <DialogTitle>
-          {confirmAction?.kind === "DELETE"
-            ? "Delete Draft Issue"
-            : "Publish to Open"}
+          {confirmAction?.kind === 'DELETE' ? 'Delete Draft Issue' : 'Publish to Open'}
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {confirmAction?.kind === "DELETE"
-              ? "Are you sure you want to permanently delete this draft issue?"
-              : "Publishing this issue makes it visible to your Manager and Admin and it can no longer be deleted. Continue?"}
+            {confirmAction?.kind === 'DELETE'
+              ? 'Are you sure you want to permanently delete this draft issue?'
+              : 'Publishing this issue makes it visible to your Manager and Admin and it can no longer be deleted. Continue?'}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -695,16 +588,16 @@ export function IssueDetailPage() {
           </Button>
           <Button
             variant="contained"
-            color={confirmAction?.kind === "DELETE" ? "error" : "primary"}
+            color={confirmAction?.kind === 'DELETE' ? 'error' : 'primary'}
             disabled={saving}
             onClick={() => {
               const action = confirmAction;
               setConfirmAction(null);
               if (!action) return;
-              if (action.kind === "DELETE") {
+              if (action.kind === 'DELETE') {
                 void handleDelete();
               } else {
-                void handleTransition("OPEN");
+                void handleTransition('OPEN');
               }
             }}
           >
@@ -722,8 +615,7 @@ export function IssueDetailPage() {
         <DialogTitle>Resolve Issue</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
-            Resolved issues are locked and cannot be edited afterward. Please
-            provide resolution notes explaining how this issue was resolved.
+            Resolved issues are locked and cannot be edited afterward. Please provide resolution notes explaining how this issue was resolved.
           </DialogContentText>
           {resolveError && (
             <Alert severity="error" sx={{ mb: 2 }}>
