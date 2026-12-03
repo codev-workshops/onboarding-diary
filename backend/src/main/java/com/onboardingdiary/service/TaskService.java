@@ -2,6 +2,7 @@ package com.onboardingdiary.service;
 
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
 import com.onboardingdiary.domain.TaskPriority;
@@ -19,6 +20,7 @@ import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.export.TaskCsvExporter;
 import com.onboardingdiary.repository.TaskCategoryRepository;
+import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.TaskIssueLinkRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
@@ -64,6 +66,8 @@ public class TaskService {
     private final TaskPermissionPolicy permissionPolicy;
     private final TaskBlockingService blockingService;
     private final TaskIssueLinkRepository linkRepository;
+    private final CommentRepository commentRepository;
+    private final DiaryChildCleaner childCleaner;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -309,10 +313,11 @@ public class TaskService {
             throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "You cannot delete this task.");
         }
         if (TaskPermissionPolicy.isManagerAssigned(task)) {
-            if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)) {
+            if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)
+                    || commentRepository.existsForEntity(DiaryEntityType.TASK, taskId)) {
                 throw new ConflictException(
                         "DELETE_NOT_ALLOWED",
-                        "Only untouched To Do tasks without links can be deleted."
+                        "Only untouched To Do tasks without links or comments can be deleted."
                 );
             }
         } else if (task.getStatus() != TaskStatus.DRAFT) {
@@ -321,6 +326,7 @@ public class TaskService {
                     "Only draft tasks can be deleted."
             );
         }
+        childCleaner.deleteChildren(DiaryEntityType.TASK, taskId);
         taskRepository.delete(task);
         taskRepository.flush();
     }

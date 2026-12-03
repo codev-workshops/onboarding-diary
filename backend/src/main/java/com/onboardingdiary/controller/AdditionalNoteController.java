@@ -1,6 +1,7 @@
 package com.onboardingdiary.controller;
 
 import com.onboardingdiary.domain.NoteStatus;
+import com.onboardingdiary.dto.AcknowledgeRequest;
 import com.onboardingdiary.dto.AdditionalNoteResponse;
 import com.onboardingdiary.dto.CreateAdditionalNoteRequest;
 import com.onboardingdiary.dto.PageResponse;
@@ -124,6 +125,16 @@ public class AdditionalNoteController {
             @Valid @RequestBody UpdateAdditionalNoteRequest request
     ) {
         return noteService.closeNote(currentUser, id, request);
+    }
+
+    @PostMapping("/{id}/acknowledge")
+    @PreAuthorize("hasRole('MANAGER')")
+    public AdditionalNoteResponse acknowledgeNote(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody AcknowledgeRequest request
+    ) {
+        return noteService.acknowledgeNote(currentUser, id, request);
     }
 
     @DeleteMapping("/{id}")

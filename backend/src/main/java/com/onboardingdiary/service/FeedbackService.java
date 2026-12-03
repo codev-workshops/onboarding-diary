@@ -1,10 +1,12 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Feedback;
 import com.onboardingdiary.domain.FeedbackStatus;
 import com.onboardingdiary.domain.FeedbackType;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.dto.AcknowledgeRequest;
 import com.onboardingdiary.dto.CreateFeedbackRequest;
 import com.onboardingdiary.dto.FeedbackResponse;
 import com.onboardingdiary.dto.PageResponse;
@@ -16,6 +18,7 @@ import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.export.FeedbackCsvExporter;
+import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
@@ -52,6 +55,8 @@ public class FeedbackService {
     private final FeedbackRepository feedbackRepository;
     private final UserRepository userRepository;
     private final FeedbackCsvExporter feedbackCsvExporter;
+    private final CommentRepository commentRepository;
+    private final DiaryChildCleaner childCleaner;
 
     @Transactional(readOnly = true)
     public PageResponse<FeedbackResponse> listFeedback(
@@ -202,6 +207,32 @@ public class FeedbackService {
         return toResponse(saved);
     }
 
+    /** Manager "Acknowledge & close" with an optional comment in the same transaction (US-61). */
+    @Transactional(rollbackFor = Exception.class)
+    public FeedbackResponse acknowledgeFeedback(AuthenticatedUser currentUser, UUID feedbackId, AcknowledgeRequest request) {
+        if (currentUser.role() != UserRole.MANAGER) {
+            throw new ForbiddenException("MANAGER_ONLY", "Only managers can acknowledge feedback.");
+        }
+        Feedback feedback = feedbackRepository.findByIdForUpdate(feedbackId)
+                .filter(found -> canView(currentUser, found))
+                .orElseThrow(() -> new NotFoundException("FEEDBACK_NOT_FOUND", "Feedback entry not found."));
+        if (feedback.getStatus().isTerminal()) {
+            throw new ConflictException("TERMINAL_STATE_IMMUTABLE", "Closed feedback cannot be modified.");
+        }
+        if (!request.version().equals(feedback.getVersion())) {
+            throw new ConflictException(
+                    "OPTIMISTIC_LOCK_CONFLICT",
+                    "This feedback was modified by another session. Please reload and try again."
+            );
+        }
+        if (request.comment() != null && !request.comment().isBlank()) {
+            commentRepository.save(CommentService.newComment(DiaryEntityType.FEEDBACK, feedbackId,
+                    userRepository.getReferenceById(currentUser.id()), CommentService.body(request.comment())));
+        }
+        applyTransition(currentUser, feedback, FeedbackStatus.CLOSED);
+        return toResponse(feedbackRepository.saveAndFlush(feedback));
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void deleteFeedback(AuthenticatedUser currentUser, UUID feedbackId) {
         if (currentUser.role() != UserRole.RECRUIT) {
@@ -218,6 +249,7 @@ public class FeedbackService {
                     "Only draft feedback can be deleted."
             );
         }
+        childCleaner.deleteChildren(DiaryEntityType.FEEDBACK, feedbackId);
         feedbackRepository.delete(feedback);
         feedbackRepository.flush();
     }
@@ -334,7 +366,7 @@ public class FeedbackService {
         };
     }
 
-    private boolean canView(AuthenticatedUser currentUser, Feedback feedback) {
+    boolean canView(AuthenticatedUser currentUser, Feedback feedback) {
         return switch (currentUser.role()) {
             case RECRUIT -> feedback.getOwner().getId().equals(currentUser.id());
             case MANAGER -> feedback.getStatus().isPublished()

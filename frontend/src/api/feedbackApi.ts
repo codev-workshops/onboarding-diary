@@ -95,6 +95,11 @@ export async function closeFeedback(id: string, version: number): Promise<Feedba
   return response.data;
 }
 
+export async function acknowledgeFeedback(id: string, version: number, comment?: string): Promise<FeedbackItem> {
+  const response = await apiClient.post<FeedbackItem>(`/api/feedback/${id}/acknowledge`, { version, comment });
+  return response.data;
+}
+
 export async function deleteFeedback(id: string): Promise<void> {
   await apiClient.delete(`/api/feedback/${id}`);
 }

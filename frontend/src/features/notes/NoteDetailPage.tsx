@@ -21,9 +21,13 @@ import {
   Typography,
 } from '@mui/material';
 import { useAuth } from '../../auth/AuthContext';
+import { AcknowledgeDialog } from '../../components/AcknowledgeDialog';
+import { CommentsPanel } from '../../components/CommentsPanel';
+import { DetailTabs } from '../../components/DetailTabs';
 import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import {
+  acknowledgeNote,
   closeNote,
   deleteNote,
   getNote,
@@ -44,6 +48,8 @@ export function NoteDetailPage() {
   const { user } = useAuth();
 
   const [note, setNote] = useState<NoteItem | null>(null);
+  const [commentCount, setCommentCount] = useState(0);
+  const [ackOpen, setAckOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +92,7 @@ export function NoteDetailPage() {
   }, [loadNote]);
 
   const isOwnerRecruit = Boolean(note && user && user.role === 'RECRUIT' && user.id === note.ownerId);
+  const canAcknowledge = Boolean(note && user?.role === 'MANAGER' && note.status === 'SHARED_WITH_MANAGER');
   const isEditable = Boolean(isOwnerRecruit && note && note.status !== 'CLOSED');
 
   const buildPayload = (): UpdateNotePayload | null => {
@@ -210,6 +217,11 @@ export function NoteDetailPage() {
         <Stack direction="row" spacing={1}>
           <Chip label={formatNoteStatus(note.status)} color={noteStatusColor(note.status)} />
           <Chip label={`v${note.version}`} size="small" variant="outlined" />
+          {canAcknowledge && (
+            <Button size="small" variant="contained" onClick={() => setAckOpen(true)}>
+              Acknowledge &amp; close
+            </Button>
+          )}
         </Stack>
       </Stack>
 
@@ -379,6 +391,41 @@ export function NoteDetailPage() {
           </Stack>
         )}
       </Paper>
+
+      {note.status !== 'PRIVATE' && (
+        <DetailTabs
+          ariaLabel="Note sections"
+          tabs={[
+            {
+              value: 'comments',
+              label: `Comments (${commentCount})`,
+              content: (
+                <CommentsPanel
+                  parent="notes"
+                  parentId={note.id}
+                  refreshKey={note.version}
+                  canComment={user?.role !== 'ADMIN' && note.status !== 'CLOSED'}
+                  closedText={note.status === 'CLOSED' ? 'Closed notes accept no new comments.' : undefined}
+                  onCountChange={setCommentCount}
+                />
+              ),
+            },
+          ]}
+        />
+      )}
+
+      <AcknowledgeDialog
+        open={ackOpen}
+        recordLabel="note"
+        onClose={() => setAckOpen(false)}
+        onSubmit={async (comment) => {
+          const updated = await acknowledgeNote(note.id, note.version, comment);
+          setNote(updated);
+          setAckOpen(false);
+          setError(null);
+          setSuccess('Note acknowledged and closed.');
+        }}
+      />
 
       <Dialog
         open={Boolean(confirmAction)}

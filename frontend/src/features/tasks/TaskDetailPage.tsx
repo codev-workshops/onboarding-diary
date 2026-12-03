@@ -29,6 +29,8 @@ import { ReferenceOption } from '../../components/ReferenceOption';
 import { listIssues } from '../../api/issuesApi';
 import { fetchAllPages } from '../../api/pagination';
 import { LinkedRecordsList } from '../../components/LinkedRecordsList';
+import { DetailTabs } from '../../components/DetailTabs';
+import { CommentsPanel } from '../../components/CommentsPanel';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteTask,
@@ -71,6 +73,7 @@ export function TaskDetailPage() {
   const { user } = useAuth();
 
   const [task, setTask] = useState<TaskItem | null>(null);
+  const [commentCount, setCommentCount] = useState(0);
   const [categories, setCategories] = useState<ReferenceItem[]>([]);
   const [allCategories, setAllCategories] = useState<ReferenceItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -559,21 +562,51 @@ export function TaskDetailPage() {
         )}
       </Paper>
 
-      <LinkedRecordsList
-        title="Linked issues"
-        records={linkedIssues}
-        basePath="/issues"
-        emptyText="No issues are linked to this task."
-        busy={saving}
-        actions={
-          canLink && task.status !== 'COMPLETED' ? (
-            <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
-              Link issue
-            </Button>
-          ) : undefined
-        }
-        canUnlink={(record) => canLink && task.status !== 'COMPLETED' && record.status !== 'RESOLVED'}
-        onUnlink={(record) => setUnlinkTarget(record)}
+      <DetailTabs
+        ariaLabel="Task sections"
+        tabs={[
+          {
+            value: 'links',
+            label: `Linked issues (${linkedIssues.length})`,
+            content: (
+              <LinkedRecordsList
+                embedded
+                title="Linked issues"
+                records={linkedIssues}
+                basePath="/issues"
+                emptyText="No issues are linked to this task."
+                busy={saving}
+                actions={
+                  canLink && task.status !== 'COMPLETED' ? (
+                    <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
+                      Link issue
+                    </Button>
+                  ) : undefined
+                }
+                canUnlink={(record) => canLink && task.status !== 'COMPLETED' && record.status !== 'RESOLVED'}
+                onUnlink={(record) => setUnlinkTarget(record)}
+              />
+            ),
+          },
+          ...(task.status !== 'DRAFT'
+            ? [
+                {
+                  value: 'comments',
+                  label: `Comments (${commentCount})`,
+                  content: (
+                    <CommentsPanel
+                      parent="tasks"
+                      parentId={task.id}
+                      refreshKey={task.version}
+                      canComment={user?.role !== 'ADMIN' && task.status !== 'COMPLETED'}
+                      closedText={task.status === 'COMPLETED' ? 'Completed tasks accept no new comments.' : undefined}
+                      onCountChange={setCommentCount}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
       />
 
       <LinkRecordDialog
