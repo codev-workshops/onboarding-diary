@@ -580,7 +580,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 
 | Future Scope | How V1 Architecture Accommodates It Cleanly |
 |---|---|
-| **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks. No existing table rewrites. |
+| **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks (Section 20). |
 | **V2: Self-Signup Toggle & Email Verification** | Email verification is refined in Section 16: configuration-driven (no `system_settings` table), `EMAIL_VERIFICATION` role value, `email_verifications` and `admin_notifications` tables, and a Spring Mail adapter. The self-signup toggle remains a backlog item. |
 | **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
 | **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
@@ -1063,3 +1063,51 @@ Implements `doc/REQUIREMENTS.md` Section 11.19 (US-54 – US-56). Uses the V1 `d
 4. Task create/update with inactive category (new vs. unchanged), user assignment to inactive department.
 5. Cache eviction after each mutation; filters with `include_inactive=true`.
 6. Frontend pages, dialogs, disabled Delete tooltip, *Inactive* chips (MSW-backed).
+
+---
+
+## 20. V2 Architecture — Work Management & Collaboration
+
+Implements `doc/REQUIREMENTS.md` Section 11.20 (US-57 – US-64).
+
+### 20.1 Creator / Assignee Refactor
+
+- `Task` no longer extends `OwnedDiaryEntry`'s `owner`: introduce `ScopedDiaryEntry` (`entryDate`, `department`, `manager`); `OwnedDiaryEntry extends ScopedDiaryEntry` adds `owner` (Issue, Feedback, AdditionalNote); `Task extends ScopedDiaryEntry` adds `creator` (`creator_id`, immutable) and `assignee` (`assignee_id`, immutable in V2).
+- **Rename is intentional breakage:** the Java field, DTO fields, query parameters, `AccessScopeResolver` task predicate, React types, and CSV headers are renamed together; no `owner` alias is kept, so the compiler, TypeScript, and tests flag every missed task call site.
+- `AccessScopeResolver.taskScope(user)`: `RECRUIT` → `assignee_id = me` (drafts: `creator_id = assignee_id = me`); `MANAGER`/`ADMIN` unchanged. Write checks move to a `TaskPermissionPolicy` (assignee: status/links/time/comments; creator Manager or current stamped Manager: detail fields/delete).
+
+### 20.2 Data Model (Liquibase `013`–`017`)
+
+| Changeset | Change |
+|---|---|
+| `013-task-creator-assignee` | Rename `tasks.owner_id` → `creator_id`; add `assignee_id` (backfill `= creator_id`, then `NOT NULL`, FK, index `(assignee_id, status)`); add `due_date date`, `estimate_hours decimal(6,2)`. |
+| `014-task-issue-links` | `task_issue_links(task_id, issue_id, created_at, created_by)`, PK `(task_id, issue_id)`, FKs with `ON DELETE CASCADE`; `BLOCKED` added to task status values. |
+| `015-comments` | `comments(id, entity_type, entity_id, author_id, body varchar(2000), created_at, updated_at, deleted_at, version)`, index `(entity_type, entity_id, created_at)`. |
+| `016-audit-events` | `audit_events(id, entity_type, entity_id, actor_id, occurred_at, field, old_value clob, new_value clob, draft boolean)`, index `(entity_type, entity_id, occurred_at)`; append-only (no update/delete in code). |
+| `017-time-entries` | `time_entries(id, task_id, author_id, entry_date, minutes int, note varchar(500), version, created_at, updated_at)`. |
+
+All changes use portable Liquibase types (H2 / PostgreSQL / MariaDB); the rename uses `renameColumn`.
+
+### 20.3 Services & Invariants
+
+- **`TaskBlockingService`:** single place that recomputes a task's blocked state after link/unlink, issue status change, task publish, or manual `BLOCKED` request — all in the triggering request's transaction, with optimistic locks on the affected tasks. Issue resolve therefore updates linked tasks atomically.
+- **`TaskStatusMachine`** gains `BLOCKED`; only `TaskBlockingService` may leave `BLOCKED`.
+- **`AuditRecorder`:** Hibernate-independent; services call `record(entity, actor, changes)` with a diff of DTO-level fields computed before save, inside the same transaction (no audit row without the change, and vice versa).
+- **`CommentService`:** 15-minute edit window checked against `created_at` using the server clock; soft delete (`deleted_at`) so history and audit stay consistent.
+- **Overdue** is computed in queries (`due_date < :today AND status <> 'COMPLETED'`) — never stored.
+- **Board:** `GET /api/tasks/board` reuses the Task Log specification, grouped by status with a per-column page size cap (default 50, "load more").
+
+### 20.4 Frontend
+
+- `features/tasks/board/TaskBoardPage` with `@dnd-kit/core` (MIT, accessible keyboard drag); optimistic UI rolled back on `4xx`.
+- Shared `CommentsPanel`, `HistoryTab`, `LinkedRecordsList`, `TimeEntriesPanel` components used by detail pages.
+
+### 20.5 Testing Focus
+
+1. Migration backfill (`assignee_id = creator_id`) on H2/PostgreSQL/MariaDB; grep/compile guard that no task code refers to `owner`.
+2. Scope matrix for Manager-created vs. Recruit-created tasks across lists, details, dashboard, reports, CSV.
+3. Blocking matrix: draft/published task × open/resolved/draft issue × link/unlink/resolve/publish, including concurrent issue resolve.
+4. Comment permissions, edit window, closed-record rejection; Manager acknowledge.
+5. Audit completeness and draft-history visibility.
+6. Overdue boundary dates; time-entry totals; CSV columns.
+7. Board drag rules, `Blocked` drop dialog, read-only Manager/Admin board.

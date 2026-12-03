@@ -374,7 +374,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 ### B. Master-Data Evolution
 5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories). *(Refined in Section 11.19.)*
 
-### C. Work Management & Collaboration
+### C. Work Management & Collaboration *(Refined in Section 11.20)*
 6. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
    - Many-to-many link between Tasks and Issues (allowing both task-specific blockers and standalone general issues).
    - Connecting an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task automatically moves the task to `BLOCKED`; manually moving a task to `BLOCKED` requires connecting an existing open issue or creating a new connected `OPEN` issue.
@@ -384,7 +384,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 8. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
 9. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
 10. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
-11. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
+11. ~~**Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.~~ *(Removed from V2 — Section 11.20.)*
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports
@@ -819,3 +819,85 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 |---|---|
 | `400 Bad Request` | `DEPARTMENT_INACTIVE`, `CATEGORY_INACTIVE`, `CATEGORY_NOT_AVAILABLE` (department category of another or inactive department) |
 | `409 Conflict` | `REFERENCE_DATA_IN_USE`, `DUPLICATE_CODE`, `DUPLICATE_NAME`, `CATEGORY_SCOPE_LOCKED` (scope change with tasks), existing `OPTIMISTIC_LOCK_CONFLICT` |
+
+### 11.20 Work Management & Collaboration (Refines Backlog C.6–C.10, C.12; C.11 Dropped)
+
+> **Scope:** Backlog items 6, 7, 8, 9, 10, and 12. Item 11 (*Task Hierarchies*) is **removed from V2** to avoid over-complication.
+
+#### 11.20.1 Task Creator & Assignee (C.9 Foundation)
+
+- **Rename:** On **tasks only**, `owner` / `owner_id` is renamed to `creator` / `creator_id`, and a new required `assignee` / `assignee_id` is added. Issues, Feedback, and Notes keep `owner`. The rename is deliberate: any page, query, filter, or test still referring to a task `owner` fails to compile or run, so missed call sites are found rather than silently mis-scoped.
+- **Values:** Recruit-created tasks and all existing (migrated) tasks have `creator = assignee = Recruit`. Manager-created tasks have `creator = Manager`, `assignee = Recruit`.
+- **Scoping (all task pages, filters, dashboard counts, reports, CSV):**
+  - `RECRUIT` sees tasks where `assignee = me` (plus own drafts, where `creator = assignee = me`).
+  - `MANAGER` and `ADMIN` scoping is unchanged (`manager_id` / department stamps), excluding drafts.
+  - The **Recruit** filter on Manager/Admin pages filters by `assignee`. Task tables and CSV show `Assignee` and, when different, `Created by`.
+
+#### 11.20.2 Manager-Assigned Tasks (C.9)
+
+- A Manager creates a task for one of **their assigned recruits** (`/tasks/new` with an Assignee picker). It is created published in `TODO`, never `DRAFT`; `department_id` / `manager_id` are stamped from the assignee at creation.
+- **Assignee (Recruit)** can advance status, link issues, log time, and comment; cannot edit details or delete.
+- **Creator (Manager)** can edit title, description, priority, category, and due date while not `COMPLETED`, and delete while `TODO` with no time entries, comments, or links. If the Manager loses the recruit (handover), the new Manager gains these rights.
+- Admins cannot create tasks.
+
+#### 11.20.3 Task ↔ Issue Links & `BLOCKED` (C.6)
+
+- Many-to-many links between Tasks and Issues; both records must have the same Recruit (task `assignee` = issue `owner`). The Recruit links/unlinks from either detail page.
+- **Draft rule:** Draft **tasks** can be linked; draft **issues** cannot (`400 ISSUE_DRAFT_NOT_LINKABLE`). A linked draft task stays `DRAFT`; on publish it enters `BLOCKED` directly if any linked issue is open.
+- **Blocking:** Linking an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task moves it to `BLOCKED`. Moving a task to `BLOCKED` manually requires linking an existing open issue or creating a new linked `OPEN` issue in the same request. While any linked issue is open, the task stays `BLOCKED`. When the last one is `RESOLVED` or unlinked, the task moves to `IN_PROGRESS` automatically. `BLOCKED` → `COMPLETED` is not allowed directly.
+- **State machine (forward-only, as V1):** `DRAFT → TODO → IN_PROGRESS → COMPLETED`, plus `TODO/IN_PROGRESS ⇄ BLOCKED` (exit only by automatic unblocking).
+- **Display:** Task Details lists linked issues (title + status); Issue Details lists linked tasks. Managers see only links between published records.
+
+#### 11.20.4 Comments & Manager Close (C.7)
+
+- **Comments:** Flat, chronological, plain text (max 2,000 characters) on published Tasks and Issues, submitted Feedback, and Shared Notes.
+- **Who:** The Recruit (task assignee / record owner), the record's stamped Manager, and a task's creator. Admins read only.
+- **Edit/delete:** The author can edit or delete their comment within **15 minutes**; afterwards it is immutable. Closed or completed records accept no new comments.
+- **Manager close:** Managers get **Acknowledge & close** on Feedback and Shared Notes (optional comment in the same request). Recruits can still close them as in V1.
+
+#### 11.20.5 Activity / Audit History (C.8)
+
+- Records who, when, field, old value, and new value for every change to Tasks, Issues, Feedback, and Notes, including status changes, links, comment add/edit/delete, and time entries. Automatic transitions (e.g. auto-unblock) are recorded with the triggering user.
+- A **History** tab on each detail page. Entries made while a record was a draft are visible only to its creator. History is append-only and kept indefinitely.
+
+#### 11.20.6 Due Dates & Time Tracking (C.10)
+
+- **Due date:** Optional on tasks. A task is **overdue** if past its due date and not `COMPLETED`; overdue tasks show a badge in lists, and dashboards add an **Overdue** count (below the filter bar; respects filters).
+- **Estimate:** Optional estimate in hours.
+- **Time entries:** The assignee logs entries (`date`, `minutes`, optional `note`); the task shows total time. The author can edit/delete their own entries until the task is `COMPLETED`.
+- **Exports:** Task CSV adds `Due Date`, `Estimate (h)`, and `Time Spent (h)` columns.
+
+#### 11.20.7 Kanban Task Board (C.12)
+
+- `/tasks/board` with columns `To Do`, `In Progress`, `Blocked`, `Completed`; Recruits also see a private `Drafts` column.
+- **Recruits** drag cards; drops follow the state machine (invalid drops snap back with a message). Dropping into `Blocked` opens the link-an-issue dialog. Cards are ordered by priority, then due date (no manual ordering).
+- **Managers and Admins** see a read-only board with the same Recruit (and Admin Department) filter as the Task Log. Board and Task Log share filters.
+
+#### 11.20.8 User Stories & Acceptance Criteria
+
+- **US-57 (Creator & Assignee):** Tasks have a creator and an assignee; all task views scope Recruits by assignee. *AC:* Migrated tasks have creator = assignee; no task code path refers to `owner`.
+- **US-58 (Manager-Assigned Task):** As a Manager, I create a task for one of my recruits. *AC:* Created in `TODO`; recruit can only advance status, link, log time, comment; Manager edits details until `COMPLETED` and deletes while untouched `TODO`.
+- **US-59 (Link & Block):** As a Recruit, I link my published issues to my tasks. *AC:* Draft issues rejected; open link blocks the task; resolving/unlinking the last open issue unblocks to `IN_PROGRESS`; draft task published with an open link enters `BLOCKED`.
+- **US-60 (Comments):** Recruit and Manager discuss published records. *AC:* Admin read-only; 15-minute edit window; no comments on closed records.
+- **US-61 (Manager Close):** As a Manager, I acknowledge and close Feedback and Shared Notes.
+- **US-62 (History):** I see a field-level history on detail pages. *AC:* Draft-time history visible only to the creator; append-only.
+- **US-63 (Due Dates & Time):** Tasks have due dates, estimates, and time entries. *AC:* Overdue badge and dashboard count; CSV columns added.
+- **US-64 (Kanban Board):** As a Recruit, I move tasks on a board. *AC:* State machine enforced; `Blocked` drop opens link dialog; Managers/Admins read-only.
+
+#### 11.20.9 Logical REST API Additions
+
+- `POST /api/tasks` gains optional `assignee_id` (Manager only), `due_date`, `estimate_hours`; task DTOs return `creator`, `assignee`, `due_date`, `estimate_hours`, `time_spent_minutes`, `overdue`.
+- `GET /api/tasks?assignee_id=&overdue=` (replaces `recruit_id` for tasks) and `GET /api/tasks/board` (same filters, grouped by status).
+- `POST /api/tasks/{id}/links` (`issue_id` or `new_issue`, `version`) / `DELETE /api/tasks/{id}/links/{issueId}`; `GET /api/issues/{id}/tasks`.
+- `GET|POST /api/{tasks|issues|feedback|notes}/{id}/comments`; `PATCH|DELETE /api/comments/{id}`.
+- `POST /api/feedback/{id}/acknowledge` and `POST /api/notes/{id}/acknowledge` (Manager; optional `comment`, `version`).
+- `GET /api/{tasks|issues|feedback|notes}/{id}/history?page=&size=`.
+- `GET|POST /api/tasks/{id}/time-entries`; `PATCH|DELETE /api/time-entries/{id}`.
+
+#### 11.20.10 Error Codes
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `ISSUE_DRAFT_NOT_LINKABLE`, `LINK_RECRUIT_MISMATCH`, `BLOCKED_REQUIRES_OPEN_ISSUE`, `INVALID_STATUS_TRANSITION`, `ASSIGNEE_NOT_YOUR_RECRUIT`, `COMMENT_EDIT_WINDOW_EXPIRED`, `RECORD_CLOSED` |
+| `403 Forbidden` | `TASK_FIELD_NOT_EDITABLE` (assignee editing creator-controlled fields) |
+| `409 Conflict` | `TASK_DELETE_NOT_ALLOWED`, existing `OPTIMISTIC_LOCK_CONFLICT` |
