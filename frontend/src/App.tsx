@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { CssBaseline, ThemeProvider, Typography, Paper } from '@mui/material';
+import { Box, CircularProgress, CssBaseline, ThemeProvider, Typography, Paper } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { appTheme } from './theme/theme';
 import { AuthProvider, useAuth } from './auth/AuthContext';
@@ -32,7 +32,14 @@ function PlaceholderPage({ title }: { title: string }) {
 }
 
 function HomeRedirect() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  if (isLoading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
   if (!user) {
     return <Navigate to="/login" replace />;
   }

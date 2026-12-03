@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -26,7 +26,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { setSession } = useAuth();
+  const { user, setSession } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -37,6 +37,10 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
+
+  if (user) {
+    return <Navigate to={user.role === 'PENDING' ? '/account' : '/dashboard'} replace />;
+  }
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
