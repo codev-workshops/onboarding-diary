@@ -32,6 +32,10 @@
 - **Filter Bar Layout & Multi-Select Toggle Pills:**
   - Filter bars above tables (Task Log, Issue Log, Feedback, Additional Notes, Manage Users) are **left-aligned** with compact inline controls and tight spacing (`gap: 8px`) — never stretched across the full width with large gaps between fields.
   - Categorical enum filters (**Status**, **Priority**, **Severity**, **Feedback Type**, and **Role / Account Status** on Manage Users) use **multi-select segmented toggle button groups** (MUI non-exclusive `ToggleButtonGroup` with an `All` pill + clickable pills supporting multiple simultaneous selections) rather than dropdowns. Backend list endpoints accept multi-value query params (e.g., `?status=TODO,IN_PROGRESS&priority=HIGH,MEDIUM`).
+- **Table Pagination (All List Pages):**
+  - Every table page (**Task Log**, **Issue Log**, **Feedback**, **Additional Notes**, **Manage Users**) renders an MUI `TablePagination` footer directly below the table with **Rows per page** selector (`10`, `20`, `50`), **showing X–Y of Z** range indicator, and **Previous / Next** page controls backed by server-side `Pageable` (`GET /api/... ?page=&size=&sort=`).
+  - Changing any filter or search query resets `page` to `0`.
+  - Inline **Export CSV** exports the **entire filtered result set** across all pages (not only the currently visible page).
 - **Create & Detail Pattern:**
   - **Create:** Slide-over **Right Drawer** (520px desktop, full-screen mobile) over the list tables so Recruits never lose their active filter bar when adding a new entry.
   - **Detail & Edit:** Dedicated **Detail Pages** (`/tasks/:id`, `/issues/:id`, `/feedback/:id`, `/notes/:id`) reachable by clicking directly on any record in the Task Log, Issue Log, Feedback, Additional Notes, or Dashboard Recent Entries feed. Each detail page shows a breadcrumb back to its log, full metadata (owner, stamped department & manager, status, priority/severity/type, `@Version`), inline editing for Recruits (read-only for terminal states and for Managers/Admins), and explicit lifecycle action buttons.

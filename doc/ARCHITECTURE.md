@@ -461,6 +461,24 @@ All multi-entity Admin operations execute inside a single ACID database transact
   - `POST /api/account/revoke-sessions` — Resets `users.tokens_valid_after = now()` to invalidate all existing sessions for the current user.
   - `GET /api/admin/users/{id}/handover-summary` — Returns counts of active recruits and non-closed records for a Manager so the Admin disable modal can preview the handover before submitting.
 
+### 9.1.1 Pagination, Multi-Value Filtering & Search Contract (Controllers, Services, Repositories)
+- **End-to-End Pagination:** Every list/table endpoint (`GET /api/tasks`, `GET /api/issues`, `GET /api/feedback`, `GET /api/notes`, `GET /api/admin/users`) supports Spring Data `Pageable` across Controller → Service → `JpaSpecificationExecutor` Repository (`findAll(Specification<T>, Pageable)`):
+  - **Query parameters:** `page` (0-based, default `0`), `size` (default `20`, capped at max `100` to prevent unbounded queries), and `sort` (whitelisted fields per entity, e.g., `entryDate,desc` for diary logs and `createdAt,desc` for Manage Users).
+  - **Standard `PageResponse<T>` JSON envelope:**
+    ```json
+    {
+      "content": [],
+      "page": 0,
+      "size": 20,
+      "totalElements": 42,
+      "totalPages": 3,
+      "first": true,
+      "last": false
+    }
+    ```
+  - **Multi-value enum filters & search:** List endpoints accept multi-value filter parameters (e.g., `?status=TODO,IN_PROGRESS&priority=HIGH,MEDIUM`, `?severity=HIGH,CRITICAL`, `?type=POSITIVE,CONCERN`, and `?role=PENDING,RECRUIT&account_status=ACTIVE&q=<name-or-email>` on Manage Users), composed via portable JPA `Specification` predicates (`IN` / case-insensitive `LIKE` on `lower(...)`).
+  - **CSV Export Rule:** Inline CSV exports and `/reports` CSV downloads query the **full matching filtered dataset** (ignoring UI page boundaries, ordered consistently) so users never export a truncated single page.
+
 ### 9.2 Exception-Driven Error Handling & Unified Error Envelope (`@RestControllerAdvice`)
 
 All domain, validation, authorization, and persistence errors are raised as exceptions (a compact `ApiException` unchecked `RuntimeException` hierarchy with `HttpStatus`, `code`, user-facing `message`, and optional field `details`). Services never swallow domain errors or return error flags — letting an exception propagate out of a `@Transactional(rollbackFor = Exception.class)` method guarantees transaction rollback before `GlobalExceptionHandler` (`@RestControllerAdvice`) translates it into the standard JSON error envelope (with a catch-all `500 Internal Server Error` handler that logs the stack trace server-side without leaking internals).
