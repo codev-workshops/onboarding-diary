@@ -1,6 +1,6 @@
 # Onboarding Diary Application — UX Specification & User Journeys
 
-**Status:** Draft for Review  
+**Status:** Approved (Finalized for Development)  
 **Requirements Baseline:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md)  
 **Architecture Baseline:** [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md)  
 **Interactive Clickable Prototype:** [`doc/ux-prototype.html`](./ux-prototype.html) *(self-contained — open directly in any browser or view inline in Devin)*
