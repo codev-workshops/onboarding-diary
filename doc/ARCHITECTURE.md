@@ -15,7 +15,8 @@ Core principles:
 2. **Low-Resource Exercise Footprint:** File-based **H2** is used for local development (and in-memory H2 for automated tests) **strictly to reduce resource consumption for this exercise** — not as a production database recommendation.
 3. **Privacy-by-Default & Server-Side Invariants:** Every privacy rule (`DRAFT` / `PRIVATE` isolation), role gate (`PENDING` lockout, `DISABLED` rejection), state-machine transition, and Manager handover invariant is enforced on the server inside explicit service/transaction boundaries — never trusted to the frontend.
 4. **Clean Separation of Concerns:** Dedicated Request/Response DTOs (never exposing JPA entities over HTTP), layered backend packages, feature-oriented React modules, and OpenAPI-documented REST contracts.
-5. **Pragmatic V1 with Clean V2/V3 Seams:** Only V1 features are built in Phase 1, while schema and module boundaries intentionally accommodate V2 extensions (e.g., Task ↔ Issue linking, TOTP 2FA, allowed signup domains, Dashboard Tag Cloud) and V3 organizational transfers without breaking changes.
+5. **One State-Changing API Call = One ACID Transaction (No Client Orchestration):** Every REST endpoint that mutates database state maps to a single `@Transactional` service boundary. The API is shaped around atomic user actions so the frontend never orchestrates multi-step write sequences that could leave partial state behind.
+6. **Pragmatic V1 with Clean V2/V3 Seams:** Only V1 features are built in Phase 1, while schema and module boundaries intentionally accommodate V2 extensions (e.g., Task ↔ Issue linking, TOTP 2FA, allowed signup domains, Dashboard Tag Cloud) and V3 organizational transfers without breaking changes.
 
 ---
 
@@ -30,6 +31,7 @@ Core principles:
 | **ADR-05** | **JWT + DB-backed `account_status` & `tokens_valid_after` validation** | Every authenticated request validates the JWT signature/expiry **and** loads the user's `account_status`, `role`, and `tokens_valid_after` from the DB. This gives immediate session revocation on Admin disablement, password change, logout, or user-triggered "Sign out all sessions" — with zero Redis/session-store overhead. |
 | **ADR-06** | **Strict Entity ↔ DTO separation & service-layer state machines** | Prevents over-posting (`role`, `owner_id`, `manager_id` cannot be tampered with) and guarantees consistent `409 Conflict` / `400 Bad Request` enforcement regardless of client. |
 | **ADR-07** | **Pure-Java exports (OpenPDF + Apache Commons CSV)** | Zero external binaries or headless-browser overhead; streams PDF/CSV directly from Spring MVC with CSV formula-injection neutralization. |
+| **ADR-08** | **Single-call transactional REST API (no client-side orchestration)** | Every state-changing REST endpoint executes inside one `@Transactional` service method; every atomic user action (e.g., manager disable + handover, role activation + auto-assignment/auto-claim, issue update + resolve) is exposed as a single endpoint so partial failures roll back completely. |
 
 ---
 
@@ -385,7 +387,19 @@ The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) 
 
 ## 8. Core Domain Workflows & Transaction Boundaries
 
-### 8.1 Centralized State-Machine Enforcement
+### 8.1 Transactional API Rule (No Client-Side Orchestration)
+- **Write endpoints:** Every REST API call that mutates database state invokes exactly one `@Transactional` service entry point. Any validation failure, invariant violation, or persistence error rolls back the entire unit of work cleanly.
+- **Read endpoints:** Query services use `@Transactional(readOnly = true)` for consistent snapshot reads without write overhead.
+- **Atomic user-action endpoints (never split across multiple client calls):**
+  - `POST /api/tasks` / `POST /api/issues` / `POST /api/feedback` — creating directly in a published state creates the record and stamps `department_id` & `manager_id` atomically.
+  - `PATCH /api/issues/{id}` — updates fields, validates `resolution_notes`, and transitions to `RESOLVED` in one transaction.
+  - `POST /api/notes/{id}/share` & `POST /api/notes/{id}/close` — validates state, stamps `department_id`/`manager_id` (on share), and transitions atomically.
+  - `PATCH /api/admin/users/{id}` — updates role/department/manager, runs least-reports auto-assignment, executes optional `transfer_open_items`, and runs first-manager auto-claim in one transaction.
+  - `POST /api/admin/users/{id}/disable` — validates replacement Manager, moves active recruits and all non-closed Tasks/Issues/Feedback/Notes, disables the account, and bumps `tokens_valid_after` in one transaction.
+  - `POST /api/admin/users/{id}/enable` — re-enables the account and (if first active Manager in the department) auto-claims `manager_id IS NULL` active recruits and open records in one transaction.
+  - `POST /api/account/change-password` — verifies current password, updates hash, bumps `tokens_valid_after`, and issues a fresh JWT in one transaction.
+
+### 8.2 Centralized State-Machine Enforcement
 
 Each domain entity delegates status transitions to a pure, unit-testable transition guard inside its enum/service:
 
@@ -400,7 +414,7 @@ Each domain entity delegates status transitions to a pure, unit-testable transit
 - Transitioning an Issue to `RESOLVED` without trimmed non-empty `resolution_notes` throws `ValidationException` → HTTP `400 Bad Request`.
 - **Ownership & Stamping:** On creation, `owner_id = currentUser.id` (immutable). While `DRAFT`/`PRIVATE`, `department_id = NULL` and `manager_id = NULL`. On creation directly in a published state (`TODO`/`OPEN`/`SUBMITTED`) or on transition out of `DRAFT`/`PRIVATE`, the service stamps `department_id = owner.department_id` and `manager_id = owner.manager_id`.
 
-### 8.2 Transactional Admin Workflows (`@Transactional`)
+### 8.3 Transactional Admin Workflows (`@Transactional`)
 
 All multi-entity Admin operations execute inside a single ACID database transaction:
 
