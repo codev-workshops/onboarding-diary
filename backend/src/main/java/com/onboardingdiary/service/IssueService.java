@@ -33,6 +33,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -51,6 +52,7 @@ public class IssueService {
     private final IssueRepository issueRepository;
     private final UserRepository userRepository;
     private final IssueCsvExporter issueCsvExporter;
+    private final TaskBlockingService blockingService;
 
     @Transactional(readOnly = true)
     public PageResponse<IssueResponse> listIssues(
@@ -153,11 +155,14 @@ public class IssueService {
         return toResponse(saved);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    // READ COMMITTED: the blocking recompute must see links and issues committed by concurrent requests.
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public IssueResponse updateIssue(AuthenticatedUser currentUser, UUID issueId, UpdateIssueRequest request) {
         if (currentUser.role() != UserRole.RECRUIT) {
             throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can modify onboarding issues.");
         }
+        // ADR-29: the issue is locked before any linked task.
+        issueRepository.findByIdForUpdate(issueId);
         Issue issue = issueRepository.findWithRelationsById(issueId)
                 .orElseThrow(() -> new NotFoundException("ISSUE_NOT_FOUND", "Issue not found."));
         if (!issue.getOwner().getId().equals(currentUser.id())) {
@@ -227,6 +232,9 @@ public class IssueService {
         }
 
         Issue saved = issueRepository.saveAndFlush(issue);
+        if (saved.getStatus() == IssueStatus.RESOLVED) {
+            blockingService.recomputeTasksOf(saved.getId());
+        }
         return toResponse(saved);
     }
 
@@ -320,7 +328,7 @@ public class IssueService {
         };
     }
 
-    private boolean canView(AuthenticatedUser currentUser, Issue issue) {
+    boolean canView(AuthenticatedUser currentUser, Issue issue) {
         return switch (currentUser.role()) {
             case RECRUIT -> issue.getOwner().getId().equals(currentUser.id());
             case MANAGER -> issue.getStatus().isPublished()

@@ -162,7 +162,8 @@ class TaskCreatorAssigneeIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
         mockMvc.perform(delete("/api/tasks/" + assigned.getId()).header("Authorization", bearer(recruit)))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("TASK_DELETE_NOT_ALLOWED"));
 
         // Dashboard and CSV follow the assignee; CSV names the creator when different.
         mockMvc.perform(get("/api/dashboard").header("Authorization", bearer(recruit)))

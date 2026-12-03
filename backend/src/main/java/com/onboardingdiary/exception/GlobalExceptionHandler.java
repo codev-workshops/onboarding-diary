@@ -3,8 +3,10 @@ package com.onboardingdiary.exception;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import java.sql.SQLException;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final int MARIADB_RECORD_CHANGED = 1020;
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(ApiException ex, HttpServletRequest request) {
@@ -84,6 +88,19 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    /** Deadlock, lock timeout or serialization failure while two requests change the same records. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ApiErrorResponse> handleConcurrencyFailure(Exception ex, HttpServletRequest request) {
+        log.info("Concurrent modification on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of(
+                        "CONCURRENT_MODIFICATION",
+                        "This record was changed by another request at the same time. Reload and try again.",
+                        List.of(),
+                        request.getRequestURI()
+                ));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -133,6 +150,9 @@ public class GlobalExceptionHandler {
                             request.getRequestURI()
                     ));
         }
+        if (isSnapshotConflict(ex)) {
+            return handleConcurrencyFailure(ex, request);
+        }
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiErrorResponse.of(
@@ -141,5 +161,18 @@ public class GlobalExceptionHandler {
                         List.of(),
                         request.getRequestURI()
                 ));
+    }
+
+    /**
+     * MariaDB 11.6+ ({@code innodb_snapshot_isolation=ON}) rejects a locking read of a row changed after the
+     * transaction's read view with error 1020, which Spring does not translate to a concurrency failure.
+     */
+    private static boolean isSnapshotConflict(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && sql.getErrorCode() == MARIADB_RECORD_CHANGED) {
+                return true;
+            }
+        }
+        return false;
     }
 }

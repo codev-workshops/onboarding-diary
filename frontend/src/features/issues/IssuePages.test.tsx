@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
@@ -20,6 +20,9 @@ const mockUpdateIssue = vi.fn();
 const mockCreateIssue = vi.fn();
 const mockDeleteIssue = vi.fn();
 const mockDownloadIssuesCsv = vi.fn();
+const mockListIssueTasks = vi.fn();
+const mockLinkTaskToIssue = vi.fn();
+const mockListTasks = vi.fn();
 
 vi.mock('../../api/issuesApi', () => ({
   listIssues: (...args: unknown[]) => mockListIssues(...args),
@@ -28,11 +31,19 @@ vi.mock('../../api/issuesApi', () => ({
   createIssue: (...args: unknown[]) => mockCreateIssue(...args),
   deleteIssue: (...args: unknown[]) => mockDeleteIssue(...args),
   downloadIssuesCsv: (...args: unknown[]) => mockDownloadIssuesCsv(...args),
+  listIssueTasks: (...args: unknown[]) => mockListIssueTasks(...args),
+  linkTaskToIssue: (...args: unknown[]) => mockLinkTaskToIssue(...args),
+  unlinkTaskFromIssue: vi.fn(),
+}));
+
+vi.mock('../../api/tasksApi', () => ({
+  listTasks: (...args: unknown[]) => mockListTasks(...args),
 }));
 
 vi.mock('../../api/adminApi', () => ({
   listDepartments: vi.fn().mockResolvedValue([]),
   listRecruits: vi.fn().mockResolvedValue([]),
+  listTaskCategories: vi.fn().mockResolvedValue([{ id: 'cat-1', code: 'TRAINING', name: 'Training' }]),
 }));
 
 const recruitUser: UserProfile = {
@@ -92,6 +103,7 @@ describe('IssueLogPage & IssueDetailPage (US-14..US-17)', () => {
       last: true,
     });
     mockGetIssue.mockResolvedValue(sampleOpenIssue);
+    mockListIssueTasks.mockResolvedValue([]);
     mockUpdateIssue.mockResolvedValue({
       ...sampleOpenIssue,
       status: 'RESOLVED',
@@ -154,4 +166,40 @@ describe('IssueLogPage & IssueDetailPage (US-14..US-17)', () => {
     expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resolve Issue' })).not.toBeInTheDocument();
   });
-});
+
+  it('creates a new task linked to the issue in one step (US-59)', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: recruitUser });
+    mockListTasks.mockResolvedValue({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0, first: true, last: true });
+    mockLinkTaskToIssue.mockResolvedValue(sampleOpenIssue);
+
+    render(
+      <ThemeProvider theme={appTheme}>
+        <MemoryRouter initialEntries={['/issues/issue-1']}>
+          <Routes>
+            <Route path="/issues/:id" element={<IssueDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Link task' }));
+    expect(await screen.findByRole('button', { name: 'New task', pressed: true })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/^Title/), 'Request new VPN token');
+    await user.type(within(dialog).getByLabelText(/^Description/), 'Ask IT for a token');
+    mockListIssueTasks.mockResolvedValue([
+      { id: 'task-9', title: 'Request new VPN token', status: 'BLOCKED', entryDate: '2026-12-03', linkedAt: 'x' },
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Create & link task' }));
+
+    expect(await screen.findByRole('link', { name: 'Request new VPN token' })).toHaveAttribute('href', '/tasks/task-9');
+    expect(mockLinkTaskToIssue).toHaveBeenCalledWith(
+      'issue-1',
+      expect.objectContaining({
+        version: sampleOpenIssue.version,
+        newTask: expect.objectContaining({ title: 'Request new VPN token', categoryId: 'cat-1', initialStatus: 'TODO' }),
+      }),
+    );
+  });
+}, 15_000);

@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { CreateTaskPayload, LinkedRecord } from './tasksApi';
 import type { PageResponse } from './types';
 
 export type IssueSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -90,6 +91,24 @@ export async function createIssue(payload: CreateIssuePayload): Promise<IssueIte
 export async function updateIssue(id: string, payload: UpdateIssuePayload): Promise<IssueItem> {
   const response = await apiClient.patch<IssueItem>(`/api/issues/${id}`, payload);
   return response.data;
+}
+
+export async function listIssueTasks(id: string): Promise<LinkedRecord[]> {
+  const { data } = await apiClient.get<LinkedRecord[]>(`/api/issues/${id}/tasks`);
+  return data;
+}
+
+export async function linkTaskToIssue(
+  id: string,
+  payload: { taskId?: string; newTask?: CreateTaskPayload; version: number },
+): Promise<IssueItem> {
+  const { data } = await apiClient.post<IssueItem>(`/api/issues/${id}/links`, payload);
+  return data;
+}
+
+export async function unlinkTaskFromIssue(id: string, taskId: string, version: number): Promise<IssueItem> {
+  const { data } = await apiClient.delete<IssueItem>(`/api/issues/${id}/links/${taskId}`, { params: { version } });
+  return data;
 }
 
 export async function deleteIssue(id: string): Promise<void> {

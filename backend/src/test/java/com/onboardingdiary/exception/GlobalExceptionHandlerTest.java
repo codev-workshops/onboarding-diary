@@ -9,7 +9,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import java.sql.SQLException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -57,6 +60,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void mapsDeadlockAndMariaDbSnapshotConflictTo409() throws Exception {
+        for (String path : new String[] {"/test/deadlock", "/test/snapshot-conflict"}) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("CONCURRENT_MODIFICATION"));
+        }
+    }
+
+    @Test
     void mapsUnexpectedExceptionTo500WithoutLeakingInternals() throws Exception {
         mockMvc.perform(get("/test/boom"))
                 .andExpect(status().isInternalServerError())
@@ -81,6 +93,17 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/optimistic-lock")
         void optimisticLock() {
             throw new OptimisticLockingFailureException("Row was updated or deleted");
+        }
+
+        @GetMapping("/test/deadlock")
+        void deadlock() {
+            throw new CannotAcquireLockException("Deadlock found when trying to get lock");
+        }
+
+        @GetMapping("/test/snapshot-conflict")
+        void snapshotConflict() {
+            throw new JpaSystemException(new RuntimeException("JDBC exception",
+                    new SQLException("Record has changed since last read in table 'issues'", "HY000", 1020)));
         }
 
         @GetMapping("/test/boom")

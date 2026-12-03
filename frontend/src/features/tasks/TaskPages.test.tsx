@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
@@ -114,6 +114,7 @@ const server = setupServer(
       last: true,
     });
   }),
+  http.get('/api/tasks/:id/issues', () => HttpResponse.json([])),
   http.get('/api/tasks/:id', ({ params }) => {
     const found = tasksFixture.find((t) => t.id === params.id);
     if (!found) return HttpResponse.json({ error: { code: 'TASK_NOT_FOUND', message: 'Not found' } }, { status: 404 });
@@ -232,4 +233,92 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     expect(screen.getByRole('option', { name: /Environment Setup/ })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('option', { name: 'Training' })).toBeInTheDocument();
   });
+
+  it('lets a Manager assign a new task to one of their recruits (US-58)', async () => {
+    let posted: Record<string, unknown> | null = null;
+    let categoryDept: string | null = null;
+    let assignableOnly: string | null = null;
+    server.use(
+      http.get('/api/task-categories', ({ request }) => {
+        categoryDept = new URL(request.url).searchParams.get('department_id');
+        return HttpResponse.json([{ id: 'cat-1', code: 'ENVIRONMENT_SETUP', name: 'Environment Setup' }]);
+      }),
+      http.get('/api/recruits', ({ request }) => {
+        assignableOnly = new URL(request.url).searchParams.get('assignable');
+        return HttpResponse.json([
+          { id: 'u-recruit', name: 'Alex Recruit', email: 'alex@example.com', departmentId: 'dept-eng', departmentName: 'Engineering' },
+        ]);
+      }),
+      http.post('/api/tasks', async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...tasksFixture[1], id: 'task-new' }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAt('/tasks', managerProfile);
+    await user.click(await screen.findByRole('button', { name: 'New Task' }));
+    expect(screen.queryByRole('button', { name: 'Save as Draft' })).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Assignee'));
+    await user.click(await screen.findByRole('option', { name: /Alex Recruit/ }));
+    await waitFor(() => expect(categoryDept).toBe('dept-eng'));
+    expect(assignableOnly).toBe('true');
+    await user.type(screen.getByLabelText(/^Title/), 'Pair with QA');
+    await user.type(screen.getByLabelText(/^Description/), 'Half-day pairing session');
+    await user.click(screen.getByRole('button', { name: 'Assign Task' }));
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted).toMatchObject({ assigneeId: 'u-recruit', initialStatus: 'TODO', categoryId: 'cat-1' });
+  }, 15_000);
+
+  it('lets the Manager who assigned a task edit it while the recruit only advances it (US-58)', async () => {
+    const assigned: TaskItem = { ...tasksFixture[1], id: 'task-4', creatorId: 'u-mgr', creatorName: 'Jordan Manager' };
+    server.use(http.get('/api/tasks/task-4', () => HttpResponse.json(assigned)));
+    renderAt('/tasks/task-4', managerProfile);
+    expect(await screen.findByLabelText('Title')).toHaveValue('Complete security training');
+    expect(screen.getByRole('button', { name: 'Delete Task' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start In Progress' })).not.toBeInTheDocument();
+  });
+
+  it('links an issue from the task, shows the Blocked banner and unblocks on unlink (US-59)', async () => {
+    const todo = tasksFixture[1];
+    let links: { id: string; title: string; status: string; entryDate: string; linkedAt: string }[] = [];
+    server.use(
+      http.get('/api/tasks/task-2/issues', () => HttpResponse.json(links)),
+      http.get('/api/issues', () =>
+        HttpResponse.json({
+          content: [{ id: 'issue-1', title: 'VPN access missing', status: 'OPEN' }],
+          page: 0, size: 100, totalElements: 1, totalPages: 1, first: true, last: true,
+        }),
+      ),
+      http.post('/api/tasks/task-2/links', async ({ request }) => {
+        const body = (await request.json()) as { issueId: string; version: number };
+        expect(body).toEqual({ issueId: 'issue-1', version: 1 });
+        links = [{ id: 'issue-1', title: 'VPN access missing', status: 'OPEN', entryDate: '2026-12-03', linkedAt: 'x' }];
+        return HttpResponse.json({ ...todo, status: 'BLOCKED', version: 2 });
+      }),
+      http.delete('/api/tasks/task-2/links/issue-1', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('version')).toBe('2');
+        links = [];
+        return HttpResponse.json({ ...todo, status: 'IN_PROGRESS', version: 3 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAt('/tasks/task-2', recruitProfile);
+    const titleField = await screen.findByLabelText(/^Title/);
+    await user.clear(titleField);
+    await user.type(titleField, 'Unsaved title');
+    await user.click(await screen.findByRole('button', { name: 'Mark Blocked' }));
+    await user.click(await screen.findByLabelText('Issue'));
+    await user.click(await screen.findByRole('option', { name: /VPN access missing/ }));
+    await user.click(screen.getByRole('button', { name: 'Link issue' }));
+    expect(await screen.findByText('Issue linked. The task is now Blocked.')).toBeInTheDocument();
+    expect(screen.getByText(/This task is blocked by an open linked issue/)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'VPN access missing' })).toHaveAttribute('href', '/issues/issue-1');
+    expect(screen.queryByRole('button', { name: 'Mark Completed' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Title/)).toHaveValue('Unsaved title');
+
+    await user.click(screen.getByRole('button', { name: 'Unlink' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unlink' }));
+    expect(await screen.findByText('Issue unlinked. The task moved to In Progress.')).toBeInTheDocument();
+    expect(screen.getByText('No issues are linked to this task.')).toBeInTheDocument();
+  }, 15_000);
 });

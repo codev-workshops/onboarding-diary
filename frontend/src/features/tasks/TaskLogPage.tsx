@@ -52,6 +52,7 @@ const ALL_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'DRAFT', label: 'Draft' },
   { value: 'TODO', label: 'To Do' },
   { value: 'IN_PROGRESS', label: 'In Progress' },
+  { value: 'BLOCKED', label: 'Blocked' },
   { value: 'COMPLETED', label: 'Completed' },
 ];
 
@@ -69,12 +70,14 @@ export function formatTaskStatus(status: TaskStatus): string {
       return 'To Do';
     case 'IN_PROGRESS':
       return 'In Progress';
+    case 'BLOCKED':
+      return 'Blocked';
     case 'COMPLETED':
       return 'Completed';
   }
 }
 
-export function taskStatusColor(status: TaskStatus): 'default' | 'info' | 'warning' | 'success' {
+export function taskStatusColor(status: TaskStatus): 'default' | 'info' | 'warning' | 'success' | 'error' {
   switch (status) {
     case 'DRAFT':
       return 'default';
@@ -82,6 +85,8 @@ export function taskStatusColor(status: TaskStatus): 'default' | 'info' | 'warni
       return 'info';
     case 'IN_PROGRESS':
       return 'warning';
+    case 'BLOCKED':
+      return 'error';
     case 'COMPLETED':
       return 'success';
   }
@@ -120,6 +125,7 @@ function getLocalDateString(): string {
 export function TaskLogPage() {
   const { user } = useAuth();
   const isRecruit = user?.role === 'RECRUIT';
+  const isManager = user?.role === 'MANAGER';
   const showRecruitColumn = !isRecruit;
 
   const statusOptions = isRecruit
@@ -153,6 +159,8 @@ export function TaskLogPage() {
   const [newDescription, setNewDescription] = useState('');
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newPriority, setNewPriority] = useState<TaskPriority>('MEDIUM');
+  const [newAssignee, setNewAssignee] = useState<RecruitOption | null>(null);
+  const [assigneeCategories, setAssigneeCategories] = useState<ReferenceItem[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -221,17 +229,38 @@ export function TaskLogPage() {
     }
   };
 
+  const createCategories = isManager ? assigneeCategories : categories;
+
+  const changeAssignee = (assignee: RecruitOption | null) => {
+    setNewAssignee(assignee);
+    setNewCategoryId('');
+    setAssigneeCategories([]);
+    if (!assignee) return;
+    listTaskCategories(false, assignee.departmentId)
+      .then((cats) => {
+        setAssigneeCategories(cats);
+        setNewCategoryId(cats[0]?.id ?? '');
+      })
+      .catch(() => setAssigneeCategories([]));
+  };
+
   const openCreateModal = () => {
+    setNewAssignee(null);
+    setAssigneeCategories([]);
     setNewDate(getLocalDateString());
     setNewTitle('');
     setNewDescription('');
-    setNewCategoryId(categories[0]?.id ?? '');
+    setNewCategoryId(isManager ? '' : (categories[0]?.id ?? ''));
     setNewPriority('MEDIUM');
     setCreateError(null);
     setCreateOpen(true);
   };
 
   const handleCreate = async (initialStatus: 'DRAFT' | 'TODO') => {
+    if (isManager && !newAssignee) {
+      setCreateError('Please choose the recruit this task is assigned to.');
+      return;
+    }
     if (!newDate) {
       setCreateError('Entry date is required.');
       return;
@@ -258,6 +287,7 @@ export function TaskLogPage() {
         categoryId: newCategoryId,
         priority: newPriority,
         initialStatus,
+        ...(isManager && newAssignee ? { assigneeId: newAssignee.id } : {}),
       });
       setCreateOpen(false);
       setPage(0);
@@ -297,7 +327,7 @@ export function TaskLogPage() {
           >
             {exporting ? 'Exporting...' : 'Export CSV'}
           </Button>
-          {isRecruit && (
+          {(isRecruit || isManager) && (
             <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateModal}>
               New Task
             </Button>
@@ -495,6 +525,15 @@ export function TaskLogPage() {
             </Alert>
           )}
           <Stack spacing={2} sx={{ mt: 1 }}>
+            {isManager && (
+              <RecruitAutocomplete
+                value={newAssignee}
+                onChange={changeAssignee}
+                label="Assignee"
+                size="medium"
+                assignableOnly
+              />
+            )}
             <TextField
               label="Entry Date"
               type="date"
@@ -521,7 +560,7 @@ export function TaskLogPage() {
                   value={newCategoryId}
                   onChange={(e) => setNewCategoryId(e.target.value)}
                 >
-                  {categories.map((c) => (
+                  {createCategories.map((c) => (
                     <MenuItem key={c.id} value={c.id}>
                       {c.name}
                     </MenuItem>
@@ -558,19 +597,21 @@ export function TaskLogPage() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateOpen(false)}>Cancel</Button>
-          <Button
-            variant="outlined"
-            onClick={() => void handleCreate('DRAFT')}
-            disabled={creating}
-          >
-            Save as Draft
-          </Button>
+          {!isManager && (
+            <Button
+              variant="outlined"
+              onClick={() => void handleCreate('DRAFT')}
+              disabled={creating}
+            >
+              Save as Draft
+            </Button>
+          )}
           <Button
             variant="contained"
             onClick={() => void handleCreate('TODO')}
             disabled={creating}
           >
-            Publish to To Do
+            {isManager ? 'Assign Task' : 'Publish to To Do'}
           </Button>
         </DialogActions>
       </Dialog>

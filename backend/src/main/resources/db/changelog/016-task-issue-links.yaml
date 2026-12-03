@@ -1,0 +1,46 @@
+databaseChangeLog:
+  - changeSet:
+      id: 016-task-issue-links
+      author: onboarding-diary
+      comment: Task <-> Issue links (US-59). tasks.status gains BLOCKED (varchar, no schema change).
+      changes:
+        - createTable:
+            tableName: task_issue_links
+            columns:
+              - column:
+                  name: task_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_task_issue_links
+                    foreignKeyName: fk_task_issue_links_task
+                    references: tasks(id)
+                    deleteCascade: true
+              - column:
+                  name: issue_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_task_issue_links
+                    foreignKeyName: fk_task_issue_links_issue
+                    references: issues(id)
+                    deleteCascade: true
+              - column:
+                  name: created_by
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_task_issue_links_creator
+                    references: users(id)
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: task_issue_links
+            indexName: idx_task_issue_links_issue
+            columns:
+              - column: { name: issue_id }

@@ -10,6 +10,8 @@ interface RecruitAutocompleteProps {
   size?: 'small' | 'medium';
   minWidth?: number;
   onInputChange?: (input: string) => void;
+  /** Only recruits the current Manager can assign tasks to (active, currently assigned). */
+  assignableOnly?: boolean;
 }
 
 export function RecruitAutocomplete({
@@ -20,6 +22,7 @@ export function RecruitAutocomplete({
   size = 'small',
   minWidth = 230,
   onInputChange,
+  assignableOnly = false,
 }: RecruitAutocompleteProps) {
   const [options, setOptions] = useState<RecruitOption[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -31,6 +34,7 @@ export function RecruitAutocomplete({
     listRecruits({
       q: inputValue.trim() || undefined,
       department_id: departmentId || undefined,
+      ...(assignableOnly ? { assignable: true } : {}),
     })
       .then((res) => {
         if (active) setOptions(res);
@@ -44,7 +48,7 @@ export function RecruitAutocomplete({
     return () => {
       active = false;
     };
-  }, [inputValue, departmentId]);
+  }, [inputValue, departmentId, assignableOnly]);
 
   return (
     <Autocomplete

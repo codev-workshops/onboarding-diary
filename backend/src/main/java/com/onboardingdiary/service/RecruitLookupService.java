@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.RecruitOptionResponse;
@@ -39,8 +40,22 @@ public class RecruitLookupService {
             String query,
             UUID departmentId
     ) {
+        return searchRecruits(currentUser, query, departmentId, false);
+    }
+
+    /**
+     * {@code assignable}: only active recruits currently assigned to the calling Manager — the recruits a
+     * Manager can create tasks for (US-58). Without it, Managers also see former reports with history.
+     */
+    @Transactional(readOnly = true)
+    public List<RecruitOptionResponse> searchRecruits(
+            AuthenticatedUser currentUser,
+            String query,
+            UUID departmentId,
+            boolean assignable
+    ) {
         Set<UUID> historicalRecruitIds = new HashSet<>();
-        if (currentUser.role() == UserRole.MANAGER) {
+        if (currentUser.role() == UserRole.MANAGER && !assignable) {
             historicalRecruitIds.addAll(taskRepository.findDistinctAssigneeIdsByManagerId(currentUser.id()));
             historicalRecruitIds.addAll(issueRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
             historicalRecruitIds.addAll(feedbackRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
@@ -53,6 +68,10 @@ public class RecruitLookupService {
 
             if (departmentId != null) {
                 predicates.add(cb.equal(root.get("department").get("id"), departmentId));
+            }
+            if (assignable) {
+                predicates.add(cb.equal(root.get("accountStatus"), AccountStatus.ACTIVE));
+                predicates.add(cb.equal(root.get("manager").get("id"), currentUser.id()));
             }
 
             if (query != null && !query.isBlank()) {

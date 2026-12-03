@@ -64,7 +64,7 @@ public class AdminUserService {
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "name", "email", "role", "accountStatus", "createdAt"
     );
-    private static final List<TaskStatus> OPEN_TASK_STATUSES = List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS);
+    private static final List<TaskStatus> OPEN_TASK_STATUSES = List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED);
     private static final List<IssueStatus> OPEN_ISSUE_STATUSES = List.of(IssueStatus.OPEN, IssueStatus.IN_PROGRESS);
     private static final List<FeedbackStatus> OPEN_FEEDBACK_STATUSES = List.of(FeedbackStatus.SUBMITTED);
     private static final List<NoteStatus> OPEN_NOTE_STATUSES = List.of(NoteStatus.SHARED_WITH_MANAGER);

@@ -3,10 +3,13 @@ package com.onboardingdiary.controller;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.dto.CreateTaskRequest;
+import com.onboardingdiary.dto.LinkIssueRequest;
+import com.onboardingdiary.dto.LinkedRecordResponse;
 import com.onboardingdiary.dto.PageResponse;
 import com.onboardingdiary.dto.TaskResponse;
 import com.onboardingdiary.dto.UpdateTaskRequest;
 import com.onboardingdiary.security.AuthenticatedUser;
+import com.onboardingdiary.service.TaskIssueLinkService;
 import com.onboardingdiary.service.TaskService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -41,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TaskController {
 
     private final TaskService taskService;
+    private final TaskIssueLinkService linkService;
 
     @GetMapping
     public PageResponse<TaskResponse> listTasks(
@@ -91,7 +95,7 @@ public class TaskController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('RECRUIT')")
+    @PreAuthorize("hasAnyRole('RECRUIT', 'MANAGER')")
     public TaskResponse createTask(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @Valid @RequestBody CreateTaskRequest request
@@ -100,7 +104,7 @@ public class TaskController {
     }
 
     @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('RECRUIT')")
+    @PreAuthorize("hasAnyRole('RECRUIT', 'MANAGER')")
     public TaskResponse updateTask(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @PathVariable("id") UUID id,
@@ -111,11 +115,42 @@ public class TaskController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('RECRUIT')")
+    @PreAuthorize("hasAnyRole('RECRUIT', 'MANAGER')")
     public void deleteTask(
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @PathVariable("id") UUID id
     ) {
         taskService.deleteTask(currentUser, id);
+    }
+
+    @GetMapping("/{id}/issues")
+    public List<LinkedRecordResponse> linkedIssues(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id
+    ) {
+        return linkService.issuesOfTask(currentUser, id);
+    }
+
+    @PostMapping("/{id}/links")
+    @PreAuthorize("hasRole('RECRUIT')")
+    public TaskResponse linkIssue(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody LinkIssueRequest request
+    ) {
+        linkService.linkFromTask(currentUser, id, request);
+        return taskService.getTask(currentUser, id);
+    }
+
+    @DeleteMapping("/{id}/links/{issueId}")
+    @PreAuthorize("hasRole('RECRUIT')")
+    public TaskResponse unlinkIssue(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id,
+            @PathVariable("issueId") UUID issueId,
+            @RequestParam("version") Long version
+    ) {
+        linkService.unlinkFromTask(currentUser, id, issueId, version);
+        return taskService.getTask(currentUser, id);
     }
 }

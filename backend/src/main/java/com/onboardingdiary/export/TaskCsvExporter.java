@@ -68,6 +68,7 @@ public class TaskCsvExporter {
             case DRAFT -> "Draft";
             case TODO -> "To Do";
             case IN_PROGRESS -> "In Progress";
+            case BLOCKED -> "Blocked";
             case COMPLETED -> "Completed";
         };
     }

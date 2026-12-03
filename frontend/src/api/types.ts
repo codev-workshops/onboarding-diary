@@ -1,7 +1,7 @@
 export type UserRole = 'EMAIL_VERIFICATION' | 'PENDING' | 'RECRUIT' | 'MANAGER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'DISABLED';
 
-export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'COMPLETED';
+export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export type IssueStatus = 'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
@@ -66,6 +66,7 @@ export const DISPLAY_LABELS: Record<string, string> = {
   DRAFT: 'Draft',
   TODO: 'To Do',
   IN_PROGRESS: 'In Progress',
+  BLOCKED: 'Blocked',
   COMPLETED: 'Completed',
   OPEN: 'Open',
   RESOLVED: 'Resolved',

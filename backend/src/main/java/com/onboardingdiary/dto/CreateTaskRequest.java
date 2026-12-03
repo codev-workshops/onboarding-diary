@@ -26,6 +26,9 @@ public record CreateTaskRequest(
         @NotNull(message = "Priority is required.")
         TaskPriority priority,
 
-        TaskStatus initialStatus
+        TaskStatus initialStatus,
+
+        /** Manager-assigned task (US-58): the Manager's recruit. Recruits omit it. */
+        UUID assigneeId
 ) {
 }
