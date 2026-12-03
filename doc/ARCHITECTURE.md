@@ -219,7 +219,7 @@ erDiagram
         varchar email UK
         varchar password_hash
         varchar name
-        varchar role "PENDING|RECRUIT|MANAGER|ADMIN"
+        varchar role "PENDING|RECRUIT|MANAGER|ADMIN (V2: +EMAIL_VERIFICATION)"
         varchar account_status "ACTIVE|DISABLED"
         uuid department_id FK "nullable while PENDING"
         uuid manager_id FK "nullable"
@@ -581,7 +581,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | Future Scope | How V1 Architecture Accommodates It Cleanly |
 |---|---|
 | **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks. No existing table rewrites. |
-| **V2: Self-Signup Toggle & Email Verification** | Add `system_settings` key-value table checked in `AuthService.signup()` + optional `email_verified` column & Spring Mail adapter. |
+| **V2: Self-Signup Toggle & Email Verification** | Email verification is refined in Section 16: configuration-driven (no `system_settings` table), `EMAIL_VERIFICATION` role value, `email_verifications` and `admin_notifications` tables, and a Spring Mail adapter. The self-signup toggle remains a backlog item. |
 | **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
 | **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
 | **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); simply populate and filter by user's department. |
@@ -787,3 +787,136 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 - **SHA-1 TOTP:** Used for compatibility with common authenticator apps; this is the RFC 6238 default and is considered acceptable for HMAC-based OTP.
 - **Recovery-code verification cost:** Checking a recovery code compares against up to 10 BCrypt hashes; acceptable for a rare recovery path.
 - **`PENDING` mixed policies:** When role policies differ, `PENDING` users cannot enroll until a role is assigned, by design (Section 15.4).
+
+---
+
+## 16. V2 Architecture — Email Verification, SMTP Monitoring & Admin Notifications
+
+**Status:** Draft — under refinement for V2. Implements `doc/REQUIREMENTS.md` Sections 11.7 – 11.11 (US-40 – US-48).
+
+### 16.1 Architecture Decisions (V2)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-15** | **`EMAIL_VERIFICATION` is a `UserRole` value before `PENDING`** | Reuses the single lifecycle field and the existing role-gate machinery: `@PreAuthorize` rules that already exclude `PENDING` also exclude `EMAIL_VERIFICATION`. `account_status` stays orthogonal. `users.role` is a `VARCHAR`, so no column change is needed. |
+| **ADR-16** | **Verification needs a signed-in session *and* the link token** | The token proves control of the mailbox; the session proves knowledge of that account's password. A link only works for the account it was issued to, so a third party cannot activate an address they do not own. Tokens are 256-bit random values stored only as SHA-256 hashes (same pattern as ADR-12). |
+| **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 10 s. |
+| **ADR-18** | **Admin notifications persist in their own transaction** | `AdminNotificationService.record` uses `Propagation.REQUIRES_NEW`, so the failure record commits even though the surrounding signup rolls back. The notification table is generic (`type` + `description`) so later V2/V3 sources add enum values, not tables. |
+| **ADR-19** | **SMTP health state is in-process; notifications are durable** | A `@Scheduled` monitor keeps the latest check result in memory (single application instance, ADR-10 — no Redis) and writes a notification only on a change to failed. A restart re-checks at startup, so lost in-memory state is rebuilt within seconds. |
+
+### 16.2 Components (Package-by-Layer)
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `config/` | `MailProperties` | `@Validated` binding of `app.mail.*` and `app.public-base-url`; derives the port from `security` when unset; when `app.security.email-verification.enabled=true`, requires host, username, password, from address, and an absolute base URL, else fails startup. |
+| `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 10 s connect/read/write timeouts. Only created when verification is enabled. |
+| `service/` | `EmailVerificationService` | Issues/rotates tokens, sends the email via `VerificationMailer`, enforces resend limits, verifies (`token` hash + caller ID), and runs the hourly purge of expired accounts. |
+| `service/` | `VerificationMailer` | Renders the plain-text + HTML verification email (link, sender name, expiry time) and maps `MailException` to `ApiException(503, EMAIL_DELIVERY_FAILED)` after recording a notification. |
+| `service/` | `SmtpHealthMonitor` | Runs `JavaMailSenderImpl.testConnection()` on `ApplicationReadyEvent` and every `app.mail.health-check-interval` (`fixedDelayString`); holds `SmtpStatus(status, lastCheckedAt, message)`; records `SMTP_CONNECTIVITY_FAILURE` on `UNKNOWN`/`OK` → `FAILED`. Exceptions never propagate, so startup is never blocked. |
+| `service/` | `AdminNotificationService` | `record` (`REQUIRES_NEW`), paginated list, acknowledge, acknowledge all, delete, and unacknowledged count. |
+| `service/` | `AuthService`, `AdminUserService`, `DashboardService` (extended) | Signup branch to `EMAIL_VERIFICATION`; role assignment guard and delete of unverified accounts; Admin dashboard counts and `smtp_status`. |
+| `controller/` | `AccountController`, `AdminUserController` (extended), `AdminNotificationController` | HTTP binding for `doc/REQUIREMENTS.md` Section 11.10. |
+| Frontend `features/auth/` | `VerifyEmailPage` (`/verify-email`) | Protected route: redirects to `/login?returnTo=…` when signed out, posts the token, then routes to `/account` or forced TOTP enrollment. |
+| Frontend `features/account/` | `EmailVerificationBanner` | Expiry time and **Resend verification email** with cooldown display. |
+| Frontend `features/admin/` | `NotificationsPage` (`/admin/notifications`), `DeleteUnverifiedUserDialog`, dashboard `SmtpWarningBanner` and count cards | Admin UI for Sections 11.7.4 – 11.8; nav badge uses the dashboard count query. |
+| Frontend `routes/` | `RoleGate` (extended) | `EMAIL_VERIFICATION` may only reach `/account` and `/verify-email`. |
+
+### 16.3 Data Model (Liquibase `010-create-email-verification.yaml`)
+
+`users` is unchanged (`role` gains the value `EMAIL_VERIFICATION`). Two new tables, portable YAML (ADR-03) with UUID keys (ADR-04):
+
+```mermaid
+erDiagram
+    users ||--o| email_verifications : "has (while unverified)"
+    users ||--o{ admin_notifications : "acknowledges"
+
+    email_verifications {
+        uuid user_id PK "FK users.id, ON DELETE CASCADE"
+        varchar token_hash "SHA-256 hex, unique"
+        timestamp expires_at "signup time + 24 h; never extended"
+        timestamp last_sent_at
+        int sends_today
+        date sends_day "UTC day for sends_today"
+        bigint version
+    }
+
+    admin_notifications {
+        uuid id PK
+        varchar type "EMAIL_DELIVERY_FAILURE|SMTP_CONNECTIVITY_FAILURE"
+        varchar description "max 1000, human readable"
+        timestamp created_at "indexed"
+        timestamp acknowledged_at "nullable, indexed"
+        uuid acknowledged_by "FK users.id, nullable, ON DELETE SET NULL"
+        bigint version
+    }
+```
+
+- **Purge:** An hourly `@Scheduled` job deletes `users` rows with `role = EMAIL_VERIFICATION` whose `email_verifications.expires_at < now` (cascade removes the verification row). Those accounts own no diary data.
+- **Verification:** Consumes (deletes) the `email_verifications` row, sets `role = PENDING`, and bumps `tokens_valid_after` in one transaction; `@Version` on both rows serializes a concurrent resend and verify.
+- **Notification descriptions** are built from fixed templates (recipient email, SMTP host:port, exception class/short message); credentials and stack traces are never stored or logged.
+
+### 16.4 Signup & Verification Sequence
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant FE as Frontend
+    participant API as AuthService / EmailVerificationService
+    participant DB as Database
+    participant SMTP as SMTP Server
+    participant N as AdminNotificationService
+
+    U->>FE: Sign up
+    FE->>API: POST /api/auth/signup
+    API->>DB: Insert user (EMAIL_VERIFICATION) + email_verifications
+    API->>SMTP: Send verification email
+    alt SMTP failure
+        API->>N: record(EMAIL_DELIVERY_FAILURE) [REQUIRES_NEW, commits]
+        API-->>FE: 503 EMAIL_DELIVERY_FAILED (signup rolled back)
+    else Sent
+        API->>DB: Commit
+        API-->>FE: 201 + JWT (role EMAIL_VERIFICATION) → /account banner
+    end
+    U->>FE: Open link /verify-email?token=…
+    FE->>FE: Not signed in → /login?returnTo=… → sign in
+    FE->>API: POST /api/account/verify-email {token}
+    API->>DB: Match SHA-256(token) AND user_id = caller, not expired
+    API->>DB: role = PENDING, delete row, bump tokens_valid_after
+    API-->>FE: AUTHENTICATED (new JWT) or ENROLLMENT_REQUIRED (TOTP)
+```
+
+### 16.5 Security Filter Chain & Authorization Changes
+
+- `EMAIL_VERIFICATION` callers may only reach `GET`/`PATCH /api/account/me`, `POST /api/account/verify-email`, `POST /api/account/resend-verification`, and `POST /api/auth/logout`. The `SecurityFilterChain` (Section 7.3) adds this allowlist ahead of the existing `/api/account/**` rule; every other endpoint returns `403 EMAIL_NOT_VERIFIED` via the access-denied handler (mirrors the V1 `PENDING` gate).
+- `PATCH /api/admin/users/{id}` rejects targets in `EMAIL_VERIFICATION` and rejects `EMAIL_VERIFICATION` as a requested role.
+- `TotpPolicyResolver` returns `NOT_AVAILABLE` for `EMAIL_VERIFICATION`.
+- Resend limits are checked against `email_verifications` under a pessimistic row lock (`SELECT … FOR UPDATE`) so concurrent clicks cannot exceed them.
+
+### 16.6 Configuration Defaults
+
+Full table in `doc/REQUIREMENTS.md` Section 11.1:
+- `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` — `false`.
+- `APP_MAIL_SECURITY` — `STARTTLS`; `APP_MAIL_PORT` — derived (`465` / `587` / `25`).
+- `APP_MAIL_FROM_NAME` — `Onboarding Diary`; `APP_MAIL_HEALTH_CHECK_INTERVAL` — `PT15M`.
+- `APP_PUBLIC_BASE_URL`, `APP_MAIL_HOST`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_FROM_ADDRESS` — empty; required when enabled. `APP_MAIL_PASSWORD` is a secret: never logged, never returned by any API.
+- Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, hourly purge, 10 s SMTP timeouts.
+
+### 16.7 Testing Focus (Extends Section 12.2)
+
+Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-process SMTP server started per test class; no Docker or external account needed.
+1. **Configuration:** Disabled by default; enabled without required SMTP/base-URL settings fails startup; port derivation per security mode; SSL/STARTTLS against GreenMail's SMTPS/STARTTLS listeners.
+2. **Signup:** `EMAIL_VERIFICATION` role, email received by GreenMail with the correct sender name/address and a link built from `app.public-base-url`; disabled feature still creates `PENDING`.
+3. **Verification:** Link with own session succeeds → `PENDING` and session revocation; another account's session, used, superseded, expired, and malformed tokens fail; `MANDATORY` `PENDING` TOTP policy returns `ENROLLMENT_REQUIRED`.
+4. **Restrictions:** Every non-allowed endpoint returns `403 EMAIL_NOT_VERIFIED`; Admin role assignment returns `409`; delete only for unverified accounts.
+5. **Resend & expiry:** Previous link invalid after resend; 1/min and 5/day limits (clock injected via `java.time.Clock`); purge job deletes only expired unverified accounts; re-signup replacement.
+6. **Failure paths:** GreenMail stopped → signup returns `503` with a readable message, no user row, and one committed `EMAIL_DELIVERY_FAILURE` notification.
+7. **Health monitor:** Startup check, interval check, a notification only on change to failed, warning cleared on recovery, startup not blocked when unreachable.
+8. **Notifications:** List/filter/pagination, acknowledge (who/when, excluded from counts, not deleted), acknowledge all, delete, `ADMIN`-only access.
+9. **Frontend:** Verify page redirect/return, Account banner and resend cooldown, Notifications page, dashboard warning and count cards (MSW-backed).
+
+### 16.8 Known Tradeoffs (V2)
+
+- **Synchronous send:** Signup latency includes the SMTP round trip (bounded by 10 s timeouts); in exchange no account exists without a delivered message to the SMTP server.
+- **Bounces are not tracked:** Only SMTP connection/send failures are detected; a later bounce leaves the account to expire after 24 hours.
+- **Single-instance health state:** With several application instances, each would check and report independently; acceptable for the single-instance deployment.
+- **Notifications are not pushed:** Admins see counts on page load / query refetch; no email or WebSocket alerts in V2.

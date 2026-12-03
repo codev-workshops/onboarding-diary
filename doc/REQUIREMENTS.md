@@ -368,7 +368,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 ### A. Security, Identity & Admin Governance
 1. **Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.
 2. **Allowed Signup Email Domain(s):** Configuration setting to restrict self-signup to an allowlist of email domains (e.g., `company.com`); unrestricted when empty. *(Refined in Section 11.2.)*
-3. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
+3. **Optional Email Verification:** Configuration setting to require email verification on self-signup, backed by configurable SMTP settings, with SMTP connectivity monitoring and Admin notifications. *(Refined in Sections 11.7 – 11.8.)*
 4. **TOTP Two-Factor Authentication (2FA):** Per-role configuration policy (`NOT_AVAILABLE` / `OPTIONAL` / `MANDATORY` for Admins, Managers, and Recruits); one authenticator device per user with recovery codes; enrolled users verify TOTP at login, password change, device change, and unenroll; unenroll only when optional; Admins can reset another user's enrollment. *(Refined in Section 11.3.)*
 
 ### B. Master-Data Evolution
@@ -434,7 +434,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), optional SMTP email verification, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), configurable SMTP email verification with Admin notifications, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
 ---
@@ -456,6 +456,16 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 | `app.security.totp.issuer` | `APP_SECURITY_TOTP_ISSUER` | Non-blank text | `Onboarding-Diary` | Title of the entry added to the user's authenticator app. |
 | `app.security.totp.encryption-key` | `APP_SECURITY_TOTP_ENCRYPTION_KEY` | Base64-encoded 256-bit key | Local-only default in `dev`/`test` | Encrypts TOTP secrets at rest; **required** in `postgres`/`mariadb` profiles. |
 | `app.security.totp.reset-email` | `APP_SECURITY_TOTP_RESET_EMAIL` | Email address | *(empty)* | Operations emergency reset of one user's TOTP at startup (Section 11.3.6). |
+| `app.security.email-verification.enabled` | `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` | `true` \| `false` | `false` | Requires email verification on self-signup (Section 11.7). |
+| `app.public-base-url` | `APP_PUBLIC_BASE_URL` | Absolute URL | *(empty)* | Frontend base URL used in verification links; required when verification is enabled. |
+| `app.mail.host` | `APP_MAIL_HOST` | Hostname | *(empty)* | SMTP server host; required when verification is enabled. |
+| `app.mail.port` | `APP_MAIL_PORT` | Port number | `465` (`SSL`), `587` (`STARTTLS`), `25` (`NONE`) | SMTP server port. |
+| `app.mail.security` | `APP_MAIL_SECURITY` | `NONE` \| `SSL` \| `STARTTLS` | `STARTTLS` | SMTP transport security. |
+| `app.mail.username` | `APP_MAIL_USERNAME` | Text | *(empty)* | SMTP user; required when verification is enabled. |
+| `app.mail.password` | `APP_MAIL_PASSWORD` | Secret | *(empty)* | SMTP password; required when verification is enabled. |
+| `app.mail.from-address` | `APP_MAIL_FROM_ADDRESS` | Email address | *(empty)* | Sender address; required when verification is enabled. |
+| `app.mail.from-name` | `APP_MAIL_FROM_NAME` | Text | `Onboarding Diary` | Sender display name. |
+| `app.mail.health-check-interval` | `APP_MAIL_HEALTH_CHECK_INTERVAL` | ISO-8601 duration | `PT15M` | SMTP connectivity check interval (Section 11.7.5). |
 
 ### 11.2 Allowed Signup Email Domains (Refines Backlog A.2)
 
@@ -599,3 +609,94 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 | `401 Unauthorized` | `TOTP_CODE_INVALID` (login second step), `MFA_CHALLENGE_INVALID` (expired, used, or locked challenge) |
 | `403 Forbidden` | `TOTP_NOT_AVAILABLE` |
 | `409 Conflict` | `TOTP_ALREADY_ENROLLED`, `TOTP_NOT_ENROLLED`, `TOTP_UNENROLL_NOT_ALLOWED`, `TOTP_SELF_RESET_NOT_ALLOWED`, `TOTP_SETUP_EXPIRED` |
+
+### 11.7 Email Verification (Refines Backlog A.3)
+
+#### 11.7.1 Activation & SMTP Configuration
+
+- **Disabled by default** (`app.security.email-verification.enabled=false`): signup behaves as in V1 (creates `PENDING`).
+- **Enabling requires** `app.public-base-url` and the SMTP settings `app.mail.host`, `app.mail.port`, `app.mail.username`, `app.mail.password`, `app.mail.security` (`NONE` / `SSL` / `STARTTLS`), `app.mail.from-address`, and `app.mail.from-name` (Section 11.1). Missing or invalid settings fail startup while the feature is enabled.
+- **Port defaults** by security mode: `SSL` → `465`, `STARTTLS` → `587`, `NONE` → `25`.
+- **Existing accounts are never affected** by enabling the feature (including the bootstrap Admin); only new signups are verified.
+
+#### 11.7.2 Lifecycle & `EMAIL_VERIFICATION` State
+
+- A new role value **`EMAIL_VERIFICATION`** precedes `PENDING`: `EMAIL_VERIFICATION` → `PENDING` → `RECRUIT` / `MANAGER` / `ADMIN`. `account_status` remains `ACTIVE` / `DISABLED`.
+- **Signup:** After the allowed-domain check (Section 11.2) and duplicate-email check, the account is created as `EMAIL_VERIFICATION`, a verification email is sent, and the user is signed in and routed to the Account page with a *"Check your email"* banner.
+- **Restricted access while unverified:** The user can sign in but is limited to the Account page: verification banner, **Resend verification email**, view/edit name and start date, and logout. Every other screen and API returns `403 EMAIL_NOT_VERIFIED`. TOTP is not available in this state.
+- **Verification link:** `{app.public-base-url}/verify-email?token=…`. The page **requires sign-in**; an unauthenticated visitor signs in first and is returned to the link. The token must belong to the signed-in account — a link opened by a different account is rejected — so someone else's email address cannot be activated without that account's password.
+- **On success:** The account moves to **`PENDING`** (V1 Pending-Role Gate applies), the token is consumed, the user's other sessions are revoked, and the current user receives a fresh session. If the `PENDING` effective TOTP policy is `MANDATORY` (Section 11.3.1), forced enrollment runs immediately.
+
+#### 11.7.3 Link, Resend & Expiry Rules
+
+- Tokens are single-use, random, and stored only as hashes. Resending a link invalidates the previous one.
+- **Resend limits** (shared between the user and Admins): at most 1 per minute and 5 per day per account (`429 VERIFICATION_RESEND_LIMITED` with the wait time in the message).
+- **24-hour account expiry:** An account still in `EMAIL_VERIFICATION` 24 hours after signup expires; resending does **not** extend this deadline. Expired accounts are hard-deleted by an hourly cleanup job, which frees the email address.
+- **Re-signup:** Signing up with the email of an expired but not yet purged `EMAIL_VERIFICATION` account replaces that account (new name, password, link, and 24-hour deadline). Within the 24 hours, signup returns the V1 `409 DUPLICATE_EMAIL`.
+- **Feature disabled later:** Existing unverified accounts can still verify with an already-sent link, but no new links can be sent; they expire and are purged normally.
+
+#### 11.7.4 Admin Handling
+
+- **Manage Users** includes `Email verification` as a role filter pill, and the Admin Dashboard shows an **Awaiting Email Verification** count card.
+- Admins **cannot assign a role** to an `EMAIL_VERIFICATION` account (`409 EMAIL_NOT_VERIFIED`) and cannot mark an email as verified manually.
+- Admins can **resend the verification email** (same limits) and **delete** an `EMAIL_VERIFICATION` account (confirmation dialog). Only `EMAIL_VERIFICATION` accounts can be deleted; other users have diary data (`409 USER_DELETE_NOT_ALLOWED`).
+
+#### 11.7.5 Delivery Failures & SMTP Connectivity
+
+- **Signup send failure:** If the SMTP server cannot be reached or rejects the message, the signup is rolled back and the user sees `503 EMAIL_DELIVERY_FAILED` with a human-readable message (*"We couldn't send your verification email right now, so your account was not created. Please try again in a few minutes."*). A resend failure returns the same error code with a resend-specific message.
+- Each delivery failure (signup or resend) records an **Admin notification** (Section 11.8), committed independently of the rolled-back signup, because a failing mail server can block every new signup and needs a fast Admin response. Bounces after successful SMTP delivery are out of scope.
+- **Connectivity check:** While the feature is enabled, the system tests SMTP connectivity at startup and every `app.mail.health-check-interval` (default 15 minutes). A failed check never blocks startup.
+- **Dashboard warning:** While the latest check has failed, the Admin Dashboard shows a warning banner with the last check time and a short reason.
+- A connectivity notification is created only when the status changes to failed (not on every failed check).
+
+### 11.8 Admin Notifications
+
+- **Entity:** `timestamp` (created), `type`, `description` (human-readable; never contains passwords or stack traces), acknowledgment state (`acknowledged_at`, `acknowledged_by`). V2 types: `EMAIL_DELIVERY_FAILURE` and `SMTP_CONNECTIVITY_FAILURE`; more types may be added later.
+- **Notifications page (`/admin/notifications`, `ADMIN` only):** Paginated list (newest first, default 20 rows/page, options 10/20/50) showing timestamp, type, description, and acknowledgment; **Unacknowledged** / **All** filter (default Unacknowledged); **Acknowledge**, **Acknowledge all**, and **Delete** actions.
+- **Acknowledge** does not delete: it records who acknowledged and when, and removes the notification from the counts. Acknowledgment is shared by all Admins.
+- **Delete** is a separate confirmed action that permanently removes a notification (acknowledged or not). Notifications are otherwise kept indefinitely.
+- **Counts:** The Admin Dashboard shows an **Unacknowledged Notifications** count card linking to the page, and the Admin navigation item shows the same count as a badge.
+
+### 11.9 User Stories & Acceptance Criteria (V2 — Email Verification & Admin Notifications)
+
+- **US-40 (Email Verification Configuration):** As an operator, I can enable email verification by configuring SMTP and the public base URL.
+  - *AC:* Disabled by default; when enabled, missing/invalid SMTP or base-URL settings fail startup; port defaults by security mode; sender name and port are configurable; existing accounts are unaffected.
+- **US-41 (Signup into Email Verification):** As a new user, when verification is enabled my account starts in `EMAIL_VERIFICATION` and I receive a verification email.
+  - *AC:* I am signed in and limited to the Account page with a verification banner; other APIs return `403 EMAIL_NOT_VERIFIED`; TOTP is not available.
+- **US-42 (Verify Email):** As an unverified user, I verify my email by opening the link while signed in to my account.
+  - *AC:* Unauthenticated visitors sign in first and return to the link; a token from another account, an invalid, used, or superseded token returns `400 VERIFICATION_LINK_INVALID`; success moves the account to `PENDING`, revokes other sessions, and starts forced TOTP enrollment when the `PENDING` policy is `MANDATORY`.
+- **US-43 (Resend Verification Email):** As an unverified user or an Admin, I can resend the verification email.
+  - *AC:* The previous link stops working; limits of 1 per minute and 5 per day return `429 VERIFICATION_RESEND_LIMITED`; the 24-hour deadline is not extended.
+- **US-44 (Unverified Account Expiry):** As an operator, I want unverified accounts to expire so abandoned signups do not reserve email addresses.
+  - *AC:* Accounts still unverified 24 hours after signup are hard-deleted by the hourly job; re-signup with an expired, not yet purged email replaces the account; within 24 hours signup returns `409 DUPLICATE_EMAIL`.
+- **US-45 (Admin Handling of Unverified Accounts):** As an Admin, I can see, count, resend to, and delete unverified accounts but cannot activate them.
+  - *AC:* Role filter and Dashboard count include `EMAIL_VERIFICATION`; role assignment returns `409 EMAIL_NOT_VERIFIED`; delete works only for `EMAIL_VERIFICATION` accounts (`409 USER_DELETE_NOT_ALLOWED` otherwise).
+- **US-46 (Delivery Failure Handling):** As a new user, if the verification email cannot be sent I see a clear message and no half-created account remains.
+  - *AC:* Signup rolls back with `503 EMAIL_DELIVERY_FAILED` and a human-readable message; an `EMAIL_DELIVERY_FAILURE` Admin notification is still recorded.
+- **US-47 (SMTP Connectivity Monitoring):** As an Admin, I am warned on the Dashboard when the mail server is unreachable.
+  - *AC:* Checks run at startup and every configured interval while enabled; the Dashboard warning shows while the latest check failed and clears on recovery; one `SMTP_CONNECTIVITY_FAILURE` notification per change to failed.
+- **US-48 (Admin Notifications):** As an Admin, I can review, acknowledge, and delete system notifications.
+  - *AC:* Paginated list with Unacknowledged/All filter; acknowledge records who/when and removes the item from counts without deleting it; Acknowledge all; delete is separate and confirmed; Dashboard card and nav badge show the unacknowledged count.
+
+### 11.10 Logical REST API Additions (V2 — Email Verification & Notifications)
+
+- `POST /api/auth/signup` — When verification is enabled, creates `EMAIL_VERIFICATION` and sends the email; `503 EMAIL_DELIVERY_FAILED` on send failure.
+- `POST /api/account/verify-email` — (`token`) Authenticated; token must belong to the caller → `AUTHENTICATED` (fresh token, role `PENDING`) or `ENROLLMENT_REQUIRED` (Section 11.5).
+- `POST /api/account/resend-verification` — Caller must be `EMAIL_VERIFICATION`.
+- `GET /api/account/me` — Adds `email_verification_expires_at` while unverified.
+- `GET /api/admin/users?role=EMAIL_VERIFICATION` — Role filter accepts the new value.
+- `POST /api/admin/users/{id}/resend-verification` — `ADMIN` only.
+- `DELETE /api/admin/users/{id}` — `ADMIN` only; `EMAIL_VERIFICATION` accounts only.
+- `GET /api/admin/notifications?acknowledged=&page=&size=` — `ADMIN` only; newest first.
+- `POST /api/admin/notifications/{id}/acknowledge`, `POST /api/admin/notifications/acknowledge-all`, `DELETE /api/admin/notifications/{id}` — `ADMIN` only.
+- `GET /api/dashboard` (Admin) — Adds `awaiting_email_verification_count`, `unacknowledged_notifications_count`, and `smtp_status` (`status`, `last_checked_at`, `message`; present only when verification is enabled).
+
+### 11.11 Error Codes (V2 — Email Verification & Notifications)
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `VERIFICATION_LINK_INVALID` |
+| `403 Forbidden` | `EMAIL_NOT_VERIFIED` (restricted access while unverified) |
+| `409 Conflict` | `EMAIL_NOT_VERIFIED` (Admin role assignment), `USER_DELETE_NOT_ALLOWED`, `EMAIL_ALREADY_VERIFIED` |
+| `429 Too Many Requests` | `VERIFICATION_RESEND_LIMITED` |
+| `503 Service Unavailable` | `EMAIL_DELIVERY_FAILED` |
