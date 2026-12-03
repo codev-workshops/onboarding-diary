@@ -78,7 +78,7 @@ flowchart TD
 - **Key UX touchpoints:**
   - **Privacy clarity:** `DRAFT` and `PRIVATE` items display an explicit lock badge (*"Private — only visible to you"*).
   - **One-way confirmation dialogs:** Publishing out of `DRAFT`, clicking **Share with Manager** on a Note, and clicking **Close** on Feedback/Notes always show a confirmation dialog explaining the action cannot be undone and that published/shared items cannot be deleted.
-  - **State-driven controls:** Status dropdown/action buttons only offer valid next states; Delete button is shown **only** while `DRAFT` / `PRIVATE`; terminal states (`COMPLETED`, `RESOLVED`, `CLOSED`) switch the drawer to read-only mode with a *"Frozen / Read-only"* banner.
+  - **State-driven controls:** Status dropdown/action buttons only offer valid next states; Delete button is shown **only** while `DRAFT` / `PRIVATE`; terminal states (`Completed`, `Resolved`, `Closed`) render the Detail Page in read-only mode with a *"Frozen / Read-only"* banner.
   - **Issue resolution guard:** Selecting `RESOLVED` reveals and marks `resolution_notes` required immediately in the form (Zod validation) before the request is sent.
 
 ---
@@ -107,7 +107,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     L["/login"] --> D["/dashboard\nOrg-Wide Stats + Pending Users Alert Card"]
-    D -->|"Click Pending Users Alert"| AU["/admin/users (Manage Users)\nSearch by Name/Email + Tabs: All | Pending | Disabled\nFilters: Role, Department, Status"]
+    D -->|"Click Pending Accounts Card"| AU["/admin/users (Manage Users)\nSearch by Name/Email + Multi-Select Role & Status Pills\nDepartment Filter + 20/page Pagination"]
     AU -->|"Edit User"| EM["Edit User Modal\nAssign Role, Department, Optional Manager\n(Blank = least-reports auto-assign)\nCheckbox: Transfer non-closed items on Manager change"]
     AU -->|"Disable Manager"| HM["Disable Manager Handover Modal\nShows active recruits & non-closed item counts\nSelect Active Same-Dept Replacement Manager\nAtomic 1-click handover + disable"]
     AU -->|"Disable/Demote Sole Admin"| LG["Inline Guard Notice\nLast Active Admin Cannot Be Demoted or Disabled"]
@@ -122,7 +122,10 @@ flowchart TD
 
 ## 3. Screen Inventory, Layouts & Table Column Parity
 
-> **CSV Column Parity Rule:** Every inline **Export CSV** button on `/tasks`, `/issues`, `/feedback`, and `/notes` exports the **exact same columns** displayed in that screen's table (respecting active filters), matching the presentation-layer Export Engine contract in `doc/ARCHITECTURE.md`.
+> **Table Compactness, Tooltips & CSV Export Parity Rule:**
+> - **Table View:** Long-text columns (`Description`, `Resolution Notes`, `Details`, `Content`) render **compactly** (single-line ellipsis truncation) so tables stay clean and scannable, with an MUI **`Tooltip`** displaying the full text on hover.
+> - **Detail Page:** Clicking any record opens its dedicated Detail Page (`/tasks/:id`, `/issues/:id`, `/feedback/:id`, `/notes/:id`) showing full untruncated content.
+> - **Inline CSV Export:** Exports the **exact same columns** as the table with **full untruncated content** across **all matching rows on all pages** (ignoring UI pagination).
 
 | Screen / Route | Accessible Roles | Layout & Key Elements | Table Columns (= Inline CSV Columns) |
 |---|---|---|---|
@@ -149,9 +152,9 @@ flowchart TD
    - Required text fields validate non-empty after trimming (no artificial minimum character limits) and show live character counters near max lengths (`150`, `4,000`, `10,000`).
    - Conditional rules validate immediately before submission (`date_from <= date_to`, `resolution_notes` required when `status === 'RESOLVED'`, max 20 tags / 30 chars per tag).
 2. **Human-Readable Server Errors:**
-   - Every business-rule or state-machine `400`/`409` response displays the server's `error.message` cleanly in an inline MUI `Alert` inside the active drawer/modal (or snackbar for table actions), mapping `error.details[].field` onto individual form inputs.
+   - Every business-rule or state-machine `400`/`409` response displays the server's `error.message` cleanly in an inline MUI `Alert` on the active Detail Page, create drawer, or modal (or snackbar for table actions), mapping `error.details[].field` onto individual form inputs.
 3. **Optimistic Locking (`409 OPTIMISTIC_LOCK_CONFLICT`):**
-   - If another tab or Admin modified the record since it was opened, the drawer shows a clear warning banner: *"This record was updated elsewhere. Reload the latest version before saving."* with a **Reload Latest** button.
+   - If another tab or Admin modified the record since it was opened (checked on every `PATCH` and state-transition `POST`), the Detail Page or modal shows a clear warning banner: *"This record was updated elsewhere. Reload the latest version before saving."* with a **Reload Latest** button.
 4. **Session Revocation & Account Disablement:**
    - On `401 SESSION_REVOKED` or `403 ACCOUNT_DISABLED`, the Axios interceptor clears local auth state, redirects to `/login`, and displays a clear banner (*"Your session was signed out"* or *"Your account has been disabled. Please contact an administrator."*).
 5. **Empty & Loading States:**

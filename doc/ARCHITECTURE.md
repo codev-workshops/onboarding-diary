@@ -386,6 +386,7 @@ The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) 
    - Public: `POST /api/auth/signup`, `POST /api/auth/login`, `GET /actuator/health`, `/swagger-ui/**`, `/v3/api-docs/**` (OpenAPI UI toggleable off in prod).
    - Authenticated (including `PENDING`): `/api/auth/logout`, `/api/account/**`.
    - Active roles only (`RECRUIT`, `MANAGER`, `ADMIN` — `PENDING` receives `403 Forbidden`): `/api/departments`, `/api/task-categories`, `/api/tasks/**`, `/api/issues/**`, `/api/feedback/**`, `/api/notes/**`, `/api/dashboard`, `/api/reports/**`.
+   - `MANAGER` & `ADMIN` only: `/api/recruits`.
    - `ADMIN` only: `/api/admin/**`.
 2. **Method-level & Domain Scoping (`AccessScopeResolver`):**
    - Every list, detail, dashboard, and report query builds a mandatory JPA `Specification` via a central `AccessScopeResolver`:
@@ -404,7 +405,7 @@ The `users.tokens_valid_after` (`Instant`, initialized to account `created_at`) 
 - **Exception-driven commit/rollback semantics:**
   - **No exception escaping the transaction = commit.**
   - **All errors are handled through exceptions** (unchecked domain `RuntimeException` hierarchy — never error-code return values). Any exception that is not caught internally and escapes the `@Transactional` service boundary to the controller/global error handler **automatically rolls back the entire transaction** before `@RestControllerAdvice` serializes the HTTP error response to the client.
-- **Optimistic locking (`@Version`):** `BaseEntity` defines `@Version private Long version` (`BIGINT NOT NULL DEFAULT 0`). Every response DTO returns `version`, and every `PATCH` request requires the client's loaded `version` — the service verifies `request.version().equals(entity.getVersion())` before mutating (throwing `ConflictException("OPTIMISTIC_LOCK_CONFLICT")` on mismatch) and JPA enforces the atomic `WHERE id = ? AND version = ?` check on flush (`OptimisticLockingFailureException` → `409 Conflict` with rollback).
+- **Optimistic locking (`@Version`):** `BaseEntity` defines `@Version private Long version` (`BIGINT NOT NULL DEFAULT 0`). Every response DTO returns `version`, and every mutating **`PATCH`** and state-transition **`POST`** (`POST /api/feedback/{id}/close`, `POST /api/notes/{id}/share`, `POST /api/notes/{id}/close`, `POST /api/admin/users/{id}/disable`, `POST /api/admin/users/{id}/enable`) requires the client's loaded `version` — the service verifies `request.version().equals(entity.getVersion())` before mutating (throwing `ConflictException("OPTIMISTIC_LOCK_CONFLICT")` on mismatch) and JPA enforces the atomic `WHERE id = ? AND version = ?` check on flush (`OptimisticLockingFailureException` → `409 Conflict` with rollback).
 - **Read endpoints:** Query services use `@Transactional(readOnly = true)` for consistent snapshot reads without write overhead.
 - **Atomic user-action endpoints (never split across multiple client calls):**
   - `POST /api/tasks` / `POST /api/issues` / `POST /api/feedback` — creating directly in a published state creates the record and stamps `department_id` & `manager_id` atomically.
@@ -459,7 +460,15 @@ All multi-entity Admin operations execute inside a single ACID database transact
 - Auto-generated via `springdoc-openapi` with Bearer JWT security scheme, grouped tags (`Auth`, `Account`, `Reference`, `Admin`, `Tasks`, `Issues`, `Feedback`, `Notes`, `Dashboard`, `Reports`), and `@Schema` descriptions on DTOs.
 - All endpoints follow the logical contract in `doc/REQUIREMENTS.md` Section 6, plus:
   - `POST /api/account/revoke-sessions` — Resets `users.tokens_valid_after = now()` to invalidate all existing sessions for the current user.
+  - `GET /api/recruits?q=&department_id=` (`MANAGER` & `ADMIN` only) — Scoped searchable recruit lookup (by name or email) returning `id`, `name`, `email`, `departmentId` (`MANAGER` sees currently assigned recruits plus any recruit with historical published/shared records stamped to that Manager; `ADMIN` sees all recruits).
   - `GET /api/admin/users/{id}/handover-summary` — Returns counts of active recruits and non-closed records for a Manager so the Admin disable modal can preview the handover before submitting.
+
+### 9.1.0 Security & Bootstrap Configuration Defaults
+- Environment variables / Spring properties:
+  - `APP_JWT_SECRET` (`app.jwt.secret`) — HMAC-SHA256 signing secret (≥256-bit). Has a safe local-only default in `dev`/`test`; **required** via environment variable in `postgres`/`mariadb` production profiles.
+  - `APP_JWT_EXPIRATION_MS` (`app.jwt.expiration-ms`) — Default `86400000` (24h).
+  - `APP_BOOTSTRAP_ADMIN_EMAIL` (`app.bootstrap.admin.email`) — Default `admin@onboardingdiary.local` in `dev`; configurable via env var.
+  - `APP_BOOTSTRAP_ADMIN_PASSWORD` (`app.bootstrap.admin.password`) — Default `Admin123!` in `dev` (BCrypt-hashed on first startup if the bootstrap Admin does not yet exist); **required** via environment variable in non-`dev` profiles.
 
 ### 9.1.1 Pagination, Multi-Value Filtering & Search Contract (Controllers, Services, Repositories)
 - **End-to-End Pagination:** Every list/table endpoint (`GET /api/tasks`, `GET /api/issues`, `GET /api/feedback`, `GET /api/notes`, `GET /api/admin/users`) supports Spring Data `Pageable` across Controller → Service → `JpaSpecificationExecutor` Repository (`findAll(Specification<T>, Pageable)`):
@@ -524,7 +533,7 @@ Every error response uses one consistent JSON shape:
 - Serves both the dedicated `/reports` screen (`TASKS`, `ISSUES`, `FEEDBACK`, `COMBINED`) and the inline **Export CSV** buttons on `/tasks`, `/issues`, `/feedback`, and `/notes` (accepting optional entity filters like `category_id`, `status`, `severity`, `type`, `tag` alongside `date_from`, `date_to`, `recruit_id`, `include_notes`, `include_drafts`).
 - `include_drafts` is honored only for `RECRUIT` exports (ignored for `MANAGER`/`ADMIN`; `DRAFT`/`PRIVATE` records never appear in Manager/Admin exports).
 - **CSV Writer (Apache Commons CSV):** UTF-8 with standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
-- **UI-to-CSV Column Parity:** When exporting CSV from a client list/table screen (`/tasks`, `/issues`, `/feedback`, `/notes`), the exported CSV includes the **same columns shown in that UI table** by default (unless explicitly specified otherwise).
+- **UI-to-CSV Column Parity & Full Content:** When exporting CSV from a client list/table screen (`/tasks`, `/issues`, `/feedback`, `/notes`), the exported CSV includes the **same columns shown in that UI table** (with full untruncated content for text columns such as `Description`, `Resolution Notes`, `Details`, and `Content`, while the UI table displays compact truncated previews with full-text hover tooltips and full content on the Detail Page) and exports **all matching rows across all pages** (ignoring UI pagination).
 - Sets `Content-Type: text/csv; charset=UTF-8` and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.csv"`.
 - *(No PDF writer is planned until a future report requires formatting/layout that CSV cannot support; if that need arises, a writer can plug into the same presentation-layer Export Engine without touching Domain Services.)*
 

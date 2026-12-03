@@ -299,9 +299,10 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `PATCH /api/account/me` — Update own `name`, `start_date`
 - `POST /api/account/change-password` — Change password (`current_password`, `new_password`)
 
-### Reference Data
+### Reference & Scope Lookup Data
 - `GET /api/departments` — List active departments
 - `GET /api/task-categories` — List active task categories
+- `GET /api/recruits?q=&department_id=` (`MANAGER` & `ADMIN` only) — Scoped searchable recruit lookup (by name or email) powering Recruit autocomplete filters across Dashboard, Logs, and Reports (`MANAGER`: returns assigned recruits + any recruit with historical published/shared records stamped to that Manager; `ADMIN`: returns all recruits)
 
 ### Admin User Management (`ADMIN` only)
 - `GET /api/admin/users?role=&department_id=&account_status=` — List users
