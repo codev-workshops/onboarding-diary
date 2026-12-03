@@ -378,7 +378,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 6. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
    - Many-to-many link between Tasks and Issues (allowing both task-specific blockers and standalone general issues).
    - Connecting an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task automatically moves the task to `BLOCKED`; manually moving a task to `BLOCKED` requires connecting an existing open issue or creating a new connected `OPEN` issue.
-   - A task must remain `BLOCKED` while any connected open issue exists; when all connected open issues are `RESOLVED` or disconnected, the task automatically unblocks to `IN_PROGRESS` (and `BLOCKED` → `COMPLETED` is also supported once unblocked).
+   - A task must remain `BLOCKED` while any connected open issue exists; when all connected open issues are `RESOLVED` or disconnected, the task automatically unblocks to `IN_PROGRESS`, from where it can be completed (`BLOCKED` → `COMPLETED` directly is not allowed).
    - Task Details displays a list of connected issues (title + state); Issue Details displays a list of connected tasks (title + state).
 7. **Comments & Manager-Driven Close Workflows:** Threaded discussion between Recruit and Manager on published tasks/issues, plus Manager acknowledgement/close workflows for Feedback and Shared Notes.
 8. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
