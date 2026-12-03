@@ -26,6 +26,7 @@ import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import { listTaskCategories, type ReferenceItem } from '../../api/adminApi';
 import { listTasks, type LinkedRecord } from '../../api/tasksApi';
+import { fetchAllPages } from '../../api/pagination';
 import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
@@ -112,13 +113,13 @@ export function IssueDetailPage() {
 
   const openLinkDialog = async () => {
     try {
-      const [page, cats] = await Promise.all([
-        listTasks({ status: ['DRAFT', 'TODO', 'IN_PROGRESS', 'BLOCKED'], size: 100 }),
+      const [tasks, cats] = await Promise.all([
+        fetchAllPages((page, size) => listTasks({ status: ['DRAFT', 'TODO', 'IN_PROGRESS', 'BLOCKED'], page, size })),
         listTaskCategories(),
       ]);
       const linkedIds = new Set(linkedTasks.map((t) => t.id));
       setTaskCandidates(
-        page.content.filter((t) => !linkedIds.has(t.id)).map((t) => ({ id: t.id, title: t.title, status: t.status })),
+        tasks.filter((t) => !linkedIds.has(t.id)).map((t) => ({ id: t.id, title: t.title, status: t.status })),
       );
       setCategories(cats);
     } catch {
