@@ -117,7 +117,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - Initial state: `DRAFT` (private to Recruit).
   - Allowed directed transitions:
     - `DRAFT` → `TODO` *(publishes the task and stamps `department_id` & `manager_id`)*
-    - `TODO` → `IN_PROGRESS`
+    - `TODO` → `IN_PROGRESS`, `BLOCKED`
     - `IN_PROGRESS` → `BLOCKED`, `COMPLETED`
     - `BLOCKED` → `IN_PROGRESS`, `COMPLETED`
     - `COMPLETED` → *(terminal / closed — read-only/frozen, no further transitions or edits)*
@@ -211,7 +211,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 - **US-09 (Create Task):** As a Recruit, I can create a task entry (defaulting to `DRAFT`, or created directly as `TODO`) with date, title, description, category, status, and priority.
   - *AC:* If created in `DRAFT`, `manager_id` is `NULL` and invisible to Manager/Admin; if created directly in `TODO`, `department_id` and `manager_id` are stamped immediately.
-- **US-10 (Publish & Update Task):** As a Recruit, I can edit my non-completed tasks and advance them along the allowed state machine (`DRAFT` → `TODO` → `IN_PROGRESS`, `IN_PROGRESS` ↔ `BLOCKED`, `IN_PROGRESS`/`BLOCKED` → `COMPLETED`).
+- **US-10 (Publish & Update Task):** As a Recruit, I can edit my non-completed tasks and advance them along the allowed state machine (`DRAFT` → `TODO`, `TODO` → `IN_PROGRESS`/`BLOCKED`, `IN_PROGRESS` ↔ `BLOCKED`, `IN_PROGRESS`/`BLOCKED` → `COMPLETED`).
   - *AC:* Moving `DRAFT` → `TODO` stamps `department_id` and `manager_id`; any disallowed transition (such as reverting to `DRAFT`, returning to `TODO`, or reopening/editing `COMPLETED`) returns `409 Conflict`.
 - **US-11 (Delete Draft Task):** As a Recruit, I can delete my own task entry while it is in `DRAFT` (with confirmation) for data housekeeping.
   - *AC:* Deleting a `DRAFT` task removes it completely; attempting to delete a published task returns `409 Conflict` (and the Delete action is hidden/disabled in the UI).
