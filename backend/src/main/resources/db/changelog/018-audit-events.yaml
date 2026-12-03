@@ -1,4 +1,14 @@
 databaseChangeLog:
+  # Long text that Hibernate reads as a plain string: clob is text on PostgreSQL and longtext on MariaDB, while H2's
+  # CLOB is a LOB type, so H2 gets a large varchar instead.
+  - property:
+      name: audit.text.type
+      value: varchar(1000000)
+      dbms: h2
+  - property:
+      name: audit.text.type
+      value: clob
+      dbms: "!h2"
   - changeSet:
       id: 018-audit-events
       author: onboarding-diary
@@ -43,10 +53,10 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: old_value
-                  type: clob
+                  type: ${audit.text.type}
               - column:
                   name: new_value
-                  type: clob
+                  type: ${audit.text.type}
               - column:
                   name: draft
                   type: boolean

@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -51,11 +50,12 @@ public class AuditEvent {
     @Column(name = "field", nullable = false, updatable = false, length = 64)
     private String field;
 
-    @Lob
+    // Long text read as a plain string (text / longtext / large varchar, see 018-audit-events), not a LOB.
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
     @Column(name = "old_value", updatable = false)
     private String oldValue;
 
-    @Lob
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
     @Column(name = "new_value", updatable = false)
     private String newValue;
 

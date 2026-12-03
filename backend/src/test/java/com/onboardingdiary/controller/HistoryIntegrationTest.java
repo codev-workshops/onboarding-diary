@@ -107,10 +107,12 @@ class HistoryIntegrationTest {
         JsonNode task = send(post("/api/tasks"), recruit, taskBody("DRAFT"));
         String id = task.get("id").asText();
         task = send(patch("/api/tasks/{id}", id), recruit, Map.of("title", "Read the handbook v2", "version", version(task)));
-        send(patch("/api/tasks/{id}", id), recruit, Map.of("status", "TODO", "version", version(task)));
+        send(patch("/api/tasks/{id}", id), recruit,
+                Map.of("status", "TODO", "priority", "HIGH", "version", version(task)));
 
-        assertThat(rows("tasks", id, recruit)).containsExactly(
+        assertThat(rows("tasks", id, recruit)).containsExactlyInAnyOrder(
                 "Status: Draft -> To Do",
+                "Priority: Medium -> High",
                 "Title: Read the handbook -> Read the handbook v2",
                 "Created: null -> Read the handbook");
         assertThat(rows("tasks", id, manager)).containsExactly("Status: Draft -> To Do");
@@ -122,7 +124,7 @@ class HistoryIntegrationTest {
         JsonNode page = history("tasks", id, recruit);
         assertThat(page.get("content").get(0).get("actorName").asText()).isEqualTo("Riley Recruit");
         assertThat(page.get("content").get(0).get("actorRole").asText()).isEqualTo("RECRUIT");
-        assertThat(page.get("totalElements").asLong()).isEqualTo(3);
+        assertThat(page.get("totalElements").asLong()).isEqualTo(4);
     }
 
     @Test

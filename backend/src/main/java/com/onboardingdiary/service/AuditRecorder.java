@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,9 @@ public class AuditRecorder {
     public static final String LINKED_ISSUE = "Linked issue";
     public static final String LINKED_TASK = "Linked task";
 
+    /** Status labels of drafts and private notes (see {@link #label}). */
+    private static final Set<String> UNPUBLISHED_LABELS = Set.of("Draft", "Private");
+
     private final EntityManager entityManager;
     private final UserRepository userRepository;
     private final Clock clock;
@@ -46,15 +50,21 @@ public class AuditRecorder {
         record(type, entityId, actorId, draft, CREATED, null, title);
     }
 
-    /** One row per field whose value differs between the two snapshots. */
+    /**
+     * One row per field whose value differs between the two snapshots. {@code draft} is the record's state after the
+     * change. Edits saved together with publishing stay private, since their old values were never visible; only
+     * the status row of the publish itself is public.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void changes(DiaryEntityType type, UUID entityId, UUID actorId, boolean draft,
                         Map<String, String> before, Map<String, String> after) {
         Instant now = clock.instant();
+        boolean wasDraft = UNPUBLISHED_LABELS.contains(before.get(STATUS));
         after.forEach((field, newValue) -> {
             String oldValue = before.get(field);
             if (!Objects.equals(oldValue, newValue)) {
-                save(type, entityId, actorId, draft, field, oldValue, newValue, now);
+                boolean rowDraft = STATUS.equals(field) ? draft : draft || wasDraft;
+                save(type, entityId, actorId, rowDraft, field, oldValue, newValue, now);
             }
         });
     }
