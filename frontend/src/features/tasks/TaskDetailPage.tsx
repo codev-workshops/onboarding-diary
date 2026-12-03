@@ -159,7 +159,11 @@ export function TaskDetailPage() {
         : canAdvance && task.creatorId === user?.id),
   );
   const canDelete = Boolean(
-    task && canEdit && (managerAssigned ? task.status === 'TODO' && linkedIssues.length === 0 : task.status === 'DRAFT'),
+    task &&
+      canEdit &&
+      (managerAssigned
+        ? task.status === 'TODO' && linkedIssues.length === 0 && commentCount === 0
+        : task.status === 'DRAFT'),
   );
   const canLink = canAdvance;
 
