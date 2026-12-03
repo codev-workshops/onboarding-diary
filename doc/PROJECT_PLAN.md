@@ -240,7 +240,7 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 | **V2PLAT-01** | **Clock & Business Time Zone:** As a developer, all time rules read an injected `Clock` and `APP_BUSINESS_TIME_ZONE` (default `UTC`). | 2 | — | **BE:** `Clock` bean, `app.business-time-zone`; refactor V1 `Instant.now()` call sites. **Test:** fixed-clock tests. |
 | **V2PLAT-02** | **SMTP Configuration & Mail Gateway:** As an operator, I configure SMTP (host, port, user, password, from, sender name, `NONE`/`SSL`/`STARTTLS`, 30 s timeout); all mail goes through one gateway. | 5 | V2PLAT-01 | **BE:** `MailProperties` validation, `MailGateway.sendNow` (3-permit bulkhead, 2 s wait) and `sendAfterCommit` (`mailExecutor`), templates. **Test:** GreenMail, bulkhead saturation. |
 | **V2PLAT-03** | **Expired Data Purge Job:** As an operator, expired verification accounts, challenges, reset tokens and TOTP setups are removed by one hourly job. | 2 | V2PLAT-01 | **BE:** `ExpiredDataPurgeJob`, one transaction per step, INFO summary. **Test:** fixed-clock purge cases. |
-| **US-48** | **Admin Notifications:** As an Admin, I review, acknowledge and delete system notifications; nav badge shows the unacknowledged count. | 5 | V2PLAT-02 | **BE:** `admin_notifications` table, `AdminNotificationService.record` (`REQUIRES_NEW`), list/ack/ack-all/delete. **FE:** `/admin/notifications`, nav badge. |
+| **US-48** | **Admin Notifications:** As an Admin, I review, acknowledge and delete system notifications; nav badge shows the unacknowledged count. | 5 | V2PLAT-02 | **BE:** `009-create-admin-notifications`, `AdminNotificationService.record` (`REQUIRES_NEW`), list/ack/ack-all/delete. **FE:** `/admin/notifications`, nav badge. |
 | **US-47** | **SMTP Connectivity Monitoring:** As an Admin, I am warned when the mail server is unreachable. | 3 | US-48 | **BE:** `SmtpHealthMonitor` (startup + `PT15M`), notification on transition to failed. **FE:** warning banner data for the System row. |
 
 ### Epic 11 — Allowed Signup Domains & TOTP Two-Factor (26 pts)
@@ -250,7 +250,7 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 |---|---|---:|---|---|
 | **US-29** | **Allowed Signup Email Domains:** exact, case-insensitive domain list checked at signup only. | 2 | — | **BE:** `SecurityPolicyProperties`, signup check before duplicate check. **FE:** signup field error. |
 | **US-30** | **Per-Role TOTP Policy Configuration:** `NOT_AVAILABLE`/`OPTIONAL`/`MANDATORY` per role; issuer `Onboarding-Diary`. | 2 | — | **BE:** properties, `TotpPolicyResolver` (incl. `PENDING` rule). |
-| **US-31** | **Optional Self-Enrollment:** enroll from Account with QR code, confirm code, 10 recovery codes. | 5 | US-30 | **BE:** `009-create-two-factor`, `SecretCipher`, `TwoFactorService` enrollment, `no-store` headers. **FE:** `TwoFactorCard`, 3-step `EnrollTotpDialog` (`qrcode.react`, .txt download). |
+| **US-31** | **Optional Self-Enrollment:** enroll from Account with QR code, confirm code, 10 recovery codes. | 5 | US-30 | **BE:** `010-create-two-factor`, `SecretCipher`, `TwoFactorService` enrollment, `no-store` headers. **FE:** `TwoFactorCard`, 3-step `EnrollTotpDialog` (`qrcode.react`, .txt download). |
 | **US-32** | **Mandatory Enrollment:** forced enrollment at signup/login when policy is mandatory. | 3 | US-31, US-33 | **BE:** `ENROLLMENT_REQUIRED` challenge. **FE:** `/login/enroll`. |
 | **US-33** | **Login with TOTP or Recovery Code:** second sign-in step with replay protection and 5-attempt limit. | 5 | US-31 | **BE:** `mfa_challenges`, `MfaChallengeService`, conditional updates. **FE:** `TotpVerifyStep`, `VerificationCodeField`. |
 | **US-34** | **Change Device** | 2 | US-31 | **BE/FE:** pending secret swap, `ChangeDeviceDialog`. |
@@ -266,24 +266,24 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 | ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
 |---|---|---:|---|---|
 | **US-40** | **Email Verification Configuration:** disabled by default; requires SMTP and `app.public-base-url`. | 1 | V2PLAT-02 | **BE:** startup validation. |
-| **US-41** | **Signup into Email Verification:** new accounts start as `EMAIL_VERIFICATION`; send failure rolls back with `503 EMAIL_DELIVERY_FAILED`. | 3 | US-40, US-48 | **BE:** `010-create-email-verification`, `sendNow` in signup transaction. |
+| **US-41** | **Signup into Email Verification:** new accounts start as `EMAIL_VERIFICATION`; send failure rolls back with `503 EMAIL_DELIVERY_FAILED`. | 3 | US-40, US-48 | **BE:** `011-create-email-verification`, `sendNow` in signup transaction. |
 | **US-42** | **Verify Email:** signed-in user opens link and re-enters password (5 wrong → link invalid). | 3 | US-41 | **BE:** `POST /api/account/verify-email`. **FE:** `/verify-email`. |
 | **US-43** | **Resend Verification Email:** 1/min, 5/day; deadline not extended. | 2 | US-41 | **BE/FE:** resend endpoint, Account banner action. |
 | **US-44** | **Unverified Account Expiry:** hard-delete after 24 h. | 1 | US-41, V2PLAT-03 | **BE:** purge step. |
 | **US-45** | **Admin Handling of Unverified Accounts:** filter, count, resend, delete; no role assignment. | 2 | US-41 | **BE:** `DELETE /api/admin/users/{id}` (unverified only). |
 | **US-46** | **Delivery Failure Handling:** human-readable error and Admin notification. | 1 | US-41, US-48 | **Test:** GreenMail stopped. |
-| **US-49** | **Request Password Reset:** generic response, limits, after-commit send. | 3 | V2PLAT-02 | **BE:** `011-create-password-reset`, `PasswordResetService`. **FE:** `/forgot-password`. |
+| **US-49** | **Request Password Reset:** generic response, limits, after-commit send. | 3 | V2PLAT-02 | **BE:** `012-create-password-reset`, `PasswordResetService`. **FE:** `/forgot-password`. |
 | **US-50** | **Reset Password via Link:** 30-min single-use link, TOTP if enrolled, sessions revoked, confirmation email. | 3 | US-49, US-33 | **FE:** `/reset-password`. |
 | **US-51** | **Admin Sets Temporary Password:** 24 h expiry, Admin re-authentication. | 2 | US-38 | **BE:** `setTemporaryPassword`. **FE:** Set password dialog. |
 | **US-52** | **Forced Password Change at Login:** `PASSWORD_CHANGE` challenge before any session. | 3 | US-51, US-33 | **FE:** Set New Password login step. |
-| **US-65** | **User Account Detail:** list-only Manage Users; `/admin/users/:id` holds all user actions. | 5 | US-38, US-45, US-51 | **BE:** `018-user-account-detail`, `AdminUserQueryService`, `GET /api/admin/users/{id}`. **FE:** `UserAccountDetailPage`, dialogs moved from list. |
+| **US-65** | **User Account Detail:** list-only Manage Users; `/admin/users/:id` holds all user actions. | 5 | US-38, US-45, US-51 | **BE:** `013-user-account-detail`, `AdminUserQueryService`, `GET /api/admin/users/{id}`. **FE:** `UserAccountDetailPage`, dialogs moved from list. |
 
 ### Epic 13 — Admin-Managed Departments & Task Categories (8 pts)
 *Branch:* `feature/rakhitha/v2-reference-data` · *Phase:* 4 · *Architecture:* Section 19
 
 | ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
 |---|---|---:|---|---|
-| **US-54** | **Manage Departments:** create, rename, deactivate/reactivate, delete only when unused. | 3 | — | **BE:** `012-reference-data-admin`, `409 REFERENCE_DATA_IN_USE`, cache eviction. **FE:** `/admin/departments`. |
+| **US-54** | **Manage Departments:** create, rename, deactivate/reactivate, delete only when unused. | 3 | — | **BE:** `014-reference-data-admin`, `409 REFERENCE_DATA_IN_USE`, cache eviction. **FE:** `/admin/departments`. |
 | **US-55** | **Manage Task Categories:** global or department scope. | 3 | US-54 | **FE:** `/admin/task-categories`. |
 | **US-56** | **Category Choices for Tasks:** only active categories of active departments offered. | 2 | US-55 | **BE:** `TaskService` validation. **FE:** filtered category select, Inactive label. |
 
@@ -292,19 +292,19 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 
 | ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
 |---|---|---:|---|---|
-| **US-57** | **Creator & Assignee:** rename `owner` → `creator`, add `assignee`; every task view, filter, dashboard, report and CSV scopes by assignee. | 8 | — | **BE:** `013-task-creator-assignee`, `ScopedDiaryEntry`, `TaskPermissionPolicy`. **FE:** types and filters. **Test:** full regression on H2/PostgreSQL/MariaDB; no `owner` left in task code. |
+| **US-57** | **Creator & Assignee:** rename `owner` → `creator`, add `assignee`; every task view, filter, dashboard, report and CSV scopes by assignee. | 8 | — | **BE:** `015-task-creator-assignee`, `ScopedDiaryEntry`, `TaskPermissionPolicy`. **FE:** types and filters. **Test:** full regression on H2/PostgreSQL/MariaDB; no `owner` left in task code. |
 
 ### Epic 15 — Work Management & Collaboration (31 pts)
 *Branch:* `feature/rakhitha/v2-work-management` · *Phase:* 6 · *Architecture:* Sections 20, 21.3, 22 (ADR-28/29)
 
 | ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
 |---|---|---:|---|---|
-| **US-59** | **Link & Block (both sides):** link from Task Details or Issue Details; open issue blocks task; resolving all unblocks to In Progress. | 8 | US-57 | **BE:** `014-task-issue-links`, `TaskIssueLinkService`, `TaskBlockingService`, issue-then-task lock order, `LINK_TARGET_CLOSED`. **FE:** `LinkRecordDialog`, `LinkedRecordsList`. |
+| **US-59** | **Link & Block (both sides):** link from Task Details or Issue Details; open issue blocks task; resolving all unblocks to In Progress. | 8 | US-57 | **BE:** `016-task-issue-links`, `TaskIssueLinkService`, `TaskBlockingService`, issue-then-task lock order, `LINK_TARGET_CLOSED`. **FE:** `LinkRecordDialog`, `LinkedRecordsList`. |
 | **US-58** | **Manager-Assigned Task:** Manager creates `TODO` task for own recruit. | 3 | US-57, US-56 | **BE:** `assignee_id` on create, permissions. **FE:** Manager New Task form. |
-| **US-63** | **Due Dates & Time:** due date, estimate, time entries, overdue (red date; board badge), CSV columns. | 5 | US-57 | **BE:** `017-time-entries`, overdue query. **FE:** `TimeEntriesPanel`. |
-| **US-60** | **Comments:** flat, 2,000 chars, 15-min edit window. | 3 | US-57 | **BE:** `015-comments`. **FE:** `CommentsPanel`. |
+| **US-63** | **Due Dates & Time:** due date, estimate, time entries, overdue (red date; board badge), CSV columns. | 5 | US-57 | **BE:** `019-time-entries`, overdue query. **FE:** `TimeEntriesPanel`. |
+| **US-60** | **Comments:** flat, 2,000 chars, 15-min edit window. | 3 | US-57 | **BE:** `017-comments`. **FE:** `CommentsPanel`. |
 | **US-61** | **Manager Close:** Acknowledge & close Feedback and Shared Notes. | 2 | US-60 | **BE:** acknowledge endpoints. **FE:** dialog. |
-| **US-62** | **History:** append-only field history; draft-time rows only for creator. | 5 | US-57 | **BE:** `016-audit-events`, `AuditRecorder`, `DiaryChildCleaner`. **FE:** `HistoryTab`. |
+| **US-62** | **History:** append-only field history; draft-time rows only for creator. | 5 | US-57 | **BE:** `018-audit-events`, `AuditRecorder`, `DiaryChildCleaner`. **FE:** `HistoryTab`. |
 | **US-64** | **Kanban Board:** drag by state machine; Blocked drop opens link dialog; Manager/Admin read-only. | 5 | US-59, US-63 | **BE:** `GET /api/tasks/board`. **FE:** `@dnd-kit/core` board, List/Board toggle. |
 
 ### Epic 16 — Dashboard V2 (5 pts)

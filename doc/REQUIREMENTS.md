@@ -864,7 +864,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 
 #### 11.20.6 Due Dates & Time Tracking (C.10)
 
-- **Due date:** Optional on tasks. A task is **overdue** if past its due date and not `COMPLETED`; overdue tasks show a badge in lists, and dashboards add an **Overdue** count (below the filter bar; respects filters).
+- **Due date:** Optional on tasks. A task is **overdue** if past its due date and not `COMPLETED`; overdue tasks show their due date in red in the Task Log and Task Details and an **Overdue** badge on board cards, and dashboards add an **Overdue** count (below the filter bar; respects filters).
 - **Estimate:** Optional estimate in hours.
 - **Time entries:** The assignee logs entries (`date`, `minutes`, optional `note`); the task shows total time. The author can edit/delete their own entries until the task is `COMPLETED`.
 - **Exports:** Task CSV adds `Due Date`, `Estimate (h)`, and `Time Spent (h)` columns.
@@ -883,7 +883,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - **US-60 (Comments):** Recruit and Manager discuss published records. *AC:* Admin read-only; 15-minute edit window; no comments on closed records.
 - **US-61 (Manager Close):** As a Manager, I acknowledge and close Feedback and Shared Notes.
 - **US-62 (History):** I see a field-level history on detail pages. *AC:* Draft-time history visible only to the creator; append-only.
-- **US-63 (Due Dates & Time):** Tasks have due dates, estimates, and time entries. *AC:* Overdue badge and dashboard count; CSV columns added.
+- **US-63 (Due Dates & Time):** Tasks have due dates, estimates, and time entries. *AC:* Red due date in lists/details, Overdue badge on board cards, dashboard count; CSV columns added.
 - **US-64 (Kanban Board):** As a Recruit, I move tasks on a board. *AC:* State machine enforced; `Blocked` drop opens link dialog; Managers/Admins read-only.
 
 #### 11.20.9 Logical REST API Additions

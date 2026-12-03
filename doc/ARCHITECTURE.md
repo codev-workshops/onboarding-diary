@@ -625,7 +625,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | `security/` | `TotpCodeVerifier` | RFC 6238 generation/verification (SHA-1, 6 digits, 30 s, ±1 step) via a maintained library (e.g. `dev.samstevens.totp`); returns the matched time step for replay protection. |
 | `security/` | `SecretCipher` | AES-256-GCM encrypt/decrypt of TOTP secrets with a random 96-bit IV per value (`base64(iv ‖ ciphertext ‖ tag)`). |
 | `service/` | `AuthService` (extended) | Signup domain check (before duplicate-email check), login result `AUTHENTICATED` / `TOTP_REQUIRED` / `ENROLLMENT_REQUIRED`, second-step verify and forced-enrollment flows. |
-| `service/` | `MfaChallengeService` | Issues, validates, counts failures on, and consumes login challenges; purges expired rows (hourly `@Scheduled` job). |
+| `service/` | `MfaChallengeService` | Issues, validates, counts failures on, and consumes login challenges; expired rows are removed by `ExpiredDataPurgeJob` (Section 21.2). |
 | `service/` | `TwoFactorService` | Account enrollment, device change, unenroll, recovery-code regeneration, and the shared step-up check used by `AccountService.changePassword` and Admin re-authentication. |
 | `service/` | `RecoveryCodeService` | Generates 10 codes (`XXXXX-XXXXX`, Crockford Base32, ~50 bits each), BCrypt-hashes them, verifies and marks a code used. |
 | `service/` | `AdminUserService` (extended) | `resetTwoFactor(targetId, adminVerification)`. |
@@ -635,7 +635,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | Frontend `features/admin/` | `ResetTwoFactorDialog` | Confirmation with Admin re-authentication field (code / recovery code / password, based on the Admin's own enrollment). |
 | Frontend `components/` | `VerificationCodeField` | Shared 6-digit code input with **Use a recovery code** toggle. |
 
-### 15.3 Data Model (Liquibase `009-create-two-factor.yaml`)
+### 15.3 Data Model (Liquibase `010-create-two-factor.yaml`)
 
 No existing table changes. Three new tables, all portable YAML (ADR-03) with UUID keys (ADR-04):
 
@@ -823,9 +823,9 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 | Frontend `features/admin/` | `NotificationsPage` (`/admin/notifications`), `DeleteUnverifiedUserDialog`, dashboard `SystemCountersRow` (`SmtpWarningBanner` + count cards, rendered above `DashboardFilterBar`) | Admin UI for Sections 11.7.4 – 11.8; nav badge uses the dashboard count query. |
 | Frontend `routes/` | `RoleGate` (extended) | `EMAIL_VERIFICATION` may only reach `/account` and `/verify-email`. |
 
-### 16.3 Data Model (Liquibase `010-create-email-verification.yaml`)
+### 16.3 Data Model (Liquibase `009-create-admin-notifications.yaml`, `011-create-email-verification.yaml`)
 
-`users` is unchanged (`role` gains the value `EMAIL_VERIFICATION`). Two new tables, portable YAML (ADR-03) with UUID keys (ADR-04):
+`users` is unchanged (`role` gains the value `EMAIL_VERIFICATION`). Two new tables — `admin_notifications` ships first in `009` (phase 1, Section 21.5) and `email_verifications` in `011` — portable YAML (ADR-03) with UUID keys (ADR-04):
 
 ```mermaid
 erDiagram
@@ -854,7 +854,7 @@ erDiagram
     }
 ```
 
-- **Purge:** An hourly `@Scheduled` job deletes `users` rows with `role = EMAIL_VERIFICATION` whose `email_verifications.expires_at < now` (cascade removes the verification row). Those accounts own no diary data.
+- **Purge:** `ExpiredDataPurgeJob` (hourly, Section 21.2) deletes `users` rows with `role = EMAIL_VERIFICATION` whose `email_verifications.expires_at < now` (cascade removes the verification row). Those accounts own no diary data.
 - **Verification:** Consumes (deletes) the `email_verifications` row, sets `role = PENDING`, and bumps `tokens_valid_after` in one transaction; `@Version` on both rows serializes a concurrent resend and verify.
 - **Notification descriptions** are built from fixed templates (recipient email, SMTP host:port, exception class/short message); credentials and stack traces are never stored or logged.
 
@@ -952,7 +952,7 @@ Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-proce
 | Frontend `features/auth/` | `ForgotPasswordPage` (`/forgot-password`), `ResetPasswordPage` (`/reset-password`), `ForcedPasswordChangeStep` (`/login/change-password`) | Public pages; challenge token kept in memory only; `ResetPasswordPage` calls `GET /api/auth/password-reset/{token}` and shows `VerificationCodeField` when `totp_required` is true. |
 | Frontend `features/admin/` | `SetPasswordDialog` | Password field, **Generate**, copy-once display, Admin re-authentication field. |
 
-### 17.3 Data Model (Liquibase `011-create-password-reset.yaml`)
+### 17.3 Data Model (Liquibase `012-create-password-reset.yaml`)
 
 ```mermaid
 erDiagram
@@ -1035,7 +1035,7 @@ Implements `doc/REQUIREMENTS.md` Section 11.18 (US-53). Frontend only; `GET /api
 
 Implements `doc/REQUIREMENTS.md` Section 11.19 (US-54 – US-56). Uses the V1 `departments` / `task_categories` tables (`active`, nullable `task_categories.department_id`); no new tables.
 
-### 19.1 Data Model Changes (Liquibase `012-reference-data-admin.yaml`)
+### 19.1 Data Model Changes (Liquibase `014-reference-data-admin.yaml`)
 
 - Add `version bigint` (optimistic locking, ADR-09) and `updated_at` to both tables.
 - Category name uniqueness per scope `(department_id, lower(name))` is enforced in the service with a portable `lower(name)` lookup, because `NULL` `department_id` values never collide in unique indexes on H2/PostgreSQL/MariaDB. Existing `uk_departments_code`, `uk_departments_name`, and `uk_task_categories_code` constraints are kept.
@@ -1082,11 +1082,11 @@ Implements `doc/REQUIREMENTS.md` Section 11.20 (US-57 – US-64).
 
 | Changeset | Change |
 |---|---|
-| `013-task-creator-assignee` | Rename `tasks.owner_id` → `creator_id` (`renameColumn` with explicit `columnDataType` — required by MariaDB); rename `fk_tasks_owner` → `fk_tasks_creator` (drop/add); add `assignee_id` (backfill `= creator_id`, then `NOT NULL`, `fk_tasks_assignee`); replace `idx_tasks_owner_date` with `idx_tasks_assignee_date (assignee_id, entry_date)` and add `idx_tasks_assignee_status`; add `due_date date`, `estimate_hours decimal(6,2)`, index `idx_tasks_due_status (due_date, status)`. |
-| `014-task-issue-links` | `task_issue_links(task_id, issue_id, created_at, created_by)`, PK `(task_id, issue_id)`, FKs with `ON DELETE CASCADE`; `BLOCKED` added to task status values. |
-| `015-comments` | `comments(id, entity_type, entity_id, author_id, body varchar(2000), created_at, updated_at, deleted_at, version)`, index `(entity_type, entity_id, created_at)`. |
-| `016-audit-events` | `audit_events(id, entity_type, entity_id, actor_id, occurred_at, field, old_value clob, new_value clob, draft boolean)`, index `(entity_type, entity_id, occurred_at)`; append-only (no update/delete in code). |
-| `017-time-entries` | `time_entries(id, task_id, author_id, entry_date, minutes int, note varchar(500), version, created_at, updated_at)`. |
+| `015-task-creator-assignee` | Rename `tasks.owner_id` → `creator_id` (`renameColumn` with explicit `columnDataType` — required by MariaDB); rename `fk_tasks_owner` → `fk_tasks_creator` (drop/add); add `assignee_id` (backfill `= creator_id`, then `NOT NULL`, `fk_tasks_assignee`); replace `idx_tasks_owner_date` with `idx_tasks_assignee_date (assignee_id, entry_date)` and add `idx_tasks_assignee_status`; add `due_date date`, `estimate_hours decimal(6,2)`, index `idx_tasks_due_status (due_date, status)`. |
+| `016-task-issue-links` | `task_issue_links(task_id, issue_id, created_at, created_by)`, PK `(task_id, issue_id)`, FKs with `ON DELETE CASCADE`; `BLOCKED` added to task status values. |
+| `017-comments` | `comments(id, entity_type, entity_id, author_id, body varchar(2000), created_at, updated_at, deleted_at, version)`, index `(entity_type, entity_id, created_at)`. |
+| `018-audit-events` | `audit_events(id, entity_type, entity_id, actor_id, occurred_at, field, old_value clob, new_value clob, draft boolean)`, index `(entity_type, entity_id, occurred_at)`; append-only (no update/delete in code). |
+| `019-time-entries` | `time_entries(id, task_id, author_id, entry_date, minutes int, note varchar(500), version, created_at, updated_at)`. |
 
 All changes use portable Liquibase types (H2 / PostgreSQL / MariaDB); the rename uses `renameColumn`.
 
@@ -1189,7 +1189,7 @@ The approved V2 mockups (`doc/ux-v2-prototype.html`) add two backend-visible cha
 | **ADR-30** | **Account-detail facts are columns, written without `@Version`** | `last_login_at` is updated with a JPQL bulk update when a session is issued, so a sign-in never causes `409 OPTIMISTIC_LOCK_CONFLICT` for an Admin editing the same user. `password_changed_at` and `email_verified_at` change only inside transactions that already update the user. |
 | **ADR-31** | **No active-session count** | JWTs are stateless (ADR-05), so the number of live sessions is unknown. The page shows the last revocation time (`tokens_valid_after`) instead; a session table is not added for V2. |
 
-### 22.2 Data Model (Liquibase `018-user-account-detail.yaml`)
+### 22.2 Data Model (Liquibase `013-user-account-detail.yaml`)
 
 | Column on `users` | Type | Set by | Backfill |
 |---|---|---|---|
@@ -1224,7 +1224,7 @@ No change to `task_issue_links`. Portable types only (ADR-03).
 
 ### 22.6 Implementation Order
 
-- `018-user-account-detail` and the User Account Detail page land in **phase 3** (Section 21.5), since the Security section shows TOTP and temporary-password state.
+- `013-user-account-detail` and the User Account Detail page land in **phase 3** (Section 21.5), since the Security section shows TOTP and temporary-password state.
 - Issue-side linking lands in **phase 6** with task-side linking; `TaskIssueLinkService` is built once and used by both controllers.
 
 ### 22.7 Testing Focus
