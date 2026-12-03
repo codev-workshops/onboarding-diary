@@ -814,11 +814,11 @@ New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `
 | `service/` | `VerificationMailer` | Renders the plain-text + HTML verification email (link, sender name, expiry time) and maps `MailException` to `ApiException(503, EMAIL_DELIVERY_FAILED)` after recording a notification. |
 | `service/` | `SmtpHealthMonitor` | Runs `JavaMailSenderImpl.testConnection()` on `ApplicationReadyEvent` and every `app.mail.health-check-interval` (`fixedDelayString`); holds `SmtpStatus(status, lastCheckedAt, message)`; records `SMTP_CONNECTIVITY_FAILURE` on `UNKNOWN`/`OK` → `FAILED`. Exceptions never propagate, so startup is never blocked. |
 | `service/` | `AdminNotificationService` | `record` (`REQUIRES_NEW`), paginated list, acknowledge, acknowledge all, delete, and unacknowledged count. |
-| `service/` | `AuthService`, `AdminUserService`, `DashboardService` (extended) | Signup branch to `EMAIL_VERIFICATION`; role assignment guard and delete of unverified accounts; Admin dashboard counts and `smtp_status`. |
+| `service/` | `AuthService`, `AdminUserService`, `DashboardService` (extended) | Signup branch to `EMAIL_VERIFICATION`; role assignment guard and delete of unverified accounts; Admin dashboard `system` object (pending, awaiting-verification and unacknowledged-notification counts, `smtp_status`) computed without the `recruit_id` / `department_id` scope predicates. |
 | `controller/` | `AccountController`, `AdminUserController` (extended), `AdminNotificationController` | HTTP binding for `doc/REQUIREMENTS.md` Section 11.10. |
 | Frontend `features/auth/` | `VerifyEmailPage` (`/verify-email`) | Protected route: redirects to `/login?returnTo=…` when signed out, asks for the password, posts token + password, then routes to `/account` or forced TOTP enrollment. |
 | Frontend `features/account/` | `EmailVerificationBanner` | Expiry time and **Resend verification email** with cooldown display. |
-| Frontend `features/admin/` | `NotificationsPage` (`/admin/notifications`), `DeleteUnverifiedUserDialog`, dashboard `SmtpWarningBanner` and count cards | Admin UI for Sections 11.7.4 – 11.8; nav badge uses the dashboard count query. |
+| Frontend `features/admin/` | `NotificationsPage` (`/admin/notifications`), `DeleteUnverifiedUserDialog`, dashboard `SystemCountersRow` (`SmtpWarningBanner` + count cards, rendered above `DashboardFilterBar`) | Admin UI for Sections 11.7.4 – 11.8; nav badge uses the dashboard count query. |
 | Frontend `routes/` | `RoleGate` (extended) | `EMAIL_VERIFICATION` may only reach `/account` and `/verify-email`. |
 
 ### 16.3 Data Model (Liquibase `010-create-email-verification.yaml`)

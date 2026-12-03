@@ -690,7 +690,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 - `DELETE /api/admin/users/{id}` — `ADMIN` only; `EMAIL_VERIFICATION` accounts only.
 - `GET /api/admin/notifications?acknowledged=&page=&size=` — `ADMIN` only; newest first.
 - `POST /api/admin/notifications/{id}/acknowledge`, `POST /api/admin/notifications/acknowledge-all`, `DELETE /api/admin/notifications/{id}` — `ADMIN` only.
-- `GET /api/dashboard` (Admin) — Adds `awaiting_email_verification_count`, `unacknowledged_notifications_count`, and `smtp_status` (`status`, `last_checked_at`, `message`; present only when SMTP is configured).
+- `GET /api/dashboard` (Admin) — Adds a filter-independent `system` object (Section 11.17) with `pending_accounts_count`, `awaiting_email_verification_count`, `unacknowledged_notifications_count`, and `smtp_status` (`status`, `last_checked_at`, `message`; present only when SMTP is configured).
 
 ### 11.11 Error Codes (V2 — Email Verification & Notifications)
 
@@ -748,3 +748,10 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 | `400 Bad Request` | `PASSWORD_RESET_LINK_INVALID`, `PASSWORD_REUSE_NOT_ALLOWED` (new password equals temporary password), existing `VERIFICATION_FAILED` (wrong TOTP / Admin re-authentication) |
 | `401 Unauthorized` | `TEMPORARY_PASSWORD_EXPIRED` |
 | `409 Conflict` | `PASSWORD_SET_NOT_ALLOWED` |
+
+### 11.17 Dashboard Layout — Scope-Independent Counters (V2)
+
+- **Rule:** On the Admin and Manager Dashboards, counters and warnings that do **not** depend on the Recruit / Department filters are shown in a **System** row **above** the filter bar, and are never recalculated when the filters change. Counters below the filter bar are those the filters apply to.
+- **Admin System row (V2):** SMTP connectivity warning banner (Section 11.7.5), **Pending Accounts**, **Awaiting Email Verification**, and **Unacknowledged Notifications** count cards, each linking to its filtered list.
+- **Manager System row:** Empty in V2 (hidden); future Manager counters that ignore the Recruit filter go here.
+- **API:** `GET /api/dashboard` returns these values in a separate `system` object that ignores `recruit_id` / `department_id`.
