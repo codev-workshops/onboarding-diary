@@ -5,6 +5,8 @@ import java.util.UUID;
 public record ReferenceItemResponse(
         UUID id,
         String code,
-        String name
+        String name,
+        boolean active,
+        UUID departmentId
 ) {
 }

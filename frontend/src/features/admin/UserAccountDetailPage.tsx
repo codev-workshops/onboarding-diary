@@ -33,6 +33,7 @@ import {
   type AdminUserItem,
   type ReferenceItem,
 } from '../../api/adminApi';
+import { ReferenceOption } from '../../components/ReferenceOption';
 import { extractErrorCode, extractErrorMessage } from '../../api/client';
 import type { UserRole } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
@@ -124,7 +125,7 @@ export function UserAccountDetailPage() {
 
   useEffect(() => {
     void reload();
-    listDepartments().then(setDepartments).catch(() => setDepartments([]));
+    listDepartments(true).then(setDepartments).catch(() => setDepartments([]));
   }, [reload]);
 
   useEffect(() => {
@@ -359,11 +360,14 @@ export function UserAccountDetailPage() {
                   }}
                 >
                   <MenuItem value="">None</MenuItem>
-                  {departments.map((d) => (
-                    <MenuItem key={d.id} value={d.id}>
-                      {d.name}
-                    </MenuItem>
-                  ))}
+                  {departments
+                    // Inactive departments can't be newly assigned; a user already in one keeps it.
+                    .filter((d) => d.active !== false || d.id === detail?.user.departmentId)
+                    .map((d) => (
+                      <MenuItem key={d.id} value={d.id}>
+                        <ReferenceOption name={d.name} active={d.active} />
+                      </MenuItem>
+                    ))}
                 </Select>
               </FormControl>
               {role === 'RECRUIT' && (

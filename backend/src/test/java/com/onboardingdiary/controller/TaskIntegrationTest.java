@@ -100,7 +100,7 @@ class TaskIntegrationTest {
                 .forEach(userRepository::delete);
 
         engineering = departmentRepository.findByCode("ENGINEERING").orElseThrow();
-        envSetup = taskCategoryRepository.findAll().get(0);
+        envSetup = taskCategoryRepository.findByCode("TRAINING").orElseThrow();
         admin = userRepository.findByEmailIgnoreCase("admin@onboardingdiary.local").orElseThrow();
 
         managerA = saveUser("mgr-a@tasks.test", "Manager A", UserRole.MANAGER, engineering, null);

@@ -5,6 +5,32 @@ export interface ReferenceItem {
   id: string;
   code: string;
   name: string;
+  active?: boolean;
+  departmentId?: string | null;
+}
+
+export interface AdminDepartment {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  userCount: number;
+  inUse: boolean;
+  version: number;
+  updatedAt: string;
+}
+
+export interface AdminTaskCategory {
+  id: string;
+  code: string;
+  name: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  departmentActive: boolean;
+  active: boolean;
+  taskCount: number;
+  version: number;
+  updatedAt: string;
 }
 
 export interface RecruitOption {
@@ -51,14 +77,91 @@ export interface AdminVerificationPayload {
   password?: string;
 }
 
-export async function listDepartments(): Promise<ReferenceItem[]> {
-  const res = await apiClient.get<ReferenceItem[]>('/api/departments');
+/** Active departments; `includeInactive` for filters, where inactive ones stay reachable. */
+export async function listDepartments(includeInactive = false): Promise<ReferenceItem[]> {
+  const res = await apiClient.get<ReferenceItem[]>('/api/departments', {
+    params: includeInactive ? { include_inactive: true } : undefined,
+  });
   return res.data;
 }
 
-export async function listTaskCategories(): Promise<ReferenceItem[]> {
-  const res = await apiClient.get<ReferenceItem[]>('/api/task-categories');
+/** Categories the caller may pick for a task; `includeInactive` returns all of them, for filters. */
+export async function listTaskCategories(includeInactive = false): Promise<ReferenceItem[]> {
+  const res = await apiClient.get<ReferenceItem[]>('/api/task-categories', {
+    params: includeInactive ? { include_inactive: true } : undefined,
+  });
   return res.data;
+}
+
+export async function listAdminDepartments(params: {
+  q?: string;
+  active?: boolean;
+  page: number;
+  size: number;
+}): Promise<PageResponse<AdminDepartment>> {
+  const res = await apiClient.get<PageResponse<AdminDepartment>>('/api/admin/departments', { params });
+  return res.data;
+}
+
+export async function createDepartment(body: { code: string; name: string }): Promise<AdminDepartment> {
+  const res = await apiClient.post<AdminDepartment>('/api/admin/departments', body);
+  return res.data;
+}
+
+export async function updateDepartment(id: string, body: { name: string; version: number }): Promise<AdminDepartment> {
+  const res = await apiClient.patch<AdminDepartment>(`/api/admin/departments/${id}`, body);
+  return res.data;
+}
+
+export async function setDepartmentActive(id: string, active: boolean): Promise<AdminDepartment> {
+  const res = await apiClient.post<AdminDepartment>(
+    `/api/admin/departments/${id}/${active ? 'reactivate' : 'deactivate'}`,
+  );
+  return res.data;
+}
+
+export async function deleteDepartment(id: string): Promise<void> {
+  await apiClient.delete(`/api/admin/departments/${id}`);
+}
+
+export async function listAdminTaskCategories(params: {
+  q?: string;
+  department_id?: string;
+  global?: boolean;
+  active?: boolean;
+  page: number;
+  size: number;
+}): Promise<PageResponse<AdminTaskCategory>> {
+  const res = await apiClient.get<PageResponse<AdminTaskCategory>>('/api/admin/task-categories', { params });
+  return res.data;
+}
+
+export async function createTaskCategory(body: {
+  code: string;
+  name: string;
+  departmentId: string | null;
+}): Promise<AdminTaskCategory> {
+  const res = await apiClient.post<AdminTaskCategory>('/api/admin/task-categories', body);
+  return res.data;
+}
+
+export async function updateTaskCategory(
+  id: string,
+  body: { name: string; departmentId: string | null; version: number },
+): Promise<AdminTaskCategory> {
+  const res = await apiClient.patch<AdminTaskCategory>(`/api/admin/task-categories/${id}`, body);
+  return res.data;
+}
+
+export async function setTaskCategoryActive(id: string, active: boolean): Promise<AdminTaskCategory> {
+  const res = await apiClient.post<AdminTaskCategory>(
+    `/api/admin/task-categories/${id}/${active ? 'reactivate' : 'deactivate'}`,
+  );
+  return res.data;
+}
+
+export async function deleteTaskCategory(id: string): Promise<void> {
+  await apiClient.delete(`/api/admin/task-categories/${id}`);
 }
 
 export async function listRecruits(params?: { q?: string; department_id?: string }): Promise<RecruitOption[]> {

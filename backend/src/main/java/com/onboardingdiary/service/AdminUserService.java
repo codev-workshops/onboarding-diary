@@ -243,6 +243,9 @@ public class AdminUserService {
         }
 
         Department resolvedDepartment = resolveDepartment(request.role(), request.departmentId());
+        if (resolvedDepartment != null && !resolvedDepartment.isActive() && !sameId(user.getDepartment(), resolvedDepartment)) {
+            throw new BadRequestException("DEPARTMENT_INACTIVE", "Selected department is inactive.");
+        }
         User previousManager = user.getManager();
         Department previousDepartment = user.getDepartment();
 

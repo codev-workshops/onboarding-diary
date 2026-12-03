@@ -21,6 +21,7 @@ import {
   Typography,
 } from '@mui/material';
 import { listAdminUsers, listDepartments, type AdminUserItem, type ReferenceItem } from '../../api/adminApi';
+import { ReferenceOption } from '../../components/ReferenceOption';
 import { extractErrorMessage } from '../../api/client';
 import type { AccountStatus, PageResponse, UserRole } from '../../api/types';
 import { MultiToggleFilter } from '../../components/MultiToggleFilter';
@@ -62,7 +63,7 @@ export function ManageUsersPage() {
   const [pageError, setPageError] = useState<string | null>(null);
 
   useEffect(() => {
-    listDepartments().then(setDepartments).catch(() => setDepartments([]));
+    listDepartments(true).then(setDepartments).catch(() => setDepartments([]));
   }, []);
 
   const loadUsers = useCallback(async () => {
@@ -148,7 +149,7 @@ export function ManageUsersPage() {
               <MenuItem value="">All Departments</MenuItem>
               {departments.map((d) => (
                 <MenuItem key={d.id} value={d.id}>
-                  {d.name}
+                  <ReferenceOption name={d.name} active={d.active} />
                 </MenuItem>
               ))}
             </Select>

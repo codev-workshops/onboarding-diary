@@ -25,6 +25,7 @@ import {
 import { darken } from '@mui/material/styles';
 import { useAuth } from '../../auth/AuthContext';
 import { listDepartments, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
+import { ReferenceOption } from '../../components/ReferenceOption';
 import { getDashboard, type DashboardRecentEntry, type DashboardSummary } from '../../api/dashboardApi';
 import { extractErrorMessage } from '../../api/client';
 import { displayLabel } from '../../api/types';
@@ -118,7 +119,7 @@ export function DashboardPage() {
 
   useEffect(() => {
     if (isAdmin) {
-      listDepartments().then(setDepartments).catch(() => setDepartments([]));
+      listDepartments(true).then(setDepartments).catch(() => setDepartments([]));
     }
   }, [isAdmin]);
 
@@ -200,7 +201,7 @@ export function DashboardPage() {
               <MenuItem value="">All Departments</MenuItem>
               {departments.map((d) => (
                 <MenuItem key={d.id} value={d.id}>
-                  {d.name}
+                  <ReferenceOption name={d.name} active={d.active} />
                 </MenuItem>
               ))}
             </TextField>
