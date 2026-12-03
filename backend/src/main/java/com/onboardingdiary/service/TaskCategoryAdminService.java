@@ -121,7 +121,7 @@ public class TaskCategoryAdminService {
     @CacheEvict(value = ReferenceDataService.TASK_CATEGORIES_CACHE, allEntries = true)
     @Transactional
     public AdminTaskCategoryResponse setActive(UUID id, boolean active) {
-        TaskCategory category = taskCategoryRepository.findById(id).orElseThrow(TaskCategoryAdminService::notFound);
+        TaskCategory category = taskCategoryRepository.findByIdForUpdate(id).orElseThrow(TaskCategoryAdminService::notFound);
         category.setActive(active);
         return toResponse(taskCategoryRepository.saveAndFlush(category));
     }

@@ -21,6 +21,8 @@ import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -55,6 +57,7 @@ public class TaskService {
     private final TaskCategoryRepository taskCategoryRepository;
     private final UserRepository userRepository;
     private final TaskCsvExporter taskCsvExporter;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -349,6 +352,8 @@ public class TaskService {
     private TaskCategory selectableCategory(UUID categoryId, User recruit) {
         TaskCategory category = taskCategoryRepository.findById(categoryId)
                 .orElseThrow(() -> new BadRequestException("INVALID_TASK_CATEGORY", "Selected task category does not exist."));
+        // Shared lock + re-read so an Admin rescope/deactivation (which locks the row for update) cannot interleave.
+        entityManager.refresh(category, LockModeType.PESSIMISTIC_READ);
         if (!category.isActive()) {
             throw new BadRequestException("CATEGORY_INACTIVE", "Selected task category is inactive.");
         }
