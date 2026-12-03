@@ -1,0 +1,114 @@
+import { apiClient } from './client';
+import type { PageResponse } from './types';
+
+export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'COMPLETED';
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface TaskItem {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  entryDate: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  categoryName: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  departmentId: string | null;
+  departmentName: string | null;
+  managerId: string | null;
+  managerName: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskListParams {
+  status?: TaskStatus[];
+  priority?: TaskPriority[];
+  category_id?: string;
+  from?: string;
+  to?: string;
+  recruit_id?: string;
+  department_id?: string;
+  q?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface CreateTaskPayload {
+  entryDate: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  priority: TaskPriority;
+  initialStatus?: 'DRAFT' | 'TODO';
+}
+
+export interface UpdateTaskPayload {
+  entryDate?: string;
+  title?: string;
+  description?: string;
+  categoryId?: string;
+  priority?: TaskPriority;
+  status?: TaskStatus;
+  version: number;
+}
+
+function buildTaskQueryParams(params: TaskListParams): Record<string, string | number> {
+  const query: Record<string, string | number> = {};
+  if (params.status && params.status.length > 0) query.status = params.status.join(',');
+  if (params.priority && params.priority.length > 0) query.priority = params.priority.join(',');
+  if (params.category_id) query.category_id = params.category_id;
+  if (params.from) query.from = params.from;
+  if (params.to) query.to = params.to;
+  if (params.recruit_id) query.recruit_id = params.recruit_id;
+  if (params.department_id) query.department_id = params.department_id;
+  if (params.q?.trim()) query.q = params.q.trim();
+  if (params.page !== undefined) query.page = params.page;
+  if (params.size !== undefined) query.size = params.size;
+  return query;
+}
+
+export async function listTasks(params: TaskListParams): Promise<PageResponse<TaskItem>> {
+  const { data } = await apiClient.get<PageResponse<TaskItem>>('/api/tasks', {
+    params: buildTaskQueryParams(params),
+  });
+  return data;
+}
+
+export async function getTask(id: string): Promise<TaskItem> {
+  const { data } = await apiClient.get<TaskItem>(`/api/tasks/${id}`);
+  return data;
+}
+
+export async function createTask(payload: CreateTaskPayload): Promise<TaskItem> {
+  const { data } = await apiClient.post<TaskItem>('/api/tasks', payload);
+  return data;
+}
+
+export async function updateTask(id: string, payload: UpdateTaskPayload): Promise<TaskItem> {
+  const { data } = await apiClient.patch<TaskItem>(`/api/tasks/${id}`, payload);
+  return data;
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  await apiClient.delete(`/api/tasks/${id}`);
+}
+
+export async function downloadTasksCsv(params: Omit<TaskListParams, 'page' | 'size'>): Promise<void> {
+  const response = await apiClient.get<Blob>('/api/tasks/export.csv', {
+    params: buildTaskQueryParams(params),
+    responseType: 'blob',
+  });
+  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8;' }));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.setAttribute('download', 'onboarding-tasks.csv');
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+}

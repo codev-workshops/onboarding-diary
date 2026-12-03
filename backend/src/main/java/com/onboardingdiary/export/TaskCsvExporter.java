@@ -1,0 +1,75 @@
+package com.onboardingdiary.export;
+
+import com.onboardingdiary.domain.TaskPriority;
+import com.onboardingdiary.domain.TaskStatus;
+import com.onboardingdiary.dto.TaskResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+@Component
+public class TaskCsvExporter {
+
+    public byte[] export(List<TaskResponse> tasks, boolean includeRecruitColumn) {
+        StringBuilder sb = new StringBuilder();
+        if (includeRecruitColumn) {
+            sb.append(CsvWriterUtil.toRow(List.of(
+                    "Date", "Recruit", "Title", "Category", "Priority", "Status", "Description"
+            )));
+        } else {
+            sb.append(CsvWriterUtil.toRow(List.of(
+                    "Date", "Title", "Category", "Priority", "Status", "Description"
+            )));
+        }
+
+        for (TaskResponse task : tasks) {
+            String date = task.entryDate() != null ? task.entryDate().toString() : "";
+            String priority = formatPriority(task.priority());
+            String status = formatStatus(task.status());
+            if (includeRecruitColumn) {
+                sb.append(CsvWriterUtil.toRow(List.of(
+                        date,
+                        task.ownerName() != null ? task.ownerName() : "",
+                        task.title(),
+                        task.categoryName() != null ? task.categoryName() : "",
+                        priority,
+                        status,
+                        task.description()
+                )));
+            } else {
+                sb.append(CsvWriterUtil.toRow(List.of(
+                        date,
+                        task.title(),
+                        task.categoryName() != null ? task.categoryName() : "",
+                        priority,
+                        status,
+                        task.description()
+                )));
+            }
+        }
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String formatStatus(TaskStatus status) {
+        if (status == null) {
+            return "";
+        }
+        return switch (status) {
+            case DRAFT -> "Draft";
+            case TODO -> "To Do";
+            case IN_PROGRESS -> "In Progress";
+            case COMPLETED -> "Completed";
+        };
+    }
+
+    private String formatPriority(TaskPriority priority) {
+        if (priority == null) {
+            return "";
+        }
+        return switch (priority) {
+            case LOW -> "Low";
+            case MEDIUM -> "Medium";
+            case HIGH -> "High";
+        };
+    }
+}

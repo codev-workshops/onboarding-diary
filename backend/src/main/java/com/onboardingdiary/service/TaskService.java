@@ -1,0 +1,362 @@
+package com.onboardingdiary.service;
+
+import com.onboardingdiary.domain.Task;
+import com.onboardingdiary.domain.TaskCategory;
+import com.onboardingdiary.domain.TaskPriority;
+import com.onboardingdiary.domain.TaskStatus;
+import com.onboardingdiary.domain.User;
+import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.dto.CreateTaskRequest;
+import com.onboardingdiary.dto.PageResponse;
+import com.onboardingdiary.dto.PaginationUtils;
+import com.onboardingdiary.dto.TaskResponse;
+import com.onboardingdiary.dto.UpdateTaskRequest;
+import com.onboardingdiary.exception.BadRequestException;
+import com.onboardingdiary.exception.ConflictException;
+import com.onboardingdiary.exception.ForbiddenException;
+import com.onboardingdiary.exception.NotFoundException;
+import com.onboardingdiary.export.TaskCsvExporter;
+import com.onboardingdiary.repository.TaskCategoryRepository;
+import com.onboardingdiary.repository.TaskRepository;
+import com.onboardingdiary.repository.UserRepository;
+import com.onboardingdiary.security.AuthenticatedUser;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class TaskService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "entryDate", "createdAt", "updatedAt", "title", "status", "priority"
+    );
+
+    private static final Sort DEFAULT_SORT = Sort.by(
+            Sort.Order.desc("entryDate"),
+            Sort.Order.desc("createdAt")
+    );
+
+    private final TaskRepository taskRepository;
+    private final TaskCategoryRepository taskCategoryRepository;
+    private final UserRepository userRepository;
+    private final TaskCsvExporter taskCsvExporter;
+
+    @Transactional(readOnly = true)
+    public PageResponse<TaskResponse> listTasks(
+            AuthenticatedUser currentUser,
+            List<TaskStatus> statuses,
+            List<TaskPriority> priorities,
+            UUID categoryId,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query,
+            Pageable pageable
+    ) {
+        validateDateRange(from, to);
+        Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
+        Specification<Task> spec = buildSpec(
+                currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query
+        );
+        Page<Task> page = taskRepository.findAll(spec, sanitized);
+        return PageResponse.from(page.map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportTasksCsv(
+            AuthenticatedUser currentUser,
+            List<TaskStatus> statuses,
+            List<TaskPriority> priorities,
+            UUID categoryId,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query
+    ) {
+        validateDateRange(from, to);
+        Specification<Task> spec = buildSpec(
+                currentUser, statuses, priorities, categoryId, from, to, recruitId, departmentId, query
+        );
+        List<TaskResponse> rows = taskRepository.findAll(spec, DEFAULT_SORT)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+        boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
+        return taskCsvExporter.export(rows, includeRecruitColumn);
+    }
+
+    @Transactional(readOnly = true)
+    public TaskResponse getTask(AuthenticatedUser currentUser, UUID taskId) {
+        Task task = taskRepository.findWithRelationsById(taskId)
+                .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
+        if (!canView(currentUser, task)) {
+            throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
+        }
+        return toResponse(task);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TaskResponse createTask(AuthenticatedUser currentUser, CreateTaskRequest request) {
+        if (currentUser.role() != UserRole.RECRUIT) {
+            throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can create onboarding tasks.");
+        }
+        TaskStatus initialStatus = request.initialStatus() == null ? TaskStatus.DRAFT : request.initialStatus();
+        if (initialStatus != TaskStatus.DRAFT && initialStatus != TaskStatus.TODO) {
+            throw new BadRequestException(
+                    "INVALID_INITIAL_STATUS",
+                    "New tasks must start in Draft or To Do status."
+            );
+        }
+
+        User owner = userRepository.findWithRelationsById(currentUser.id())
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        TaskCategory category = taskCategoryRepository.findById(request.categoryId())
+                .orElseThrow(() -> new BadRequestException("INVALID_TASK_CATEGORY", "Selected task category does not exist."));
+
+        Task task = new Task();
+        task.setOwner(owner);
+        task.setEntryDate(request.entryDate());
+        task.setTitle(request.title().trim());
+        task.setDescription(request.description().trim());
+        task.setCategory(category);
+        task.setPriority(request.priority());
+        task.setStatus(initialStatus);
+
+        if (initialStatus.isPublished()) {
+            task.setDepartment(owner.getDepartment());
+            task.setManager(owner.getManager());
+        }
+
+        Task saved = taskRepository.saveAndFlush(task);
+        return toResponse(saved);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TaskResponse updateTask(AuthenticatedUser currentUser, UUID taskId, UpdateTaskRequest request) {
+        if (currentUser.role() != UserRole.RECRUIT) {
+            throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can modify onboarding tasks.");
+        }
+        Task task = taskRepository.findWithRelationsById(taskId)
+                .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
+        if (!task.getOwner().getId().equals(currentUser.id())) {
+            throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
+        }
+        if (task.getStatus().isTerminal()) {
+            throw new ConflictException(
+                    "TERMINAL_STATE_IMMUTABLE",
+                    "Completed tasks cannot be modified."
+            );
+        }
+        if (request.version() == null || !request.version().equals(task.getVersion())) {
+            throw new ConflictException(
+                    "OPTIMISTIC_LOCK_CONFLICT",
+                    "This task was modified by another session. Please reload and try again."
+            );
+        }
+
+        if (request.entryDate() != null) {
+            task.setEntryDate(request.entryDate());
+        }
+        if (request.title() != null) {
+            String trimmed = request.title().trim();
+            if (trimmed.isEmpty()) {
+                throw new BadRequestException("INVALID_TITLE", "Task title cannot be blank.");
+            }
+            task.setTitle(trimmed);
+        }
+        if (request.description() != null) {
+            String trimmed = request.description().trim();
+            if (trimmed.isEmpty()) {
+                throw new BadRequestException("INVALID_DESCRIPTION", "Task description cannot be blank.");
+            }
+            task.setDescription(trimmed);
+        }
+        if (request.categoryId() != null) {
+            TaskCategory category = taskCategoryRepository.findById(request.categoryId())
+                    .orElseThrow(() -> new BadRequestException("INVALID_TASK_CATEGORY", "Selected task category does not exist."));
+            task.setCategory(category);
+        }
+        if (request.priority() != null) {
+            task.setPriority(request.priority());
+        }
+        if (request.status() != null && request.status() != task.getStatus()) {
+            TaskStatus currentStatus = task.getStatus();
+            TaskStatus targetStatus = request.status();
+            if (!currentStatus.canTransitionTo(targetStatus)) {
+                throw new ConflictException(
+                        "INVALID_STATE_TRANSITION",
+                        "Cannot transition task from " + formatStatus(currentStatus)
+                                + " to " + formatStatus(targetStatus) + "."
+                );
+            }
+            if (!currentStatus.isPublished() && targetStatus.isPublished()) {
+                User owner = userRepository.findWithRelationsById(currentUser.id())
+                        .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+                task.setDepartment(owner.getDepartment());
+                task.setManager(owner.getManager());
+            }
+            task.setStatus(targetStatus);
+        }
+
+        Task saved = taskRepository.saveAndFlush(task);
+        return toResponse(saved);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteTask(AuthenticatedUser currentUser, UUID taskId) {
+        if (currentUser.role() != UserRole.RECRUIT) {
+            throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can delete onboarding tasks.");
+        }
+        Task task = taskRepository.findWithRelationsById(taskId)
+                .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
+        if (!task.getOwner().getId().equals(currentUser.id())) {
+            throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
+        }
+        if (task.getStatus() != TaskStatus.DRAFT) {
+            throw new ConflictException(
+                    "DELETE_NOT_ALLOWED",
+                    "Only draft tasks can be deleted."
+            );
+        }
+        taskRepository.delete(task);
+        taskRepository.flush();
+    }
+
+    private Specification<Task> buildSpec(
+            AuthenticatedUser currentUser,
+            List<TaskStatus> statuses,
+            List<TaskPriority> priorities,
+            UUID categoryId,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID departmentId,
+            String query
+    ) {
+        return (root, cq, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (currentUser.role() == UserRole.RECRUIT) {
+                predicates.add(cb.equal(root.get("owner").get("id"), currentUser.id()));
+            } else if (currentUser.role() == UserRole.MANAGER) {
+                predicates.add(cb.notEqual(root.get("status"), TaskStatus.DRAFT));
+                predicates.add(cb.equal(root.get("manager").get("id"), currentUser.id()));
+            } else if (currentUser.role() == UserRole.ADMIN) {
+                predicates.add(cb.notEqual(root.get("status"), TaskStatus.DRAFT));
+            } else {
+                predicates.add(cb.disjunction());
+            }
+
+            if (statuses != null && !statuses.isEmpty()) {
+                predicates.add(root.get("status").in(statuses));
+            }
+            if (priorities != null && !priorities.isEmpty()) {
+                predicates.add(root.get("priority").in(priorities));
+            }
+            if (categoryId != null) {
+                predicates.add(cb.equal(root.get("category").get("id"), categoryId));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("entryDate"), to));
+            }
+            if (currentUser.role() != UserRole.RECRUIT) {
+                if (recruitId != null) {
+                    predicates.add(cb.equal(root.get("owner").get("id"), recruitId));
+                }
+                if (departmentId != null) {
+                    predicates.add(cb.equal(root.get("department").get("id"), departmentId));
+                }
+            }
+            if (query != null && !query.isBlank()) {
+                String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
+                if (currentUser.role() != UserRole.RECRUIT) {
+                    Join<Task, User> ownerJoin = root.join("owner", JoinType.LEFT);
+                    predicates.add(cb.or(
+                            cb.like(cb.lower(root.get("title")), pattern),
+                            cb.like(cb.lower(root.get("description")), pattern),
+                            cb.like(cb.lower(ownerJoin.get("name")), pattern),
+                            cb.like(cb.lower(ownerJoin.get("email")), pattern)
+                    ));
+                } else {
+                    predicates.add(cb.or(
+                            cb.like(cb.lower(root.get("title")), pattern),
+                            cb.like(cb.lower(root.get("description")), pattern)
+                    ));
+                }
+            }
+
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    private boolean canView(AuthenticatedUser currentUser, Task task) {
+        return switch (currentUser.role()) {
+            case RECRUIT -> task.getOwner().getId().equals(currentUser.id());
+            case MANAGER -> task.getStatus().isPublished()
+                    && task.getManager() != null
+                    && task.getManager().getId().equals(currentUser.id());
+            case ADMIN -> task.getStatus().isPublished();
+            case PENDING -> false;
+        };
+    }
+
+    private void validateDateRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException(
+                    "INVALID_DATE_RANGE",
+                    "Start date cannot be after end date."
+            );
+        }
+    }
+
+    private String formatStatus(TaskStatus status) {
+        return switch (status) {
+            case DRAFT -> "Draft";
+            case TODO -> "To Do";
+            case IN_PROGRESS -> "In Progress";
+            case COMPLETED -> "Completed";
+        };
+    }
+
+    private TaskResponse toResponse(Task task) {
+        return new TaskResponse(
+                task.getId(),
+                task.getOwner().getId(),
+                task.getOwner().getName(),
+                task.getOwner().getEmail(),
+                task.getEntryDate(),
+                task.getTitle(),
+                task.getDescription(),
+                task.getCategory().getId(),
+                task.getCategory().getName(),
+                task.getPriority(),
+                task.getStatus(),
+                task.getDepartment() != null ? task.getDepartment().getId() : null,
+                task.getDepartment() != null ? task.getDepartment().getName() : null,
+                task.getManager() != null ? task.getManager().getId() : null,
+                task.getManager() != null ? task.getManager().getName() : null,
+                task.getVersion(),
+                task.getCreatedAt(),
+                task.getUpdatedAt()
+        );
+    }
+}

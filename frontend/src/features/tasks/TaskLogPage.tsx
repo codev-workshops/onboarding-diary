@@ -1,0 +1,562 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  InputLabel,
+  Link,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import DownloadIcon from '@mui/icons-material/Download';
+import AddIcon from '@mui/icons-material/Add';
+import { useAuth } from '../../auth/AuthContext';
+import {
+  listTaskCategories,
+  type RecruitOption,
+  type ReferenceItem,
+} from '../../api/adminApi';
+import {
+  createTask,
+  downloadTasksCsv,
+  listTasks,
+  type TaskItem,
+  type TaskPriority,
+  type TaskStatus,
+} from '../../api/tasksApi';
+import { extractErrorMessage } from '../../api/client';
+import { MultiToggleFilter } from '../../components/MultiToggleFilter';
+import { TablePaginationBar } from '../../components/TablePaginationBar';
+import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
+
+const ALL_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'TODO', label: 'To Do' },
+  { value: 'IN_PROGRESS', label: 'In Progress' },
+  { value: 'COMPLETED', label: 'Completed' },
+];
+
+const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
+  { value: 'HIGH', label: 'High' },
+  { value: 'MEDIUM', label: 'Medium' },
+  { value: 'LOW', label: 'Low' },
+];
+
+export function formatTaskStatus(status: TaskStatus): string {
+  switch (status) {
+    case 'DRAFT':
+      return 'Draft';
+    case 'TODO':
+      return 'To Do';
+    case 'IN_PROGRESS':
+      return 'In Progress';
+    case 'COMPLETED':
+      return 'Completed';
+  }
+}
+
+export function taskStatusColor(status: TaskStatus): 'default' | 'info' | 'warning' | 'success' {
+  switch (status) {
+    case 'DRAFT':
+      return 'default';
+    case 'TODO':
+      return 'info';
+    case 'IN_PROGRESS':
+      return 'warning';
+    case 'COMPLETED':
+      return 'success';
+  }
+}
+
+export function formatTaskPriority(priority: TaskPriority): string {
+  switch (priority) {
+    case 'HIGH':
+      return 'High';
+    case 'MEDIUM':
+      return 'Medium';
+    case 'LOW':
+      return 'Low';
+  }
+}
+
+export function taskPriorityColor(priority: TaskPriority): 'error' | 'warning' | 'default' {
+  switch (priority) {
+    case 'HIGH':
+      return 'error';
+    case 'MEDIUM':
+      return 'warning';
+    case 'LOW':
+      return 'default';
+  }
+}
+
+export function TaskLogPage() {
+  const { user } = useAuth();
+  const isRecruit = user?.role === 'RECRUIT';
+  const showRecruitColumn = !isRecruit;
+
+  const statusOptions = isRecruit
+    ? ALL_STATUS_OPTIONS
+    : ALL_STATUS_OPTIONS.filter((o) => o.value !== 'DRAFT');
+
+  const [categories, setCategories] = useState<ReferenceItem[]>([]);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(20);
+  const [loading, setLoading] = useState(false);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  // Filters
+  const [query, setQuery] = useState('');
+  const [statuses, setStatuses] = useState<TaskStatus[]>([]);
+  const [priorities, setPriorities] = useState<TaskPriority[]>([]);
+  const [categoryId, setCategoryId] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
+
+  // Create modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newTitle, setNewTitle] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newCategoryId, setNewCategoryId] = useState('');
+  const [newPriority, setNewPriority] = useState<TaskPriority>('MEDIUM');
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    listTaskCategories()
+      .then((cats) => {
+        setCategories(cats);
+        if (cats.length > 0 && !newCategoryId) {
+          setNewCategoryId(cats[0].id);
+        }
+      })
+      .catch(() => {
+        // Surfaced if needed
+      });
+  }, []);
+
+  const loadTasks = useCallback(async () => {
+    setLoading(true);
+    setPageError(null);
+    try {
+      const res = await listTasks({
+        q: query,
+        status: statuses,
+        priority: priorities,
+        category_id: categoryId || undefined,
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        recruit_id: selectedRecruit?.id,
+        page,
+        size,
+      });
+      setTasks(res.content);
+      setTotalElements(res.totalElements);
+      setTotalPages(res.totalPages);
+    } catch (err) {
+      setPageError(extractErrorMessage(err, 'Failed to load onboarding tasks.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, page, size]);
+
+  useEffect(() => {
+    void loadTasks();
+  }, [loadTasks]);
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    setPageError(null);
+    try {
+      await downloadTasksCsv({
+        q: query,
+        status: statuses,
+        priority: priorities,
+        category_id: categoryId || undefined,
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        recruit_id: selectedRecruit?.id,
+      });
+    } catch (err) {
+      setPageError(extractErrorMessage(err, 'Failed to export tasks CSV.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const openCreateModal = () => {
+    setNewDate(new Date().toISOString().slice(0, 10));
+    setNewTitle('');
+    setNewDescription('');
+    setNewCategoryId(categories[0]?.id ?? '');
+    setNewPriority('MEDIUM');
+    setCreateError(null);
+    setCreateOpen(true);
+  };
+
+  const handleCreate = async (initialStatus: 'DRAFT' | 'TODO') => {
+    if (!newDate) {
+      setCreateError('Entry date is required.');
+      return;
+    }
+    if (!newTitle.trim()) {
+      setCreateError('Task title is required.');
+      return;
+    }
+    if (!newDescription.trim()) {
+      setCreateError('Task description is required.');
+      return;
+    }
+    if (!newCategoryId) {
+      setCreateError('Please select a task category.');
+      return;
+    }
+    setCreating(true);
+    setCreateError(null);
+    try {
+      await createTask({
+        entryDate: newDate,
+        title: newTitle.trim(),
+        description: newDescription.trim(),
+        categoryId: newCategoryId,
+        priority: newPriority,
+        initialStatus,
+      });
+      setCreateOpen(false);
+      setPage(0);
+      await loadTasks();
+    } catch (err) {
+      setCreateError(extractErrorMessage(err, 'Failed to create task.'));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <Box>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'flex-start', sm: 'center' }}
+        spacing={1.5}
+        sx={{ mb: 2 }}
+      >
+        <Box>
+          <Typography variant="h5" fontWeight={700}>
+            Task Log
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {isRecruit
+              ? 'Track your onboarding tasks from draft to completion.'
+              : 'Review published onboarding tasks across your assigned recruits.'}
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1}>
+          <Button
+            variant="outlined"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportCsv}
+            disabled={exporting}
+          >
+            {exporting ? 'Exporting...' : 'Export CSV'}
+          </Button>
+          {isRecruit && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateModal}>
+              New Task
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+
+      <Paper sx={{ p: 2, mb: 2 }}>
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+          <TextField
+            size="small"
+            label="Search"
+            placeholder={showRecruitColumn ? 'Title, description, recruit...' : 'Title or description'}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(0);
+            }}
+            sx={{ width: 220 }}
+          />
+          {showRecruitColumn && (
+            <RecruitAutocomplete
+              value={selectedRecruit}
+              onChange={(val) => {
+                setSelectedRecruit(val);
+                setPage(0);
+              }}
+            />
+          )}
+          <FormControl size="small" sx={{ minWidth: 165 }}>
+            <InputLabel id="task-category-filter-label">Category</InputLabel>
+            <Select
+              labelId="task-category-filter-label"
+              label="Category"
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setPage(0);
+              }}
+            >
+              <MenuItem value="">All Categories</MenuItem>
+              {categories.map((c) => (
+                <MenuItem key={c.id} value={c.id}>
+                  {c.name}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <TextField
+            size="small"
+            type="date"
+            label="From"
+            value={fromDate}
+            onChange={(e) => {
+              setFromDate(e.target.value);
+              setPage(0);
+            }}
+            slotProps={{ inputLabel: { shrink: true } }}
+            sx={{ width: 150 }}
+          />
+          <TextField
+            size="small"
+            type="date"
+            label="To"
+            value={toDate}
+            onChange={(e) => {
+              setToDate(e.target.value);
+              setPage(0);
+            }}
+            slotProps={{ inputLabel: { shrink: true } }}
+            sx={{ width: 150 }}
+          />
+          <MultiToggleFilter
+            label="Status"
+            options={statusOptions}
+            selected={statuses}
+            onChange={(next) => {
+              setStatuses(next);
+              setPage(0);
+            }}
+          />
+          <MultiToggleFilter
+            label="Priority"
+            options={PRIORITY_OPTIONS}
+            selected={priorities}
+            onChange={(next) => {
+              setPriorities(next);
+              setPage(0);
+            }}
+          />
+        </Stack>
+      </Paper>
+
+      {pageError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {pageError}
+        </Alert>
+      )}
+
+      <Paper>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                {showRecruitColumn && <TableCell>Recruit</TableCell>}
+                <TableCell>Title</TableCell>
+                <TableCell>Category</TableCell>
+                <TableCell>Priority</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Description</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {loading && tasks.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={showRecruitColumn ? 7 : 6} align="center" sx={{ py: 4 }}>
+                    Loading tasks...
+                  </TableCell>
+                </TableRow>
+              ) : tasks.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={showRecruitColumn ? 7 : 6} align="center" sx={{ py: 4 }}>
+                    No tasks match the selected filters.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                tasks.map((task) => (
+                  <TableRow key={task.id} hover>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.entryDate}</TableCell>
+                    {showRecruitColumn && (
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.ownerName}</TableCell>
+                    )}
+                    <TableCell>
+                      <Link
+                        component={RouterLink}
+                        to={`/tasks/${task.id}`}
+                        underline="hover"
+                        fontWeight={600}
+                      >
+                        {task.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.categoryName}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={formatTaskPriority(task.priority)}
+                        color={taskPriorityColor(task.priority)}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={formatTaskStatus(task.status)}
+                        color={taskStatusColor(task.status)}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ maxWidth: 280 }}>
+                      <Tooltip title={task.description} arrow placement="top-start">
+                        <Typography variant="body2" noWrap>
+                          {task.description}
+                        </Typography>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+        <TablePaginationBar
+          page={page}
+          size={size}
+          totalElements={totalElements}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          onSizeChange={(nextSize) => {
+            setSize(nextSize);
+            setPage(0);
+          }}
+        />
+      </Paper>
+
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>New Onboarding Task</DialogTitle>
+        <DialogContent>
+          {createError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {createError}
+            </Alert>
+          )}
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              label="Entry Date"
+              type="date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              fullWidth
+              required
+            />
+            <TextField
+              label="Title"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              slotProps={{ htmlInput: { maxLength: 200 } }}
+              fullWidth
+              required
+            />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <FormControl fullWidth required>
+                <InputLabel id="new-task-category-label">Category</InputLabel>
+                <Select
+                  labelId="new-task-category-label"
+                  label="Category"
+                  value={newCategoryId}
+                  onChange={(e) => setNewCategoryId(e.target.value)}
+                >
+                  {categories.map((c) => (
+                    <MenuItem key={c.id} value={c.id}>
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <FormControl fullWidth required>
+                <InputLabel id="new-task-priority-label">Priority</InputLabel>
+                <Select
+                  labelId="new-task-priority-label"
+                  label="Priority"
+                  value={newPriority}
+                  onChange={(e) => setNewPriority(e.target.value as TaskPriority)}
+                >
+                  {PRIORITY_OPTIONS.map((p) => (
+                    <MenuItem key={p.value} value={p.value}>
+                      {p.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Stack>
+            <TextField
+              label="Description"
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              multiline
+              minRows={4}
+              slotProps={{ htmlInput: { maxLength: 4000 } }}
+              fullWidth
+              required
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCreateOpen(false)}>Cancel</Button>
+          <Button
+            variant="outlined"
+            onClick={() => void handleCreate('DRAFT')}
+            disabled={creating}
+          >
+            Save as Draft
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => void handleCreate('TODO')}
+            disabled={creating}
+          >
+            Publish to To Do
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}
