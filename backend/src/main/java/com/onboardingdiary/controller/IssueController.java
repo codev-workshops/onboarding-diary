@@ -4,10 +4,13 @@ import com.onboardingdiary.domain.IssueSeverity;
 import com.onboardingdiary.domain.IssueStatus;
 import com.onboardingdiary.dto.CreateIssueRequest;
 import com.onboardingdiary.dto.IssueResponse;
+import com.onboardingdiary.dto.LinkTaskRequest;
+import com.onboardingdiary.dto.LinkedRecordResponse;
 import com.onboardingdiary.dto.PageResponse;
 import com.onboardingdiary.dto.UpdateIssueRequest;
 import com.onboardingdiary.security.AuthenticatedUser;
 import com.onboardingdiary.service.IssueService;
+import com.onboardingdiary.service.TaskIssueLinkService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class IssueController {
 
     private final IssueService issueService;
+    private final TaskIssueLinkService linkService;
 
     @GetMapping
     public PageResponse<IssueResponse> listIssues(
@@ -115,5 +119,36 @@ public class IssueController {
             @PathVariable("id") UUID id
     ) {
         issueService.deleteIssue(currentUser, id);
+    }
+
+    @GetMapping("/{id}/tasks")
+    public List<LinkedRecordResponse> linkedTasks(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id
+    ) {
+        return linkService.tasksOfIssue(currentUser, id);
+    }
+
+    @PostMapping("/{id}/links")
+    @PreAuthorize("hasRole('RECRUIT')")
+    public IssueResponse linkTask(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody LinkTaskRequest request
+    ) {
+        linkService.linkFromIssue(currentUser, id, request);
+        return issueService.getIssue(currentUser, id);
+    }
+
+    @DeleteMapping("/{id}/links/{taskId}")
+    @PreAuthorize("hasRole('RECRUIT')")
+    public IssueResponse unlinkTask(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable("id") UUID id,
+            @PathVariable("taskId") UUID taskId,
+            @RequestParam("version") Long version
+    ) {
+        linkService.unlinkFromIssue(currentUser, id, taskId, version);
+        return issueService.getIssue(currentUser, id);
     }
 }

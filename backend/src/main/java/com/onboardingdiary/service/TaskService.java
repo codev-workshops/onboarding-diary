@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
@@ -18,6 +19,7 @@ import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.export.TaskCsvExporter;
 import com.onboardingdiary.repository.TaskCategoryRepository;
+import com.onboardingdiary.repository.TaskIssueLinkRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
@@ -59,6 +61,8 @@ public class TaskService {
     private final TaskCsvExporter taskCsvExporter;
     private final EntityManager entityManager;
     private final TaskPermissionPolicy permissionPolicy;
+    private final TaskBlockingService blockingService;
+    private final TaskIssueLinkRepository linkRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -133,8 +137,14 @@ public class TaskService {
 
     @Transactional(rollbackFor = Exception.class)
     public TaskResponse createTask(AuthenticatedUser currentUser, CreateTaskRequest request) {
+        if (currentUser.role() == UserRole.MANAGER) {
+            return createManagerTask(currentUser, request);
+        }
         if (currentUser.role() != UserRole.RECRUIT) {
-            throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can create onboarding tasks.");
+            throw new ForbiddenException("TASK_CREATE_NOT_ALLOWED", "Only recruits and managers can create onboarding tasks.");
+        }
+        if (request.assigneeId() != null && !request.assigneeId().equals(currentUser.id())) {
+            throw new BadRequestException("INVALID_ASSIGNEE", "Recruits can only create tasks for themselves.");
         }
         TaskStatus initialStatus = request.initialStatus() == null ? TaskStatus.DRAFT : request.initialStatus();
         if (initialStatus != TaskStatus.DRAFT && initialStatus != TaskStatus.TODO) {
@@ -146,11 +156,39 @@ public class TaskService {
 
         User recruit = userRepository.findWithRelationsById(currentUser.id())
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        TaskCategory category = selectableCategory(request.categoryId(), recruit);
+        return toResponse(saveNewTask(recruit, recruit, request, initialStatus));
+    }
+
+    /** US-58: published To Do task for one of the Manager's own active recruits. */
+    private TaskResponse createManagerTask(AuthenticatedUser currentUser, CreateTaskRequest request) {
+        if (request.initialStatus() != null && request.initialStatus() != TaskStatus.TODO) {
+            throw new BadRequestException("INVALID_INITIAL_STATUS", "Manager-assigned tasks start in To Do status.");
+        }
+        if (request.assigneeId() == null) {
+            throw new BadRequestException("ASSIGNEE_REQUIRED", "Choose the recruit this task is assigned to.");
+        }
+        User manager = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
+        User assignee = userRepository.findWithRelationsById(request.assigneeId())
+                .orElseThrow(() -> new BadRequestException("INVALID_ASSIGNEE", "Assignee must be one of your recruits."));
+        // Same lock order as manager handover (manager, then recruit) so the stamp cannot go stale.
+        entityManager.lock(manager, LockModeType.PESSIMISTIC_READ);
+        entityManager.refresh(assignee, LockModeType.PESSIMISTIC_WRITE);
+        if (assignee.getRole() != UserRole.RECRUIT
+                || assignee.getAccountStatus() != AccountStatus.ACTIVE
+                || assignee.getManager() == null
+                || !assignee.getManager().getId().equals(manager.getId())) {
+            throw new BadRequestException("INVALID_ASSIGNEE", "Assignee must be one of your active recruits.");
+        }
+        return toResponse(saveNewTask(manager, assignee, request, TaskStatus.TODO));
+    }
+
+    private Task saveNewTask(User creator, User assignee, CreateTaskRequest request, TaskStatus initialStatus) {
+        TaskCategory category = selectableCategory(request.categoryId(), assignee);
 
         Task task = new Task();
-        task.setCreator(recruit);
-        task.setAssignee(recruit);
+        task.setCreator(creator);
+        task.setAssignee(assignee);
         task.setEntryDate(request.entryDate());
         task.setTitle(request.title().trim());
         task.setDescription(request.description().trim());
@@ -159,23 +197,24 @@ public class TaskService {
         task.setStatus(initialStatus);
 
         if (initialStatus.isPublished()) {
-            task.setDepartment(recruit.getDepartment());
-            task.setManager(recruit.getManager());
+            task.setDepartment(assignee.getDepartment());
+            task.setManager(assignee.getManager());
         }
-
-        Task saved = taskRepository.saveAndFlush(task);
-        return toResponse(saved);
+        return taskRepository.saveAndFlush(task);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public TaskResponse updateTask(AuthenticatedUser currentUser, UUID taskId, UpdateTaskRequest request) {
-        if (currentUser.role() != UserRole.RECRUIT) {
-            throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can modify onboarding tasks.");
+        if (currentUser.role() != UserRole.RECRUIT && currentUser.role() != UserRole.MANAGER) {
+            throw new ForbiddenException("TASK_UPDATE_NOT_ALLOWED", "Only recruits and managers can modify onboarding tasks.");
         }
         Task task = taskRepository.findWithRelationsById(taskId)
                 .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
-        if (!permissionPolicy.canView(currentUser, task) || !permissionPolicy.canChangeStatus(currentUser, task)) {
+        if (!permissionPolicy.canView(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
+        }
+        if (!permissionPolicy.canChangeStatus(currentUser, task) && !permissionPolicy.canEditDetails(currentUser, task)) {
+            throw new ForbiddenException("TASK_UPDATE_NOT_ALLOWED", "You cannot modify this task.");
         }
         if (task.getStatus().isTerminal()) {
             throw new ConflictException(
@@ -192,6 +231,10 @@ public class TaskService {
 
         if (changesDetails(task, request) && !permissionPolicy.canEditDetails(currentUser, task)) {
             throw new ForbiddenException("TASK_FIELD_NOT_EDITABLE", "Only the task creator can edit its details.");
+        }
+        boolean changesStatus = request.status() != null && request.status() != task.getStatus();
+        if (changesStatus && !permissionPolicy.canChangeStatus(currentUser, task)) {
+            throw new ForbiddenException("TASK_STATUS_NOT_EDITABLE", "Only the assigned recruit can change the task status.");
         }
         if (request.entryDate() != null) {
             task.setEntryDate(request.entryDate());
@@ -217,9 +260,15 @@ public class TaskService {
         if (request.priority() != null) {
             task.setPriority(request.priority());
         }
-        if (request.status() != null && request.status() != task.getStatus()) {
+        if (changesStatus) {
             TaskStatus currentStatus = task.getStatus();
             TaskStatus targetStatus = request.status();
+            if (targetStatus == TaskStatus.BLOCKED) {
+                throw new ConflictException(
+                        "BLOCKED_REQUIRES_OPEN_ISSUE",
+                        "A task is blocked by linking an open issue to it."
+                );
+            }
             if (!currentStatus.canTransitionTo(targetStatus)) {
                 throw new ConflictException(
                         "INVALID_STATE_TRANSITION",
@@ -232,6 +281,10 @@ public class TaskService {
                         .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
                 task.setDepartment(assignee.getDepartment());
                 task.setManager(assignee.getManager());
+                // ADR-29: lock linked issues, then the task, then decide To Do vs Blocked.
+                blockingService.lockLinkedIssues(task.getId());
+                blockingService.lockTask(task.getId());
+                targetStatus = blockingService.publishedStatus(task.getId());
             }
             task.setStatus(targetStatus);
         }
@@ -242,15 +295,25 @@ public class TaskService {
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteTask(AuthenticatedUser currentUser, UUID taskId) {
-        if (currentUser.role() != UserRole.RECRUIT) {
-            throw new ForbiddenException("RECRUIT_ONLY", "Only recruits can delete onboarding tasks.");
+        if (currentUser.role() != UserRole.RECRUIT && currentUser.role() != UserRole.MANAGER) {
+            throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "Only recruits and managers can delete onboarding tasks.");
         }
         Task task = taskRepository.findWithRelationsById(taskId)
                 .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
-        if (!permissionPolicy.canView(currentUser, task) || !permissionPolicy.canDelete(currentUser, task)) {
+        if (!permissionPolicy.canView(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
         }
-        if (task.getStatus() != TaskStatus.DRAFT) {
+        if (!permissionPolicy.canDelete(currentUser, task)) {
+            throw new ForbiddenException("TASK_DELETE_NOT_ALLOWED", "You cannot delete this task.");
+        }
+        if (TaskPermissionPolicy.isManagerAssigned(task)) {
+            if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)) {
+                throw new ConflictException(
+                        "DELETE_NOT_ALLOWED",
+                        "Only untouched To Do tasks without links can be deleted."
+                );
+            }
+        } else if (task.getStatus() != TaskStatus.DRAFT) {
             throw new ConflictException(
                     "DELETE_NOT_ALLOWED",
                     "Only draft tasks can be deleted."
@@ -379,6 +442,7 @@ public class TaskService {
             case DRAFT -> "Draft";
             case TODO -> "To Do";
             case IN_PROGRESS -> "In Progress";
+            case BLOCKED -> "Blocked";
             case COMPLETED -> "Completed";
         };
     }

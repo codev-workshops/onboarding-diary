@@ -4,6 +4,7 @@ import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.domain.User;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -23,6 +25,11 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
 
     @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
     Optional<Task> findWithRelationsById(UUID id);
+
+    /** Locks tasks in id order (ADR-29: issue first, then tasks by id). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Task t where t.id in :ids order by t.id")
+    List<Task> findAllByIdForUpdate(@Param("ids") Collection<UUID> ids);
 
     @Override
     @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})

@@ -4,6 +4,7 @@ import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueStatus;
 import com.onboardingdiary.domain.User;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -23,6 +25,10 @@ public interface IssueRepository extends JpaRepository<Issue, UUID>, JpaSpecific
 
     @EntityGraph(attributePaths = {"owner", "department", "manager"})
     Optional<Issue> findWithRelationsById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Issue i where i.id = :id")
+    Optional<Issue> findByIdForUpdate(@Param("id") UUID id);
 
     @Override
     @EntityGraph(attributePaths = {"owner", "department", "manager"})
