@@ -99,8 +99,8 @@ export function FeedbackDetailPage() {
 
   const handleSave = async () => {
     if (!item) return;
-    if (!subject.trim() || !details.trim()) {
-      setError('Subject and details are required.');
+    if (!entryDate || !subject.trim() || !details.trim()) {
+      setError('Entry date, subject, and details are required.');
       return;
     }
     setSaving(true);
@@ -126,6 +126,10 @@ export function FeedbackDetailPage() {
 
   const handleSubmit = async () => {
     if (!item) return;
+    if (!entryDate || !subject.trim() || !details.trim()) {
+      setError('Entry date, subject, and details are required.');
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -158,8 +162,8 @@ export function FeedbackDetailPage() {
       type !== item.type ||
       trimmedDetails !== item.details;
 
-    if (hasUnsavedChanges && (!trimmedSubject || !trimmedDetails)) {
-      setError('Subject and details are required.');
+    if (hasUnsavedChanges && (!entryDate || !trimmedSubject || !trimmedDetails)) {
+      setError('Entry date, subject, and details are required.');
       return;
     }
 
