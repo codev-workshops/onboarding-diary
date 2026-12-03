@@ -534,13 +534,15 @@ Every error response uses one consistent JSON shape:
 - **Backend:** **JUnit 5** + **Mockito** + **AssertJ** (unit tests), **`@WebMvcTest` + `MockMvc`** (controller/security/validation slices), **`@DataJpaTest`** (repository & JPA `Specification` queries on in-memory H2), **`@SpringBootTest`** (end-to-end API & transaction tests on in-memory H2), and **JaCoCo** for coverage reporting.
 - **Frontend:** **Vitest** + **React Testing Library** (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`) + **MSW (Mock Service Worker)** for deterministic API mocking.
 
-### 12.2 Critical Invariant Test Matrix
-Every PR during implementation must keep automated tests green for:
-1. **Privacy isolation:** `DRAFT` / `PRIVATE` records never appear in Manager/Admin list, detail (`404`), dashboard, or CSV export responses.
-2. **JWT & `tokens_valid_after` revocation:** Revoking sessions, changing password, logging out, or disabling an account immediately rejects previously valid tokens.
-3. **State machines:** Every allowed transition succeeds; every disallowed transition, terminal edit, and published/shared delete returns `409 Conflict`.
-4. **Manager lifecycle & handover atomicity:** Least-reports auto-assignment, first-manager auto-claim of `manager_id IS NULL` recruits/records, `transfer_open_items` toggle, Manager disable handover (moving active recruits + non-closed records while preserving closed/completed history), and Last-Admin guard.
-5. **Export integrity:** Valid CSV generation, date-range validation, and CSV formula-injection neutralization.
+### 12.2 Comprehensive Test Coverage Policy & Critical Invariant Matrix
+Automated tests (unit, slice, and integration on backend; component, form, guard, and MSW-backed flow tests on frontend) **must be generated for every requirement (`US-01`–`US-28`), edge case, guard condition, and invalid-input path**, including:
+1. **All functional requirements & happy paths:** Every V1 user story, CRUD flow, filter combination, Dashboard aggregation (priority & severity counts, completion %, recent entries), and CSV report export.
+2. **Invalid data & boundary inputs:** Blank/whitespace-only required text fields, max-length overflows, malformed emails, weak/identical passwords, invalid UUIDs/enums, `date_from > date_to`, >20 note tags or >30-char tags, tag deduplication/lowercasing, and missing `resolution_notes` when resolving an Issue.
+3. **Guard conditions & authorization:** `PENDING` lockout on non-account endpoints, `DISABLED` account rejection, cross-user ownership checks, Last-Admin demote/disable guard, and `DRAFT`/`PRIVATE` privacy isolation across list, detail (`404`), dashboard, and CSV export.
+4. **JWT & `tokens_valid_after` revocation:** User-triggered session revocation, password change, logout, and Admin disablement immediately rejecting prior tokens (including same-second millisecond-precision edge cases).
+5. **State machines & optimistic locking:** Every allowed transition succeeds; every disallowed transition, terminal-state edit, published/shared delete, and stale/missing `version` on `PATCH` returns `409 Conflict` with a human-readable `error.message` and rolls back the transaction.
+6. **Manager lifecycle & transactional rollback atomicity:** Least-reports auto-assignment, first-manager auto-claim of `manager_id IS NULL` recruits/records, `transfer_open_items` toggle, Manager disable handover (moving active recruits + non-closed records while preserving closed/completed history), and verified DB rollback when any exception occurs mid-transaction.
+7. **Export integrity:** Valid CSV generation matching UI table columns, date-range validation, and CSV formula-injection neutralization (`=`, `+`, `-`, `@`, `\t`, `\r`).
 
 ---
 
