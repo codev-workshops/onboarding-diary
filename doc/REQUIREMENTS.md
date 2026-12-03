@@ -138,9 +138,12 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - `department_id` / `manager_id` (system-managed; `NULL` while `DRAFT`, stamped on transition out of `DRAFT`)
 - **State Machine & Visibility:**
   - Initial state: `DRAFT` (private to Recruit).
-  - Allowed transitions from `DRAFT`: `OPEN`, `IN_PROGRESS`, `RESOLVED` (stamps `department_id` & `manager_id`; `RESOLVED` requires `resolution_notes`).
-  - Allowed transitions among published states (`OPEN`, `IN_PROGRESS`, `RESOLVED`): freely changeable (e.g., reopening a `RESOLVED` issue to `OPEN`/`IN_PROGRESS` is allowed; moving to `RESOLVED` always validates non-empty `resolution_notes`).
-  - **Forbidden transition:** Any published state → `DRAFT` (HTTP `409 Conflict`).
+  - Allowed directed transitions:
+    - `DRAFT` → `OPEN` *(publishes the issue and stamps `department_id` & `manager_id`)*
+    - `OPEN` → `IN_PROGRESS`, `RESOLVED` *(moving to `RESOLVED` requires non-empty `resolution_notes`)*
+    - `IN_PROGRESS` → `RESOLVED` *(requires non-empty `resolution_notes`)*
+    - `RESOLVED` → *(terminal / closed — read-only/frozen, no further transitions or edits)*
+  - **Forbidden transitions:** Any transition not listed above (e.g., reverting to `DRAFT`, moving `IN_PROGRESS` → `OPEN`, or reopening/editing `RESOLVED`) returns HTTP `409 Conflict`.
 - **Delete rule:** Recruit can delete their own issues **only while `status == DRAFT`** (HTTP `409 Conflict` once published).
 - **Filters:** `status`, `severity` (plus `date_from` / `date_to`, and `recruit_id` for Manager/Admin).
 
@@ -220,12 +223,12 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 ### Epic 4 — Issue Log
 
-- **US-13 (Create & Publish Issue):** As a Recruit, I can log an issue or blocker in `DRAFT` or directly as `OPEN`/`IN_PROGRESS`/`RESOLVED` with date, title, description, severity, status, and optional resolution notes.
-  - *AC:* Publishing stamps `department_id` and `manager_id`; cannot revert to `DRAFT`.
-- **US-14 (Resolve Issue):** As a Recruit, when I mark an issue `RESOLVED`, I must provide `resolution_notes`.
-  - *AC:* Submitting `status = RESOLVED` with blank/missing `resolution_notes` returns `400`/`422` validation error.
-- **US-15 (Edit & Delete Draft Issue):** As a Recruit, I can edit my own issues and delete them only while in `DRAFT`.
-  - *AC:* Attempting to delete a published issue returns `409 Conflict`.
+- **US-13 (Create & Publish Issue):** As a Recruit, I can log an issue or blocker (defaulting to `DRAFT`, or created directly as `OPEN`) with date, title, description, severity, status, and optional resolution notes.
+  - *AC:* If created in `DRAFT`, `manager_id` is `NULL`; moving `DRAFT` → `OPEN` (or creating directly as `OPEN`) stamps `department_id` and `manager_id`; cannot revert to `DRAFT`.
+- **US-14 (Resolve Issue):** As a Recruit, I can move an `OPEN` or `IN_PROGRESS` issue to `RESOLVED` by providing non-empty `resolution_notes`.
+  - *AC:* Submitting `status = RESOLVED` with blank/missing `resolution_notes` returns `400`/`422` validation error; once `RESOLVED`, the issue is terminal/read-only (reopening or editing returns `409 Conflict`).
+- **US-15 (Edit & Delete Draft Issue):** As a Recruit, I can edit my non-resolved issues (`DRAFT`, `OPEN`, `IN_PROGRESS`) and delete them only while in `DRAFT`.
+  - *AC:* Attempting to delete a published issue or edit a `RESOLVED` issue returns `409 Conflict`.
 - **US-16 (Filter & View Issues):** As a Recruit, Manager, or Admin, I can filter issues by `status` and `severity` (scoped to own / assigned published / all published).
 
 ### Epic 5 — Feedback Notes
@@ -318,7 +321,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `GET /api/issues?status=&severity=&date_from=&date_to=&recruit_id=`
 - `POST /api/issues` (`RECRUIT` only)
 - `GET /api/issues/{id}`
-- `PATCH /api/issues/{id}` (`RECRUIT` owner only; enforces `resolution_notes` on `RESOLVED`; rejects published → `DRAFT` with `409`)
+- `PATCH /api/issues/{id}` (`RECRUIT` owner only; enforces directed Issue state machine, requires `resolution_notes` on `RESOLVED`, and rejects edits/transitions on `RESOLVED` with `409`)
 - `DELETE /api/issues/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if published)
 
 ### Feedback Notes
