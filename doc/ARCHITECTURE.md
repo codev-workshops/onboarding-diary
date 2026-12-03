@@ -2,7 +2,8 @@
 
 **Status:** Approved (Finalized for UX & Development)  
 **Requirements Baseline:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md)  
-**Original Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)
+**Original Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
+**V2 Refinement:** Section 15 holds the V2 architecture for allowed signup domains and TOTP 2FA (Draft — under refinement).
 
 ---
 
@@ -218,7 +219,7 @@ erDiagram
         varchar email UK
         varchar password_hash
         varchar name
-        varchar role "PENDING|RECRUIT|MANAGER|ADMIN"
+        varchar role "PENDING|RECRUIT|MANAGER|ADMIN (V2: +EMAIL_VERIFICATION)"
         varchar account_status "ACTIVE|DISABLED"
         uuid department_id FK "nullable while PENDING"
         uuid manager_id FK "nullable"
@@ -469,6 +470,7 @@ All multi-entity Admin operations execute inside a single ACID database transact
   - `APP_JWT_EXPIRATION_MS` (`app.jwt.expiration-ms`) — Default `86400000` (24h).
   - `APP_BOOTSTRAP_ADMIN_EMAIL` (`app.bootstrap.admin.email`) — Default `admin@onboardingdiary.local` in `dev`; configurable via env var.
   - `APP_BOOTSTRAP_ADMIN_PASSWORD` (`app.bootstrap.admin.password`) — Default `Admin123!` in `dev` (BCrypt-hashed on first startup if the bootstrap Admin does not yet exist); **required** via environment variable in non-`dev` profiles.
+  - V2 signup-domain and TOTP settings: see Section 15.8.
 
 ### 9.1.1 Pagination, Multi-Value Filtering & Search Contract (Controllers, Services, Repositories)
 - **End-to-End Pagination:** Every list/table endpoint (`GET /api/tasks`, `GET /api/issues`, `GET /api/feedback`, `GET /api/notes`, `GET /api/admin/users`) supports Spring Data `Pageable` across Controller → Service → `JpaSpecificationExecutor` Repository (`findAll(Specification<T>, Pageable)`):
@@ -578,10 +580,11 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 
 | Future Scope | How V1 Architecture Accommodates It Cleanly |
 |---|---|
-| **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks. No existing table rewrites. |
-| **V2: Self-Signup Toggle, Allowed Email Domains & Email Verification** | Add `system_settings` key-value table checked in `AuthService.signup()` + optional `email_verified` column & Spring Mail adapter. |
-| **V2: TOTP 2FA (Multi-Device + Recovery Codes)** | Add `user_totp_devices` and `user_recovery_codes` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract. |
-| **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); simply populate and filter by user's department. |
+| **V2: Task ↔ Issue M:N Linking & `BLOCKED` State** | Add Liquibase changeset creating `task_issue_links(task_id, issue_id)` + add `BLOCKED` to `TaskStatus` transition map + link/unlink service hooks (Section 20). |
+| **V2: Self-Signup Toggle & Email Verification** | Email verification is refined in Section 16: configuration-driven (no `system_settings` table), `EMAIL_VERIFICATION` role value, `email_verifications` and `admin_notifications` tables, and a Spring Mail adapter. The self-signup toggle remains a backlog item. |
+| **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
+| **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
+| **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); Admin CRUD, deactivation, and selectable-category rules are specified in Section 19. |
 | **V2: Dashboard Tag Cloud & Multi-Tag Filtering** | Normalized `note_tags(note_id, tag)` with index on `tag` directly supports `GROUP BY tag` frequency queries scoped by `AccessScopeResolver`. |
 | **V2: Comments, Audit Log & Additional Reports** | Modular `report/` writer registry and UUID PKs allow adding new report types, `comments`, and `audit_events` tables cleanly. |
 | **V3: Voluntary Recruit/Manager Department Transfers** | Record-level `department_id` and `manager_id` stamping on all published/shared records is already in place from V1, keeping historical ownership and reporting intact. |
@@ -594,3 +597,517 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 - **Caching Policy (No Redis / External Cache):** No Redis or external cache service is used in V1. Spring Boot's built-in in-process caching (`@EnableCaching` / `@Cacheable`) is applied only where it improves performance without risking stale data — primarily read-only master data (`departments`, `task_categories`, with `@CacheEvict` hooks when V2 adds Admin CRUD). Mutable user security fields (`account_status`, `tokens_valid_after`, `role`) and diary entries remain DB-authoritative.
 - **Tradeoff — DB lookup per authenticated request:** Validating `account_status` and `tokens_valid_after` against the database on every request adds one indexed PK lookup (`users.id`) per API call. At onboarding-diary scale this takes <1 ms and completely eliminates stale-token risk and Redis infrastructure.
 - **Tradeoff — H2 file database in `dev`:** H2 is single-process and unsuitable for multi-instance production deployments. It is used strictly to minimize resource consumption for this exercise; switching to PostgreSQL or MariaDB is a configuration-only profile swap.
+
+---
+
+## 15. V2 Architecture — Allowed Signup Domains & TOTP Two-Factor Authentication
+
+**Status:** Draft — under refinement for V2. Implements `doc/REQUIREMENTS.md` Section 11 (US-29 – US-39).
+
+### 15.1 Architecture Decisions (V2)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-11** | **Security policies are deployment configuration, not Admin settings** | Single-tenant system: per-role TOTP policies, issuer title, and allowed signup domains are bound once at startup from a validated `@ConfigurationProperties("app.security")` class. No `system_settings` table or Admin settings UI is needed. Changing a value requires a restart; invalid values fail startup. |
+| **ADR-12** | **DB-backed login challenges; JWT issued only after the second factor** | A correct password with TOTP required returns an opaque, single-use challenge token (256-bit random, stored only as a SHA-256 hash in `mfa_challenges`) carrying expiry and failed-attempt counters. No Redis is introduced (ADR-10), and the `JwtAuthenticationFilter` contract is unchanged because a JWT never exists before both factors succeed. |
+| **ADR-13** | **One authenticator per user; secrets encrypted, recovery codes hashed** | One `user_totp` row per user keeps enrollment, change-device, and reset logic simple. TOTP secrets must be recoverable to verify codes, so they are encrypted with AES-256-GCM using `APP_SECURITY_TOTP_ENCRYPTION_KEY`; recovery codes are only compared, so they are BCrypt-hashed like passwords. |
+| **ADR-14** | **Enforcement at signup/login only** | Effective policy is computed per request for display and step-up, but mandatory enrollment is enforced only when a session is created. Role or configuration changes never revoke sessions on their own; the policy applies at each user's next login. |
+
+### 15.2 Components (Package-by-Layer)
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `config/` | `SecurityPolicyProperties` | `@Validated` binding of `app.security.signup.*` and `app.security.totp.*`; normalizes domains (trim, lowercase, drop empties) and rejects `*`, `@`, whitespace, unknown policy values, blank issuer, or a missing/invalid encryption key in `postgres`/`mariadb` profiles. |
+| `config/` | `TotpResetRunner` | `ApplicationRunner` for `APP_SECURITY_TOTP_RESET_EMAIL`: deletes the user's `user_totp` and `user_recovery_codes` rows, bumps `tokens_valid_after`, logs `WARN`; logs a warning and continues if the email is unknown. |
+| `security/` | `TotpPolicyResolver` | Computes the effective policy for a user (Section 15.4). |
+| `security/` | `TotpCodeVerifier` | RFC 6238 generation/verification (SHA-1, 6 digits, 30 s, ±1 step) via a maintained library (e.g. `dev.samstevens.totp`); returns the matched time step for replay protection. |
+| `security/` | `SecretCipher` | AES-256-GCM encrypt/decrypt of TOTP secrets with a random 96-bit IV per value (`base64(iv ‖ ciphertext ‖ tag)`). |
+| `service/` | `AuthService` (extended) | Signup domain check (before duplicate-email check), login result `AUTHENTICATED` / `TOTP_REQUIRED` / `ENROLLMENT_REQUIRED`, second-step verify and forced-enrollment flows. |
+| `service/` | `MfaChallengeService` | Issues, validates, counts failures on, and consumes login challenges; purges expired rows (hourly `@Scheduled` job). |
+| `service/` | `TwoFactorService` | Account enrollment, device change, unenroll, recovery-code regeneration, and the shared step-up check used by `AccountService.changePassword` and Admin re-authentication. |
+| `service/` | `RecoveryCodeService` | Generates 10 codes (`XXXXX-XXXXX`, Crockford Base32, ~50 bits each), BCrypt-hashes them, verifies and marks a code used. |
+| `service/` | `AdminUserService` (extended) | `resetTwoFactor(targetId, adminVerification)`. |
+| `controller/` | `AuthController` (extended), `AccountTwoFactorController`, `AdminUserController` (extended) | HTTP binding for the endpoints in `doc/REQUIREMENTS.md` Section 11.5. |
+| Frontend `features/auth/` | `TotpVerifyStep`, `ForcedEnrollmentPage` (`/login/enroll`) | Second login step and forced enrollment; challenge token kept in memory only (never `localStorage`). |
+| Frontend `features/account/` | `TwoFactorCard`, `EnrollTotpDialog`, `ChangeDeviceDialog`, `RecoveryCodesDialog` | Account page 2FA management; QR rendered client-side from `otpauth_uri` (e.g. `qrcode.react`) with the manual key shown beside it. |
+| Frontend `features/admin/` | `ResetTwoFactorDialog` | Confirmation with Admin re-authentication field (code / recovery code / password, based on the Admin's own enrollment). |
+| Frontend `components/` | `VerificationCodeField` | Shared 6-digit code input with **Use a recovery code** toggle. |
+
+### 15.3 Data Model (Liquibase `009-create-two-factor.yaml`)
+
+No existing table changes. Three new tables, all portable YAML (ADR-03) with UUID keys (ADR-04):
+
+```mermaid
+erDiagram
+    USERS ||--o| USER_TOTP : "enrolls (0..1)"
+    USERS ||--o{ USER_RECOVERY_CODES : "holds"
+    USERS ||--o{ MFA_CHALLENGES : "signs in via"
+
+    USER_TOTP {
+        uuid id PK
+        uuid user_id FK,UK
+        varchar secret_encrypted "AES-256-GCM"
+        timestamp enrolled_at
+        bigint last_used_step "replay protection"
+        varchar pending_secret_encrypted "nullable: device-change / account enrollment setup"
+        timestamp pending_expires_at "nullable: setup expires after 10 min"
+        int step_up_failures "consecutive failures on authenticated actions"
+        bigint version "JPA @Version"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    USER_RECOVERY_CODES {
+        uuid id PK
+        uuid user_id FK
+        varchar code_hash "BCrypt"
+        timestamp used_at "nullable"
+        timestamp created_at
+    }
+
+    MFA_CHALLENGES {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash UK "SHA-256 of challenge token"
+        varchar purpose "LOGIN_VERIFY|FORCED_ENROLLMENT|PASSWORD_CHANGE (Section 17)"
+        varchar pending_secret_encrypted "nullable: forced enrollment setup"
+        int failed_attempts
+        timestamp expires_at
+        timestamp consumed_at "nullable"
+        timestamp created_at
+    }
+```
+
+- **Account enrollment before confirmation:** For a user without an enrollment, `enrollment/start` creates a `user_totp` row with only `pending_secret_encrypted` set (`secret_encrypted` and `enrolled_at` null); "enrolled" means `enrolled_at IS NOT NULL`. Confirm moves the pending secret into `secret_encrypted`.
+- **Indexes:** `user_totp.user_id` (unique), `user_recovery_codes.user_id`, `mfa_challenges.token_hash` (unique), `mfa_challenges.expires_at` (purge).
+- **Cascade:** Rows are deleted with the user (`onDelete: CASCADE` in the changeset); V1 has no user deletion, so this only matters for future use.
+
+### 15.4 Effective Policy Resolution
+
+```text
+effectivePolicy(user):
+  ADMIN   -> props.totp.policy.admin
+  MANAGER -> props.totp.policy.manager
+  RECRUIT -> props.totp.policy.recruit
+  PENDING -> OPTIONAL      if all three == OPTIONAL
+             MANDATORY     if all three == MANDATORY
+             NOT_AVAILABLE otherwise
+active(user) = enrolled(user) && effectivePolicy(user) != NOT_AVAILABLE   // dormant enrollments are ignored
+```
+
+### 15.5 Login & Signup Sequence
+
+```mermaid
+sequenceDiagram
+    participant C as Client (React)
+    participant A as AuthController / AuthService
+    participant M as MfaChallengeService
+    participant T as TwoFactorService
+    participant J as JwtService
+
+    C->>A: POST /api/auth/login (email, password)
+    A->>A: Verify password & account_status (V1 rules)
+    alt active(user)
+        A->>M: issue(user, LOGIN_VERIFY)
+        A-->>C: 200 { status: TOTP_REQUIRED, challenge_token }
+        C->>A: POST /api/auth/login/verify (challenge_token, code | recovery_code)
+        A->>M: validate (not expired / consumed / locked)
+        A->>T: verify code (step > last_used_step) or recovery code
+        alt invalid
+            A->>M: failed_attempts + 1 (invalidate at 5)
+            A-->>C: 401 TOTP_CODE_INVALID
+        else valid
+            A->>M: consume
+            A->>J: issue JWT
+            A-->>C: 200 { status: AUTHENTICATED, token, user }
+        end
+    else effectivePolicy == MANDATORY and not enrolled
+        A->>M: issue(user, FORCED_ENROLLMENT)
+        A-->>C: 200 { status: ENROLLMENT_REQUIRED, challenge_token }
+        C->>A: POST /api/auth/login/enrollment/start
+        A-->>C: otpauth_uri, manual_key (pending secret stored on challenge)
+        C->>A: POST /api/auth/login/enrollment/confirm (code)
+        A->>T: create user_totp + 10 recovery codes
+        A->>M: consume
+        A->>J: issue JWT
+        A-->>C: 200 { status: AUTHENTICATED, token, user, recovery_codes }
+    else otherwise
+        A->>J: issue JWT
+        A-->>C: 200 { status: AUTHENTICATED, token, user }
+    end
+```
+
+Signup follows the same branch logic after creating the `PENDING` user: it returns `ENROLLMENT_REQUIRED` when the `PENDING` effective policy is `MANDATORY`, otherwise `AUTHENTICATED` as in V1.
+
+### 15.6 Transactions, Concurrency & Replay Protection
+
+- Every endpoint is one `@Transactional` service call (ADR-08); e.g. enrollment confirm atomically writes `user_totp`, inserts 10 recovery codes, consumes the challenge (or clears the pending secret), bumps `tokens_valid_after`, and issues the JWT.
+- **Replay protection:** Accepting a TOTP code runs a portable JPQL conditional update `UPDATE UserTotp t SET t.lastUsedStep = :step WHERE t.id = :id AND t.lastUsedStep < :step`; zero rows updated means the code was already used (or an older step), so two concurrent requests with the same code cannot both succeed.
+- **Challenge attempts:** `failed_attempts` is incremented with a conditional update (`WHERE failed_attempts < 5 AND consumed_at IS NULL`); consumption uses `WHERE consumed_at IS NULL` so a challenge is single-use under concurrency.
+- **Recovery codes:** A code is consumed with `UPDATE ... SET used_at = :now WHERE id = :id AND used_at IS NULL`.
+- **Step-up failures:** `user_totp.step_up_failures` increments on each wrong code for authenticated actions; at 5 the service bumps `tokens_valid_after` (returning `401 SESSION_REVOKED`) and resets the counter; any success resets it.
+- **Session revocation:** Enrollment, device change, unenroll, and Admin reset bump `tokens_valid_after` (Section 7.2); the acting user gets a fresh JWT in the same transaction (Admin reset revokes only the target).
+
+### 15.7 Security Filter Chain Changes
+
+- **Public (no JWT):** `POST /api/auth/login/verify` and `POST /api/auth/login/enrollment/**` — authorized solely by a valid challenge token.
+- **Authenticated, including `PENDING`:** `/api/account/totp/**` (service returns `403 TOTP_NOT_AVAILABLE` when the effective policy is `NOT_AVAILABLE`).
+- **`ADMIN` only:** `POST /api/admin/users/{id}/totp/reset`.
+- `JwtAuthenticationFilter` is unchanged.
+
+### 15.8 Configuration Defaults
+
+Extends Section 9.1.0; full table in `doc/REQUIREMENTS.md` Section 11.1:
+- `APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS` — empty (any domain).
+- `APP_SECURITY_TOTP_POLICY_ADMIN` / `_MANAGER` / `_RECRUIT` — `OPTIONAL`.
+- `APP_SECURITY_TOTP_ISSUER` — `Onboarding-Diary`.
+- `APP_SECURITY_TOTP_ENCRYPTION_KEY` — local-only default in `dev`/`test`; **required** in `postgres`/`mariadb` profiles.
+- `APP_SECURITY_TOTP_RESET_EMAIL` — empty.
+- Fixed values (not configurable in V2): challenge TTL 5 min, 5 attempts per challenge, 5 step-up failures, setup expiry 10 min, 10 recovery codes, ±1 time step.
+
+### 15.9 Error Mapping
+
+New `ApiException` codes from `doc/REQUIREMENTS.md` Section 11.6 are mapped by `GlobalExceptionHandler` with human-readable messages. Step-up failures on authenticated actions use `400 VERIFICATION_FAILED` (not `401`) so the client's automatic logout on `401` only happens when the session is actually revoked.
+
+### 15.10 Testing Focus (Extends Section 12.2)
+
+1. **Configuration:** Default binding; invalid policy, wildcard/`@` domains, blank issuer, and missing production encryption key fail startup.
+2. **Domain allowlist:** Exact/case-insensitive match, subdomain rejection, empty list allows all, check precedes duplicate-email check, existing accounts and login unaffected.
+3. **Policy matrix:** Every role × policy combination at signup and login, including the `PENDING` all-optional / all-mandatory / mixed rules and dormant enrollments under `NOT_AVAILABLE`.
+4. **Challenge security:** Expiry, 5-attempt lockout, single use, and no JWT before the second factor.
+5. **Replay & recovery codes:** Same-step reuse rejected (including concurrent requests), recovery code single use, regeneration invalidates old codes.
+6. **Step-up:** Change password, device change, regenerate, unenroll, and Admin re-authentication (TOTP vs password); 5 failures revoke sessions.
+7. **Admin & ops reset:** Session revocation of the target, self-reset rejection, mandatory re-enrollment at next login, idempotent startup reset.
+8. **Frontend:** Login second step, forced enrollment flow, Account 2FA card states per policy, Reset 2FA dialog (MSW-backed).
+
+### 15.11 Known Tradeoffs (V2)
+
+- **Next-login enforcement:** A user whose policy becomes `MANDATORY` keeps their current session until it expires (default 24 h) or is revoked.
+- **Encryption-key rotation:** Not supported in V2; changing `APP_SECURITY_TOTP_ENCRYPTION_KEY` makes existing secrets unreadable, so all enrolled users must be reset.
+- **SHA-1 TOTP:** Used for compatibility with common authenticator apps; this is the RFC 6238 default and is considered acceptable for HMAC-based OTP.
+- **Recovery-code verification cost:** Checking a recovery code compares against up to 10 BCrypt hashes; acceptable for a rare recovery path.
+- **`PENDING` mixed policies:** When role policies differ, `PENDING` users cannot enroll until a role is assigned, by design (Section 15.4).
+
+---
+
+## 16. V2 Architecture — Email Verification, SMTP Monitoring & Admin Notifications
+
+**Status:** Draft — under refinement for V2. Implements `doc/REQUIREMENTS.md` Sections 11.7 – 11.11 (US-40 – US-48).
+
+### 16.1 Architecture Decisions (V2)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-15** | **`EMAIL_VERIFICATION` is a `UserRole` value before `PENDING`** | Reuses the single lifecycle field and the existing role-gate machinery: `@PreAuthorize` rules that already exclude `PENDING` also exclude `EMAIL_VERIFICATION`. `account_status` stays orthogonal. `users.role` is a `VARCHAR`, so no column change is needed. |
+| **ADR-16** | **Verification needs a signed-in session, the link token, *and* the password** | The token proves control of the mailbox; the session and the re-entered password (BCrypt-checked) prove knowledge of that account's password, so a left-open session alone cannot verify. A link only works for the account it was issued to, so a third party cannot activate an address they do not own. Tokens are 256-bit random values stored only as SHA-256 hashes (same pattern as ADR-12). |
+| **ADR-17** | **Email is sent inside the signup transaction; failure rolls back** | `JavaMailSender.send` runs before commit. An SMTP exception becomes `503 EMAIL_DELIVERY_FAILED`, so no account exists without a sent link. A slow SMTP server lengthens the signup transaction; connect and read timeouts are capped at 30 s. |
+| **ADR-18** | **Admin notifications persist in their own transaction** | `AdminNotificationService.record` uses `Propagation.REQUIRES_NEW`, so the failure record commits even though the surrounding signup rolls back. The notification table is generic (`type` + `description`) so later V2/V3 sources add enum values, not tables. |
+| **ADR-19** | **SMTP health state is in-process; notifications are durable** | A `@Scheduled` monitor keeps the latest check result in memory (single application instance, ADR-10 — no Redis) and writes a notification only on a change to failed. A restart re-checks at startup, so lost in-memory state is rebuilt within seconds. |
+
+### 16.2 Components (Package-by-Layer)
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `config/` | `MailProperties` | `@Validated` binding of `app.mail.*` and `app.public-base-url`; derives the port from `security` when unset; when `app.mail.host` is set (SMTP configured), requires username, password, from address, and an absolute base URL; `app.security.email-verification.enabled=true` without SMTP configured fails startup. |
+| `config/` | `MailConfig` | Builds a `JavaMailSenderImpl` (`spring-boot-starter-mail`): `SSL` → `mail.smtp.ssl.enable`, `STARTTLS` → `mail.smtp.starttls.enable` + `starttls.required`, `NONE` → plain; 30 s connect/read/write timeouts. Only created when SMTP is configured. |
+| `service/` | `EmailVerificationService` | Issues/rotates tokens, sends the email via `VerificationMailer`, enforces resend limits, verifies (`token` hash + caller ID), and runs the hourly purge of expired accounts. |
+| `service/` | `VerificationMailer` | Renders the plain-text + HTML verification email (link, sender name, expiry time) and maps `MailException` to `ApiException(503, EMAIL_DELIVERY_FAILED)` after recording a notification. |
+| `service/` | `SmtpHealthMonitor` | Runs `JavaMailSenderImpl.testConnection()` on `ApplicationReadyEvent` and every `app.mail.health-check-interval` (`fixedDelayString`); holds `SmtpStatus(status, lastCheckedAt, message)`; records `SMTP_CONNECTIVITY_FAILURE` on `UNKNOWN`/`OK` → `FAILED`. Exceptions never propagate, so startup is never blocked. |
+| `service/` | `AdminNotificationService` | `record` (`REQUIRES_NEW`), paginated list, acknowledge, acknowledge all, delete, and unacknowledged count. |
+| `service/` | `AuthService`, `AdminUserService`, `DashboardService` (extended) | Signup branch to `EMAIL_VERIFICATION`; role assignment guard and delete of unverified accounts; Admin dashboard `system` object (pending, awaiting-verification and unacknowledged-notification counts, `smtp_status`) computed without the `recruit_id` / `department_id` scope predicates. |
+| `controller/` | `AccountController`, `AdminUserController` (extended), `AdminNotificationController` | HTTP binding for `doc/REQUIREMENTS.md` Section 11.10. |
+| Frontend `features/auth/` | `VerifyEmailPage` (`/verify-email`) | Protected route: redirects to `/login?returnTo=…` when signed out, asks for the password, posts token + password, then routes to `/account` or forced TOTP enrollment. |
+| Frontend `features/account/` | `EmailVerificationBanner` | Expiry time and **Resend verification email** with cooldown display. |
+| Frontend `features/admin/` | `NotificationsPage` (`/admin/notifications`), `DeleteUnverifiedUserDialog`, dashboard `SystemCountersRow` (`SmtpWarningBanner` + count cards, rendered above `DashboardFilterBar`) | Admin UI for Sections 11.7.4 – 11.8; nav badge uses the dashboard count query. |
+| Frontend `routes/` | `RoleGate` (extended) | `EMAIL_VERIFICATION` may only reach `/account` and `/verify-email`. |
+
+### 16.3 Data Model (Liquibase `010-create-email-verification.yaml`)
+
+`users` is unchanged (`role` gains the value `EMAIL_VERIFICATION`). Two new tables, portable YAML (ADR-03) with UUID keys (ADR-04):
+
+```mermaid
+erDiagram
+    users ||--o| email_verifications : "has (while unverified)"
+    users ||--o{ admin_notifications : "acknowledges"
+
+    email_verifications {
+        uuid user_id PK "FK users.id, ON DELETE CASCADE"
+        varchar token_hash "SHA-256 hex, unique, nullable (null = invalidated)"
+        timestamp expires_at "signup time + 24 h; never extended"
+        timestamp last_sent_at
+        int failed_password_attempts "reset on resend; 5 invalidates token"
+        int sends_today
+        date sends_day "UTC day for sends_today"
+        bigint version
+    }
+
+    admin_notifications {
+        uuid id PK
+        varchar type "EMAIL_DELIVERY_FAILURE|SMTP_CONNECTIVITY_FAILURE"
+        varchar description "max 1000, human readable"
+        timestamp created_at "indexed"
+        timestamp acknowledged_at "nullable, indexed"
+        uuid acknowledged_by "FK users.id, nullable, ON DELETE SET NULL"
+        bigint version
+    }
+```
+
+- **Purge:** An hourly `@Scheduled` job deletes `users` rows with `role = EMAIL_VERIFICATION` whose `email_verifications.expires_at < now` (cascade removes the verification row). Those accounts own no diary data.
+- **Verification:** Consumes (deletes) the `email_verifications` row, sets `role = PENDING`, and bumps `tokens_valid_after` in one transaction; `@Version` on both rows serializes a concurrent resend and verify.
+- **Notification descriptions** are built from fixed templates (recipient email, SMTP host:port, exception class/short message); credentials and stack traces are never stored or logged.
+
+### 16.4 Signup & Verification Sequence
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant FE as Frontend
+    participant API as AuthService / EmailVerificationService
+    participant DB as Database
+    participant SMTP as SMTP Server
+    participant N as AdminNotificationService
+
+    U->>FE: Sign up
+    FE->>API: POST /api/auth/signup
+    API->>DB: Insert user (EMAIL_VERIFICATION) + email_verifications
+    API->>SMTP: Send verification email
+    alt SMTP failure
+        API->>N: record(EMAIL_DELIVERY_FAILURE) [REQUIRES_NEW, commits]
+        API-->>FE: 503 EMAIL_DELIVERY_FAILED (signup rolled back)
+    else Sent
+        API->>DB: Commit
+        API-->>FE: 201 + JWT (role EMAIL_VERIFICATION) → /account banner
+    end
+    U->>FE: Open link /verify-email?token=…
+    FE->>FE: Not signed in → /login?returnTo=… → sign in
+    U->>FE: Enter password
+    FE->>API: POST /api/account/verify-email {token, password}
+    API->>DB: Match SHA-256(token) AND user_id = caller, not expired
+    API->>API: BCrypt check password (wrong → attempts+1; 5 → clear token_hash)
+    API->>DB: role = PENDING, delete row, bump tokens_valid_after
+    API-->>FE: AUTHENTICATED (new JWT) or ENROLLMENT_REQUIRED (TOTP)
+```
+
+### 16.5 Security Filter Chain & Authorization Changes
+
+- `EMAIL_VERIFICATION` callers may only reach `GET`/`PATCH /api/account/me`, `POST /api/account/verify-email`, `POST /api/account/resend-verification`, and `POST /api/auth/logout`. The `SecurityFilterChain` (Section 7.3) adds this allowlist ahead of the existing `/api/account/**` rule; every other endpoint returns `403 EMAIL_NOT_VERIFIED` via the access-denied handler (mirrors the V1 `PENDING` gate).
+- `PATCH /api/admin/users/{id}` rejects targets in `EMAIL_VERIFICATION` and rejects `EMAIL_VERIFICATION` as a requested role.
+- `TotpPolicyResolver` returns `NOT_AVAILABLE` for `EMAIL_VERIFICATION`.
+- Resend limits are checked against `email_verifications` under a pessimistic row lock (`SELECT … FOR UPDATE`) so concurrent clicks cannot exceed them.
+
+### 16.6 Configuration Defaults
+
+Full table in `doc/REQUIREMENTS.md` Section 11.1:
+- `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` — `false`.
+- `APP_MAIL_SECURITY` — `STARTTLS`; `APP_MAIL_PORT` — derived (`465` / `587` / `25`).
+- `APP_MAIL_FROM_NAME` — `Onboarding Diary`; `APP_MAIL_HEALTH_CHECK_INTERVAL` — `PT15M`.
+- `APP_MAIL_HOST` — empty (SMTP not configured). `APP_PUBLIC_BASE_URL`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_FROM_ADDRESS` — empty; required when SMTP is configured. Email verification requires SMTP to be configured. `APP_MAIL_PASSWORD` is a secret: never logged, never returned by any API.
+- Fixed values (not configurable in V2): 24 h expiry, 1 resend/min, 5 resends/day, hourly purge, 30 s SMTP timeouts.
+
+### 16.7 Testing Focus (Extends Section 12.2)
+
+Mock email service: **GreenMail** (`com.icegreen:greenmail-junit5`), an in-process SMTP server started per test class; no Docker or external account needed.
+1. **Configuration:** Disabled by default; enabled without required SMTP/base-URL settings fails startup; port derivation per security mode; SSL/STARTTLS against GreenMail's SMTPS/STARTTLS listeners.
+2. **Signup:** `EMAIL_VERIFICATION` role, email received by GreenMail with the correct sender name/address and a link built from `app.public-base-url`; disabled feature still creates `PENDING`.
+3. **Verification:** Link with own session and correct password succeeds → `PENDING` and session revocation; another account's session, used, superseded, expired, and malformed tokens fail; wrong password returns `400` and the fifth invalidates the link; `MANDATORY` `PENDING` TOTP policy returns `ENROLLMENT_REQUIRED`.
+4. **Restrictions:** Every non-allowed endpoint returns `403 EMAIL_NOT_VERIFIED`; Admin role assignment returns `409`; delete only for unverified accounts.
+5. **Resend & expiry:** Previous link invalid after resend; 1/min and 5/day limits (clock injected via `java.time.Clock`); purge job deletes only expired unverified accounts; re-signup replacement.
+6. **Failure paths:** GreenMail stopped → signup returns `503` with a readable message, no user row, and one committed `EMAIL_DELIVERY_FAILURE` notification.
+7. **Health monitor:** Startup check, interval check, a notification only on change to failed, warning cleared on recovery, startup not blocked when unreachable.
+8. **Notifications:** List/filter/pagination, acknowledge (who/when, excluded from counts, not deleted), acknowledge all, delete, `ADMIN`-only access.
+9. **Frontend:** Verify page redirect/return, Account banner and resend cooldown, Notifications page, dashboard warning and count cards (MSW-backed).
+
+### 16.8 Known Tradeoffs (V2)
+
+- **Synchronous send:** Signup latency includes the SMTP round trip (bounded by 30 s timeouts); in exchange no account exists without a delivered message to the SMTP server.
+- **Bounces are not tracked:** Only SMTP connection/send failures are detected; a later bounce leaves the account to expire after 24 hours.
+- **Single-instance health state:** With several application instances, each would check and report independently; acceptable for the single-instance deployment.
+- **Notifications are not pushed:** Admins see counts on page load / query refetch; no email or WebSocket alerts in V2.
+
+---
+
+## 17. V2 Architecture — Password Reset & Admin-Set Temporary Passwords
+
+**Status:** Draft — under refinement for V2. Implements `doc/REQUIREMENTS.md` Sections 11.12 – 11.16 (US-49 – US-52).
+
+### 17.1 Architecture Decisions (V2)
+
+| ADR | Decision | Rationale & Tradeoffs |
+|---|---|---|
+| **ADR-20** | **Reset requests never reveal account existence** | `POST /api/auth/password-reset/request` always returns `202` with the same body, and sends nothing for unknown, ineligible, or rate-limited accounts. To keep timing similar, the email is sent after the response via `@TransactionalEventListener(AFTER_COMMIT)` + `@Async`; a send failure deletes the token and records an Admin notification. |
+| **ADR-21** | **Forced password change is a login challenge, not a restricted session** | Reuses ADR-12: login returns a `PASSWORD_CHANGE` `mfa_challenges` row instead of a JWT, so no session exists with a temporary password and no route-level gate is needed. The step runs after `LOGIN_VERIFY` and before `FORCED_ENROLLMENT`. |
+| **ADR-22** | **Temporary password state lives on `users`** | Two columns (`must_change_password`, `temp_password_expires_at`) keep login checks to the already-loaded user row; the temporary password itself is stored as the normal BCrypt `password_hash`. |
+
+### 17.2 Components (Package-by-Layer)
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `service/` | `PasswordResetService` | Request (eligibility, limits, token rotation, `PasswordResetRequestedEvent`), confirm (token, password rules, TOTP via `TwoFactorService`, session revocation, temporary-password clear, confirmation email after commit); hourly purge of expired tokens. |
+| `service/` | `PasswordResetMailer` | Reset-link and password-changed emails (plain text + HTML); failures record `EMAIL_DELIVERY_FAILURE` via `AdminNotificationService` and never propagate. |
+| `service/` | `AuthService` (extended) | After a correct password: `must_change_password` with `temp_password_expires_at < now` → `401 TEMPORARY_PASSWORD_EXPIRED`; after the TOTP step (if any): `must_change_password` → `PASSWORD_CHANGE_REQUIRED` challenge; `login/password-change` sets the new password, clears flags, then continues to enrollment or issues the JWT. |
+| `service/` | `AdminUserService` (extended) | `setTemporaryPassword(targetId, newPassword, adminVerification)`; generator uses `SecureRandom` (16 chars, V1 rules). |
+| `controller/` | `AuthController` (extended), `AdminUserController` (extended) | HTTP binding for `doc/REQUIREMENTS.md` Section 11.15. |
+| Frontend `features/auth/` | `ForgotPasswordPage` (`/forgot-password`), `ResetPasswordPage` (`/reset-password`), `ForcedPasswordChangeStep` (`/login/change-password`) | Public pages; challenge token kept in memory only; `ResetPasswordPage` calls `GET /api/auth/password-reset/{token}` and shows `VerificationCodeField` when `totp_required` is true. |
+| Frontend `features/admin/` | `SetPasswordDialog` | Password field, **Generate**, copy-once display, Admin re-authentication field. |
+
+### 17.3 Data Model (Liquibase `011-create-password-reset.yaml`)
+
+```mermaid
+erDiagram
+    users ||--o| password_reset_tokens : "has (while a reset is pending)"
+
+    users {
+        boolean must_change_password "new, default false"
+        timestamp temp_password_expires_at "new, nullable"
+    }
+
+    password_reset_tokens {
+        uuid user_id PK "FK users.id, ON DELETE CASCADE"
+        varchar token_hash "SHA-256 hex, unique, nullable (null = invalidated)"
+        timestamp expires_at "issued + 30 min"
+        timestamp last_sent_at
+        int sends_today
+        date sends_day "UTC day for sends_today"
+        int failed_code_attempts "5 invalidates token"
+        bigint version
+    }
+```
+
+- Resend limits use the same pessimistic-lock pattern as Section 16.5; the row survives token use so daily limits persist until the purge job removes rows with no token and a past `sends_day`.
+- To tell the page whether to show the code field, `GET /api/auth/password-reset/{token}` (public) returns `{ valid, totp_required }` without consuming the token.
+
+### 17.4 Login Sequence Extension
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant FE as Frontend
+    participant API as AuthService
+
+    U->>FE: Email + temporary password
+    FE->>API: POST /api/auth/login
+    alt temp_password_expires_at < now
+        API-->>FE: 401 TEMPORARY_PASSWORD_EXPIRED ("Contact an administrator for help.")
+    else TOTP enrolled
+        API-->>FE: TOTP_REQUIRED → POST /api/auth/login/verify
+    end
+    API-->>FE: PASSWORD_CHANGE_REQUIRED (challenge)
+    U->>FE: New password ×2
+    FE->>API: POST /api/auth/login/password-change
+    API-->>FE: AUTHENTICATED (JWT) or ENROLLMENT_REQUIRED
+```
+
+### 17.5 Configuration & Fixed Values
+
+- No new properties: availability follows `app.mail.host` (Section 16.6).
+- Fixed values: reset link 30 min, 1 request/min, 5 requests/day, 5 wrong codes, temporary password 24 h, `PASSWORD_CHANGE` challenge 10 min.
+
+### 17.6 Testing Focus (Extends Section 12.2)
+
+1. **Availability:** SMTP not configured → link hidden and `404`; configured → GreenMail receives the reset email.
+2. **Enumeration:** Identical status/body for known, unknown, disabled, unverified, and rate-limited emails.
+3. **Reset:** 30-minute expiry, single use, superseded link, TOTP/recovery code required when enrolled, 5 wrong codes invalidate, sessions revoked, confirmation email; GreenMail stopped → notification and unchanged response.
+4. **Admin set password:** Re-authentication, self/`EMAIL_VERIFICATION` rejection, session revocation, TOTP kept.
+5. **Forced change:** `PASSWORD_CHANGE_REQUIRED` after TOTP and before enrollment; same-as-temporary rejected; expired temporary password returns `401` (clock injected).
+6. **Frontend:** Forgot/reset pages, forced change step, Set password dialog with Generate (MSW-backed).
+
+### 17.7 Known Tradeoffs (V2)
+
+- **Async reset email:** A delivery failure is visible to Admins only (notification), never to the requester, by design.
+- **Plain-text temporary password hand-off:** The Admin shares it out of band; the 24-hour expiry and forced change limit exposure.
+
+---
+
+## 18. V2 Architecture — Dashboard Pie Charts
+
+Implements `doc/REQUIREMENTS.md` Section 11.18 (US-53). Frontend only; `GET /api/dashboard` is unchanged.
+
+- **Library:** `@mui/x-charts` (`PieChart`, MIT community edition) — same MUI theme and styling system as the rest of the UI, so no second design system is introduced.
+- **Component:** `features/dashboard/BreakdownPieChart` (`title`, ordered `{ key, label, count, color }[]`, `emptyText`) used by both breakdown cards; colors come from the shared priority/severity palette used by status chips.
+- **Legend:** Rendered by the component as an MUI list (`label — count`) rather than the chart's built-in legend, so zero-count categories still appear and the text is readable by screen readers; the SVG has `aria-hidden` plus a card-level `aria-label` summary.
+- **Testing:** Vitest + Testing Library for legend counts (including zeros), category order, empty state, and filter-driven re-render; chart internals are not snapshot-tested.
+
+---
+
+## 19. V2 Architecture — Admin-Managed Departments & Task Categories
+
+Implements `doc/REQUIREMENTS.md` Section 11.19 (US-54 – US-56). Uses the V1 `departments` / `task_categories` tables (`active`, nullable `task_categories.department_id`); no new tables.
+
+### 19.1 Data Model Changes (Liquibase `012-reference-data-admin.yaml`)
+
+- Add `version bigint` (optimistic locking, ADR-09) and `updated_at` to both tables.
+- Category name uniqueness per scope `(department_id, lower(name))` is enforced in the service with a portable `lower(name)` lookup, because `NULL` `department_id` values never collide in unique indexes on H2/PostgreSQL/MariaDB. Existing `uk_departments_code`, `uk_departments_name`, and `uk_task_categories_code` constraints are kept.
+- In-use checks reuse the existing `tasks(category_id)` and `users(department_id, role, account_status)` indexes.
+
+### 19.2 Components
+
+| Layer | Component | Responsibility |
+|---|---|---|
+| `service/` | `DepartmentAdminService`, `TaskCategoryAdminService` | CRUD, deactivate/reactivate, in-use checks (`EXISTS` queries on users, diary tables' `department_id`, `task_categories`, `tasks.category_id`), scope-lock check; `@CacheEvict(allEntries = true)` on `departments` / `taskCategories` caches after every mutation. |
+| `service/` | `ReferenceDataService` (extended) | `selectableCategoriesFor(user)` = active global ∪ active categories of the user's department when that department is active; `include_inactive` lists for filters. |
+| `service/` | `TaskService`, `AdminUserService` (extended) | Reject inactive/unavailable categories on create or category change (unchanged inactive category on update is allowed); reject inactive departments on user assignment. |
+| `controller/` | `AdminDepartmentController`, `AdminTaskCategoryController` | HTTP binding for Section 11.19.6. |
+| Frontend `features/admin/` | `DepartmentsPage`, `TaskCategoriesPage`, `DepartmentFormDialog`, `TaskCategoryFormDialog` | Tables, filters, dialogs; Delete disabled with a tooltip when the row's usage count is non-zero (server still enforces). |
+| Frontend `components/` | `ReferenceOption` | Renders an *Inactive* chip next to inactive departments/categories in filters and on task details. |
+
+### 19.3 Transactions & Concurrency
+
+- Each mutation is one transaction with `@Version` checks. Delete runs the in-use `EXISTS` checks and the `DELETE` in the same transaction; a concurrent insert referencing the item fails on the FK constraint, which is mapped to `409 REFERENCE_DATA_IN_USE`.
+- Deactivation does not touch referencing rows, so it never conflicts with diary edits.
+
+### 19.4 Testing Focus
+
+1. CRUD validation (code format/immutability, name uniqueness per scope, scope lock).
+2. Delete vs. in-use for every reference type, including the FK race mapping.
+3. Selectable-category matrix: global/department × active/inactive category × active/inactive department.
+4. Task create/update with inactive category (new vs. unchanged), user assignment to inactive department.
+5. Cache eviction after each mutation; filters with `include_inactive=true`.
+6. Frontend pages, dialogs, disabled Delete tooltip, *Inactive* chips (MSW-backed).
+
+---
+
+## 20. V2 Architecture — Work Management & Collaboration
+
+Implements `doc/REQUIREMENTS.md` Section 11.20 (US-57 – US-64).
+
+### 20.1 Creator / Assignee Refactor
+
+- `Task` no longer extends `OwnedDiaryEntry`'s `owner`: introduce `ScopedDiaryEntry` (`entryDate`, `department`, `manager`); `OwnedDiaryEntry extends ScopedDiaryEntry` adds `owner` (Issue, Feedback, AdditionalNote); `Task extends ScopedDiaryEntry` adds `creator` (`creator_id`, immutable) and `assignee` (`assignee_id`, immutable in V2).
+- **Rename is intentional breakage:** the Java field, DTO fields, query parameters, `AccessScopeResolver` task predicate, React types, and CSV headers are renamed together; no `owner` alias is kept, so the compiler, TypeScript, and tests flag every missed task call site.
+- `AccessScopeResolver.taskScope(user)`: `RECRUIT` → `assignee_id = me` (drafts: `creator_id = assignee_id = me`); `MANAGER`/`ADMIN` unchanged. Write checks move to a `TaskPermissionPolicy` (assignee: status/links/time/comments; creator Manager or current stamped Manager: detail fields/delete).
+
+### 20.2 Data Model (Liquibase `013`–`017`)
+
+| Changeset | Change |
+|---|---|
+| `013-task-creator-assignee` | Rename `tasks.owner_id` → `creator_id`; add `assignee_id` (backfill `= creator_id`, then `NOT NULL`, FK, index `(assignee_id, status)`); add `due_date date`, `estimate_hours decimal(6,2)`. |
+| `014-task-issue-links` | `task_issue_links(task_id, issue_id, created_at, created_by)`, PK `(task_id, issue_id)`, FKs with `ON DELETE CASCADE`; `BLOCKED` added to task status values. |
+| `015-comments` | `comments(id, entity_type, entity_id, author_id, body varchar(2000), created_at, updated_at, deleted_at, version)`, index `(entity_type, entity_id, created_at)`. |
+| `016-audit-events` | `audit_events(id, entity_type, entity_id, actor_id, occurred_at, field, old_value clob, new_value clob, draft boolean)`, index `(entity_type, entity_id, occurred_at)`; append-only (no update/delete in code). |
+| `017-time-entries` | `time_entries(id, task_id, author_id, entry_date, minutes int, note varchar(500), version, created_at, updated_at)`. |
+
+All changes use portable Liquibase types (H2 / PostgreSQL / MariaDB); the rename uses `renameColumn`.
+
+### 20.3 Services & Invariants
+
+- **`TaskBlockingService`:** single place that recomputes a task's blocked state after link/unlink, issue status change, task publish, or manual `BLOCKED` request — all in the triggering request's transaction, with optimistic locks on the affected tasks. Issue resolve therefore updates linked tasks atomically.
+- **`TaskStatusMachine`** gains `BLOCKED`; only `TaskBlockingService` may leave `BLOCKED`.
+- **`AuditRecorder`:** Hibernate-independent; services call `record(entity, actor, changes)` with a diff of DTO-level fields computed before save, inside the same transaction (no audit row without the change, and vice versa).
+- **`CommentService`:** 15-minute edit window checked against `created_at` using the server clock; soft delete (`deleted_at`) so history and audit stay consistent.
+- **Overdue** is computed in queries (`due_date < :today AND status <> 'COMPLETED'`) — never stored.
+- **Board:** `GET /api/tasks/board` reuses the Task Log specification, grouped by status with a per-column page size cap (default 50, "load more").
+
+### 20.4 Frontend
+
+- `features/tasks/board/TaskBoardPage` with `@dnd-kit/core` (MIT, accessible keyboard drag); optimistic UI rolled back on `4xx`.
+- Shared `CommentsPanel`, `HistoryTab`, `LinkedRecordsList`, `TimeEntriesPanel` components used by detail pages.
+
+### 20.5 Testing Focus
+
+1. Migration backfill (`assignee_id = creator_id`) on H2/PostgreSQL/MariaDB; grep/compile guard that no task code refers to `owner`.
+2. Scope matrix for Manager-created vs. Recruit-created tasks across lists, details, dashboard, reports, CSV.
+3. Blocking matrix: draft/published task × open/resolved/draft issue × link/unlink/resolve/publish, including concurrent issue resolve.
+4. Comment permissions, edit window, closed-record rejection; Manager acknowledge.
+5. Audit completeness and draft-history visibility.
+6. Overdue boundary dates; time-entry totals; CSV columns.
+7. Board drag rules, `Blocked` drop dialog, read-only Manager/Admin board.

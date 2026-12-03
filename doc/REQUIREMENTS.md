@@ -2,7 +2,8 @@
 
 **Status:** Approved (Finalized for Architecture & UX)  
 **Source Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
-**Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.
+**Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.  
+**V2 Refinement:** Section 11 holds the refined V2 specifications (Draft — under refinement).
 
 ---
 
@@ -366,24 +367,24 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ### A. Security, Identity & Admin Governance
 1. **Self-Signup Toggle & Admin User Creation:** Admins can disable open self-signup and create user accounts directly.
-2. **Allowed Signup Email Domain(s):** Admin setting to restrict self-signup to a configured allowlist of corporate email domains (e.g., `@company.com`); unrestricted when empty.
-3. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
-4. **TOTP Two-Factor Authentication (2FA):** Optional by default, configurable as mandatory by Admin; users can enroll/unenroll multiple authenticator devices (at least one required if mandatory) with recovery codes; Admins can unenroll users; changing password or unenrolling requires TOTP or recovery code verification.
+2. **Allowed Signup Email Domain(s):** Configuration setting to restrict self-signup to an allowlist of email domains (e.g., `company.com`); unrestricted when empty. *(Refined in Section 11.2.)*
+3. **Optional Email Verification:** Configuration setting to require email verification on self-signup, backed by configurable SMTP settings, with SMTP connectivity monitoring and Admin notifications. *(Refined in Sections 11.7 – 11.8.)*
+4. **TOTP Two-Factor Authentication (2FA):** Per-role configuration policy (`NOT_AVAILABLE` / `OPTIONAL` / `MANDATORY` for Admins, Managers, and Recruits); one authenticator device per user with recovery codes; enrolled users verify TOTP at login, password change, device change, and unenroll; unenroll only when optional; Admins can reset another user's enrollment. *(Refined in Section 11.3.)*
 
 ### B. Master-Data Evolution
-5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
+5. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories). *(Refined in Section 11.19.)*
 
-### C. Work Management & Collaboration
+### C. Work Management & Collaboration *(Refined in Section 11.20)*
 6. **Many-to-Many Task ↔ Issue Connection & `BLOCKED` Task State:**
    - Many-to-many link between Tasks and Issues (allowing both task-specific blockers and standalone general issues).
    - Connecting an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task automatically moves the task to `BLOCKED`; manually moving a task to `BLOCKED` requires connecting an existing open issue or creating a new connected `OPEN` issue.
-   - A task must remain `BLOCKED` while any connected open issue exists; when all connected open issues are `RESOLVED` or disconnected, the task automatically unblocks to `IN_PROGRESS` (and `BLOCKED` → `COMPLETED` is also supported once unblocked).
+   - A task must remain `BLOCKED` while any connected open issue exists; when all connected open issues are `RESOLVED` or disconnected, the task automatically unblocks to `IN_PROGRESS`, from where it can be completed (`BLOCKED` → `COMPLETED` directly is not allowed).
    - Task Details displays a list of connected issues (title + state); Issue Details displays a list of connected tasks (title + state).
 7. **Comments & Manager-Driven Close Workflows:** Threaded discussion between Recruit and Manager on published tasks/issues, plus Manager acknowledgement/close workflows for Feedback and Shared Notes.
 8. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
 9. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
 10. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
-11. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
+11. ~~**Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.~~ *(Removed from V2 — Section 11.20.)*
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports
@@ -395,7 +396,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
 14. **Global Search, Multi-Tag Filtering & Dashboard Tag Cloud:** Cross-entity keyword search, multi-tag filtering, and an interactive tag cloud on the Dashboard (sized by usage frequency, clicking a tag jumps straight to matching notes within the user's scope).
 15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
-16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
+16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution). *(Priority/severity pie charts refined in Section 11.18; trend charts remain backlog.)*
 
 ---
 
@@ -433,5 +434,470 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
-- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, allowed signup email domain(s) allowlist, optional SMTP email verification, TOTP 2FA (multi-device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
+- **V2 / Step 3 Extensions (Section 8):** Admin self-signup toggle + Admin user creation, configurable allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role configuration policy, single device + recovery codes), Admin-managed Departments & per-department Task Categories, Many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Task hierarchies, Kanban/Jira-style board, 4 additional management reports (*Recruit Progress Summary*, *Team/Manager Rollup*, *Open Blockers & High-Severity Issues*, *Feedback Themes Summary*), Global search, multi-tag filtering & Dashboard tag cloud, Onboarding checklists, and Dashboard analytics charts.
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
+
+---
+
+## 11. V2 Refined Specifications (Step 3 Extensions)
+
+**Status:** Draft — under refinement for V2. Items below refine Section 8 backlog entries and supersede their earlier wording where they differ.
+
+**Configuration over Admin UI:** The Onboarding Diary is a single-tenant deployment, so V2 security policies are **deployment configuration** (Spring properties / environment variables), not Admin settings screens. Values are read at startup; changing them requires an application restart. Invalid values fail startup with a clear message (fail-fast).
+
+### 11.1 Configuration Summary
+
+| Property | Environment Variable | Allowed Values | Default | Effect |
+|---|---|---|---|---|
+| `app.security.signup.allowed-email-domains` | `APP_SECURITY_SIGNUP_ALLOWED_EMAIL_DOMAINS` | Comma-separated domain list (no wildcards) | *(empty)* | Restricts self-signup email domains; empty allows any domain (Section 11.2). |
+| `app.security.totp.policy.admin` | `APP_SECURITY_TOTP_POLICY_ADMIN` | `NOT_AVAILABLE` \| `OPTIONAL` \| `MANDATORY` | `OPTIONAL` | TOTP policy for `ADMIN` users (Section 11.3). |
+| `app.security.totp.policy.manager` | `APP_SECURITY_TOTP_POLICY_MANAGER` | `NOT_AVAILABLE` \| `OPTIONAL` \| `MANDATORY` | `OPTIONAL` | TOTP policy for `MANAGER` users. |
+| `app.security.totp.policy.recruit` | `APP_SECURITY_TOTP_POLICY_RECRUIT` | `NOT_AVAILABLE` \| `OPTIONAL` \| `MANDATORY` | `OPTIONAL` | TOTP policy for `RECRUIT` users. |
+| `app.security.totp.issuer` | `APP_SECURITY_TOTP_ISSUER` | Non-blank text | `Onboarding-Diary` | Title of the entry added to the user's authenticator app. |
+| `app.security.totp.encryption-key` | `APP_SECURITY_TOTP_ENCRYPTION_KEY` | Base64-encoded 256-bit key | Local-only default in `dev`/`test` | Encrypts TOTP secrets at rest; **required** in `postgres`/`mariadb` profiles. |
+| `app.security.totp.reset-email` | `APP_SECURITY_TOTP_RESET_EMAIL` | Email address | *(empty)* | Operations emergency reset of one user's TOTP at startup (Section 11.3.6). |
+| `app.security.email-verification.enabled` | `APP_SECURITY_EMAIL_VERIFICATION_ENABLED` | `true` \| `false` | `false` | Requires email verification on self-signup (Section 11.7). |
+| `app.public-base-url` | `APP_PUBLIC_BASE_URL` | Absolute URL | *(empty)* | Frontend base URL used in verification and password-reset links; required when SMTP is configured. |
+| `app.mail.host` | `APP_MAIL_HOST` | Hostname | *(empty)* | SMTP server host. **Setting it configures SMTP**, which enables password reset (Section 11.12) and connectivity checks; required when verification is enabled. |
+| `app.mail.port` | `APP_MAIL_PORT` | Port number | `465` (`SSL`), `587` (`STARTTLS`), `25` (`NONE`) | SMTP server port. |
+| `app.mail.security` | `APP_MAIL_SECURITY` | `NONE` \| `SSL` \| `STARTTLS` | `STARTTLS` | SMTP transport security. |
+| `app.mail.username` | `APP_MAIL_USERNAME` | Text | *(empty)* | SMTP user; required when SMTP is configured. |
+| `app.mail.password` | `APP_MAIL_PASSWORD` | Secret | *(empty)* | SMTP password; required when SMTP is configured. |
+| `app.mail.from-address` | `APP_MAIL_FROM_ADDRESS` | Email address | *(empty)* | Sender address; required when SMTP is configured. |
+| `app.mail.from-name` | `APP_MAIL_FROM_NAME` | Text | `Onboarding Diary` | Sender display name. |
+| `app.mail.health-check-interval` | `APP_MAIL_HEALTH_CHECK_INTERVAL` | ISO-8601 duration | `PT15M` | SMTP connectivity check interval (Section 11.7.5). |
+
+### 11.2 Allowed Signup Email Domains (Refines Backlog A.2)
+
+- **Default:** Empty list — self-signup accepts any email domain (V1 behavior).
+- **Format:** Comma-separated list of plain domains, e.g. `company.com,company.co.uk`. Entries are trimmed and lowercased; empty entries are ignored. **No wildcards:** entries containing `*`, `@`, or whitespace fail startup validation.
+- **Matching:** Exact, case-insensitive match of the email's domain part (text after `@`) against the list. Subdomains are **not** implied — `team.company.com` must be listed explicitly to be allowed.
+- **Scope — signup only:** Validated only on `POST /api/auth/signup`. Login, profile updates, Admin role/department changes, and the bootstrap Admin are not checked. Enabling or changing the list **never affects existing accounts**.
+- **Ordering:** The domain check runs before the duplicate-email check, so a rejected domain never reveals whether an account exists.
+- **Error:** `400 EMAIL_DOMAIN_NOT_ALLOWED` with a human-readable message listing the allowed domains (e.g. *"Sign-up is limited to these email domains: company.com, company.co.uk."*), shown inline on the Sign Up email field.
+
+### 11.3 TOTP Two-Factor Authentication (Refines Backlog A.4)
+
+#### 11.3.1 Policy Model
+
+Each active role has its own configured policy (Section 11.1). A user's **effective policy** is determined by their current role:
+
+| User Role | Effective TOTP Policy |
+|---|---|
+| `ADMIN` / `MANAGER` / `RECRUIT` | The configured policy for that role. |
+| `PENDING` | `OPTIONAL` if **all three** role policies are `OPTIONAL`; `MANDATORY` if **all three** are `MANDATORY`; otherwise `NOT_AVAILABLE` (enrollment becomes available after role assignment). |
+
+| Policy | Behavior |
+|---|---|
+| `NOT_AVAILABLE` | Feature is hidden. Login is password-only and no TOTP step-up is requested. Any existing enrollment is kept **dormant** and ignored; it becomes active again if the policy is later set to `OPTIONAL` or `MANDATORY`. |
+| `OPTIONAL` | The user may enroll from the Account page (button → scan QR code → confirm code). An enrolled user may unenroll (TOTP or recovery code required). |
+| `MANDATORY` | A user without an enrollment is forced to enroll before receiving a session — at **signup** (when the `PENDING` effective policy is `MANDATORY`) or at their **next login**. An enrolled user **cannot unenroll**; they can only change to a new device. |
+
+- **Enforcement point:** Mandatory enrollment is enforced at signup and login. Role assignment or configuration changes do not end existing sessions; the new effective policy is enforced at the user's next login. The Account page always reflects the current effective policy (e.g., once an Admin assigns a role whose policy is `OPTIONAL`, the **Enable two-factor authentication** button appears immediately).
+
+#### 11.3.2 Enrollment & Device Change (Single Authenticator per User)
+
+- Each user has **at most one** enrolled authenticator device.
+- **Algorithm:** RFC 6238 TOTP (SHA-1, 6 digits, 30-second period), accepting ±1 time step for clock drift — compatible with Google Authenticator, Microsoft Authenticator, Authy, 1Password, etc.
+- **Enrollment:** The user scans a QR code (or types the manual setup key) labeled `{issuer}:{email}`, where `issuer` is `app.security.totp.issuer`. Enrollment completes only after the user enters a valid code from the new device; **10 recovery codes** are then shown once.
+- **Change device:** From the Account page the user verifies with the current device code (or a recovery code), scans a new QR code, and confirms with a code from the new device. The new device replaces the old one atomically; the old device stops working immediately. Existing recovery codes remain valid.
+- **Unenroll:** Allowed **only** when the effective policy is `OPTIONAL`, and requires a TOTP or recovery code. Removes the device and all recovery codes.
+- **Unfinished setup:** A pending enrollment/device-change setup that is not confirmed within 10 minutes expires and must be restarted.
+
+#### 11.3.3 Recovery Codes
+
+- 10 single-use codes generated at enrollment, shown **once** with Copy and Download (`.txt`) actions, and stored only as hashes.
+- A recovery code is accepted anywhere a TOTP code is accepted (Section 11.3.4).
+- The Account page shows the number of unused codes. **Regenerate recovery codes** (requires TOTP or recovery code) replaces all previous codes.
+- After signing in with a recovery code, the UI shows the remaining count and suggests changing device or regenerating codes.
+- If the device and all recovery codes are lost, an Admin resets the user's enrollment (Section 11.3.5).
+
+#### 11.3.4 Verification Required When Enrolled
+
+When the user is enrolled and their effective policy is not `NOT_AVAILABLE`, a TOTP code (or recovery code) is required for:
+1. **Login** (second step after a correct password).
+2. **Change password** (in addition to the current password).
+3. **Change device**, **Regenerate recovery codes**, and **Unenroll**.
+4. **Admin re-authentication** before resetting another user's TOTP (Section 11.3.5).
+
+Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
+
+#### 11.3.5 Admin Intervention
+
+- **Manage Users** shows a **2FA** column (`Enrolled` / `Not enrolled`) and a **Reset 2FA** action for users who have an enrollment.
+- **Re-authentication:** Before resetting another user's TOTP, the Admin must re-authenticate in the confirmation dialog with their own TOTP or recovery code if the Admin is enrolled (and their effective policy is not `NOT_AVAILABLE`), otherwise with their own password.
+- **Effect:** Removes the target's device and recovery codes and revokes all of the target's sessions. If the target's effective policy is `MANDATORY`, they are forced to enroll again at their next login.
+- **Own account:** Admins cannot use Reset 2FA on themselves. Like any user, an Admin can unenroll from their own Account page when their effective policy is `OPTIONAL`.
+
+#### 11.3.6 Operations Emergency Reset
+
+- If an Admin cannot sign in (e.g., the only Admin lost both device and recovery codes), operations sets `APP_SECURITY_TOTP_RESET_EMAIL=<email>` and restarts the application.
+- At startup the matching user's enrollment and recovery codes are removed and their sessions revoked, and a `WARN` log entry records the reset. The step is idempotent; operations should remove the variable afterwards.
+
+#### 11.3.7 Brute-Force, Replay & Session Rules
+
+- **Login challenge:** A correct password returns a short-lived, single-use challenge instead of a session. The challenge is valid for **5 minutes** and is invalidated after **5 wrong codes**; the user must then sign in again with their password.
+- **No code reuse:** A TOTP code that was already accepted cannot be used again within its time window, and an earlier time step is never accepted after a later one.
+- **Step-up failures:** After 5 consecutive wrong codes on authenticated actions (Section 11.3.4 items 2–4), all of the user's sessions are revoked. A successful verification resets the counter.
+- **Generic errors:** Wrong or expired codes return a generic message (*"The verification code is invalid or has expired."*).
+- **Session revocation:** Enrollment, device change, unenroll, and Admin reset revoke the user's other sessions; the acting user receives a fresh session (same pattern as Change Password).
+
+#### 11.3.8 UI Flows
+
+1. **Login (`/login`):** Email + password. If TOTP is required, a **Verification code** step follows, with a **Use a recovery code** option. If enrollment is mandatory and missing, the user is taken to **Set up two-factor authentication**.
+2. **Forced enrollment (`/login/enroll`):** QR code + manual setup key → enter code → recovery codes (acknowledge saved) → continue to the user's landing page. No other navigation is available; **Cancel** returns to `/login`.
+3. **Sign Up (`/signup`):** When the `PENDING` effective policy is `MANDATORY`, a successful signup continues directly into forced enrollment before the Account page.
+4. **Account (`/account`) — Two-factor authentication card** (hidden when the effective policy is `NOT_AVAILABLE`):
+   - *Not enrolled (`OPTIONAL`):* status text and **Enable two-factor authentication** button.
+   - *Enrolled:* enrolled date, unused recovery-code count, **Change device**, **Regenerate recovery codes**, and **Disable two-factor authentication** (`OPTIONAL` only; under `MANDATORY` a note explains it is required by your organization).
+   - **Change Password** form shows a verification-code field when the user is enrolled.
+5. **Manage Users (`/admin/users`):** **2FA** column and **Reset 2FA** confirmation dialog with the Admin re-authentication field.
+
+### 11.4 User Stories & Acceptance Criteria (V2 — Identity Hardening)
+
+- **US-29 (Allowed Signup Email Domains):** As an operator, I can restrict self-signup to configured email domains so only organization emails can register.
+  - *AC:* Empty list allows any domain; listed domains match exactly and case-insensitively (no wildcards, no implied subdomains); a non-matching email returns `400 EMAIL_DOMAIN_NOT_ALLOWED` before any duplicate-email check; existing accounts, login, and Admin actions are unaffected; invalid entries fail startup.
+- **US-30 (Per-Role TOTP Policy Configuration):** As an operator, I can set the TOTP policy for Admins, Managers, and Recruits (`NOT_AVAILABLE`, `OPTIONAL`, `MANDATORY`) and the authenticator issuer title through configuration.
+  - *AC:* Defaults are `OPTIONAL` for all roles and issuer `Onboarding-Diary`; `PENDING` effective policy follows Section 11.3.1; invalid values fail startup; changes are enforced at each user's next login.
+- **US-31 (Optional Self-Enrollment):** As a user whose effective policy is `OPTIONAL`, I can enroll an authenticator from my Account page by scanning a QR code.
+  - *AC:* Enrollment completes only after a valid code from the new device; 10 recovery codes are shown once; other sessions are revoked; enrolling while already enrolled returns `409 TOTP_ALREADY_ENROLLED`; the card is hidden and the API returns `403 TOTP_NOT_AVAILABLE` when the effective policy is `NOT_AVAILABLE`.
+- **US-32 (Mandatory Enrollment):** As a user whose effective policy is `MANDATORY` and who has not enrolled, I am required to enroll at signup or at my next login before I can use the application.
+  - *AC:* No session token is issued until enrollment is confirmed; abandoning the flow leaves the account unenrolled and the next login requires enrollment again; challenge limits from Section 11.3.7 apply.
+- **US-33 (Login with TOTP or Recovery Code):** As an enrolled user, I sign in with my password and then a TOTP code or a recovery code.
+  - *AC:* Wrong password keeps the V1 generic error; a wrong code returns a generic error; 5 wrong codes or 5 minutes invalidate the challenge; a used recovery code cannot be reused; an already-accepted TOTP code cannot be replayed; dormant enrollments (`NOT_AVAILABLE`) are not requested.
+- **US-34 (Change Device):** As an enrolled user, I can move my enrollment to a new device from my Account page.
+  - *AC:* Requires a current TOTP or recovery code, then a valid code from the new device; the old device stops working immediately; recovery codes remain valid; other sessions are revoked.
+- **US-35 (Manage Recovery Codes):** As an enrolled user, I can see how many recovery codes remain and regenerate them.
+  - *AC:* Regeneration requires a TOTP or recovery code, invalidates all previous codes, and shows the new codes once.
+- **US-36 (Unenroll When Optional):** As an enrolled user whose effective policy is `OPTIONAL`, I can disable two-factor authentication.
+  - *AC:* Requires a TOTP or recovery code; removes the device and recovery codes; under `MANDATORY` the action is hidden and the API returns `409 TOTP_UNENROLL_NOT_ALLOWED`.
+- **US-37 (TOTP on Change Password):** As an enrolled user, changing my password requires my current password and a TOTP or recovery code.
+  - *AC:* A missing code returns `400 VERIFICATION_REQUIRED`; a wrong code returns `400 VERIFICATION_FAILED` and counts toward the step-up failure limit.
+- **US-38 (Admin Reset of Another User's TOTP):** As an Admin, I can reset another user's TOTP enrollment when they have lost their device and recovery codes.
+  - *AC:* Requires Admin re-authentication (own TOTP/recovery code if enrolled, otherwise own password); removes the target's device and recovery codes and revokes the target's sessions; targeting self returns `409 TOTP_SELF_RESET_NOT_ALLOWED`; a target with `MANDATORY` policy must re-enroll at next login.
+- **US-39 (Operations Emergency Reset):** As an operator, I can reset a locked-out user's TOTP through configuration at startup.
+  - *AC:* Setting `APP_SECURITY_TOTP_RESET_EMAIL` removes that user's enrollment and recovery codes, revokes their sessions, and logs a `WARN` entry; an unknown email logs a warning and startup continues; repeating the restart is harmless.
+
+### 11.5 Logical REST API Additions (V2)
+
+**Auth (public; second-step endpoints are authorized by the login challenge token, not a JWT):**
+- `POST /api/auth/signup` — Unchanged request; rejects non-allowed domains (`400 EMAIL_DOMAIN_NOT_ALLOWED`). Response gains `status`: `AUTHENTICATED` (V1 token + user) or `ENROLLMENT_REQUIRED` (`challenge_token`, `challenge_expires_at`).
+- `POST /api/auth/login` — Response gains `status`: `AUTHENTICATED` (token + user), `TOTP_REQUIRED`, or `ENROLLMENT_REQUIRED` (`challenge_token`, `challenge_expires_at`).
+- `POST /api/auth/login/verify` — (`challenge_token`, `code` | `recovery_code`) → `AUTHENTICATED` (plus `recovery_codes_remaining` when a recovery code was used).
+- `POST /api/auth/login/enrollment/start` — (`challenge_token`) → `otpauth_uri`, `manual_key`.
+- `POST /api/auth/login/enrollment/confirm` — (`challenge_token`, `code`) → `AUTHENTICATED` plus `recovery_codes`.
+
+**Account (authenticated, including `PENDING`):**
+- `GET /api/account/me` — Adds `two_factor`: `policy`, `enrolled`, `enrolled_at`, `recovery_codes_remaining`.
+- `POST /api/account/totp/enrollment/start` → `otpauth_uri`, `manual_key`.
+- `POST /api/account/totp/enrollment/confirm` — (`code`) → `recovery_codes` + fresh token.
+- `POST /api/account/totp/device-change/start` — (`code` | `recovery_code`) → `otpauth_uri`, `manual_key` for the new device.
+- `POST /api/account/totp/device-change/confirm` — (`code` from the new device) → fresh token.
+- `POST /api/account/totp/recovery-codes/regenerate` — (`code` | `recovery_code`) → `recovery_codes`.
+- `POST /api/account/totp/unenroll` — (`code` | `recovery_code`) → fresh token; `409 TOTP_UNENROLL_NOT_ALLOWED` under `MANDATORY`.
+- `POST /api/account/change-password` — Adds `code` | `recovery_code`, required when enrolled and the effective policy is not `NOT_AVAILABLE`.
+
+**Admin (`ADMIN` only):**
+- `GET /api/admin/users` — Each row adds `two_factor_enrolled`.
+- `POST /api/admin/users/{id}/totp/reset` — (`code` | `recovery_code` | `password` for the acting Admin) → `204 No Content`.
+
+### 11.6 Error Codes (V2 Additions)
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `EMAIL_DOMAIN_NOT_ALLOWED`, `VERIFICATION_REQUIRED`, `VERIFICATION_FAILED` |
+| `401 Unauthorized` | `TOTP_CODE_INVALID` (login second step), `MFA_CHALLENGE_INVALID` (expired, used, or locked challenge) |
+| `403 Forbidden` | `TOTP_NOT_AVAILABLE` |
+| `409 Conflict` | `TOTP_ALREADY_ENROLLED`, `TOTP_NOT_ENROLLED`, `TOTP_UNENROLL_NOT_ALLOWED`, `TOTP_SELF_RESET_NOT_ALLOWED`, `TOTP_SETUP_EXPIRED` |
+
+### 11.7 Email Verification (Refines Backlog A.3)
+
+#### 11.7.1 Activation & SMTP Configuration
+
+- **Disabled by default** (`app.security.email-verification.enabled=false`): signup behaves as in V1 (creates `PENDING`).
+- **SMTP is configured** when `app.mail.host` is set; it is used by email verification and password reset (Section 11.12). **Enabling verification requires SMTP to be configured.** A configured SMTP requires `app.public-base-url` and the settings `app.mail.host`, `app.mail.port`, `app.mail.username`, `app.mail.password`, `app.mail.security` (`NONE` / `SSL` / `STARTTLS`), `app.mail.from-address`, and `app.mail.from-name` (Section 11.1). Missing or invalid settings fail startup.
+- **Port defaults** by security mode: `SSL` → `465`, `STARTTLS` → `587`, `NONE` → `25`.
+- **Existing accounts are never affected** by enabling the feature (including the bootstrap Admin); only new signups are verified.
+
+#### 11.7.2 Lifecycle & `EMAIL_VERIFICATION` State
+
+- A new role value **`EMAIL_VERIFICATION`** precedes `PENDING`: `EMAIL_VERIFICATION` → `PENDING` → `RECRUIT` / `MANAGER` / `ADMIN`. `account_status` remains `ACTIVE` / `DISABLED`.
+- **Signup:** After the allowed-domain check (Section 11.2) and duplicate-email check, the account is created as `EMAIL_VERIFICATION`, a verification email is sent, and the user is signed in and routed to the Account page with a *"Check your email"* banner.
+- **Restricted access while unverified:** The user can sign in but is limited to the Account page: verification banner, **Resend verification email**, view/edit name and start date, and logout. Every other screen and API returns `403 EMAIL_NOT_VERIFIED`. TOTP is not available in this state.
+- **Verification link:** `{app.public-base-url}/verify-email?token=…`. The page **requires sign-in**; an unauthenticated visitor signs in first and is returned to the link. The page then asks for the **account password** again before verifying. The token must belong to the signed-in account — a link opened by a different account is rejected — so someone else's email address cannot be activated without that account's password.
+- **On success:** The account moves to **`PENDING`** (V1 Pending-Role Gate applies), the token is consumed, the user's other sessions are revoked, and the current user receives a fresh session. If the `PENDING` effective TOTP policy is `MANDATORY` (Section 11.3.1), forced enrollment runs immediately.
+
+#### 11.7.3 Link, Resend & Expiry Rules
+
+- Tokens are single-use, random, and stored only as hashes. Resending a link invalidates the previous one.
+- **Wrong password on the verify page:** returns `400 VERIFICATION_PASSWORD_INVALID`; after 5 wrong passwords the link is invalidated and the user must resend a new one.
+- **Resend limits** (shared between the user and Admins): at most 1 per minute and 5 per day per account (`429 VERIFICATION_RESEND_LIMITED` with the wait time in the message).
+- **24-hour account expiry:** An account still in `EMAIL_VERIFICATION` 24 hours after signup expires; resending does **not** extend this deadline. Expired accounts are hard-deleted by an hourly cleanup job, which frees the email address.
+- **Re-signup:** Signing up with the email of an expired but not yet purged `EMAIL_VERIFICATION` account replaces that account (new name, password, link, and 24-hour deadline). Within the 24 hours, signup returns the V1 `409 DUPLICATE_EMAIL`.
+- **Feature disabled later:** Existing unverified accounts can still verify with an already-sent link, but no new links can be sent; they expire and are purged normally.
+
+#### 11.7.4 Admin Handling
+
+- **Manage Users** includes `Email verification` as a role filter pill, and the Admin Dashboard shows an **Awaiting Email Verification** count card.
+- Admins **cannot assign a role** to an `EMAIL_VERIFICATION` account (`409 EMAIL_NOT_VERIFIED`) and cannot mark an email as verified manually.
+- Admins can **resend the verification email** (same limits) and **delete** an `EMAIL_VERIFICATION` account (confirmation dialog). Only `EMAIL_VERIFICATION` accounts can be deleted; other users have diary data (`409 USER_DELETE_NOT_ALLOWED`).
+
+#### 11.7.5 Delivery Failures & SMTP Connectivity
+
+- **Signup send failure:** If the SMTP server cannot be reached or rejects the message, the signup is rolled back and the user sees `503 EMAIL_DELIVERY_FAILED` with a human-readable message (*"We couldn't send your verification email right now, so your account was not created. Please try again in a few minutes. Contact an administrator for help if this continues."*). A resend failure returns the same error code with a resend-specific message.
+- Each delivery failure (signup or resend) records an **Admin notification** (Section 11.8), committed independently of the rolled-back signup, because a failing mail server can block every new signup and needs a fast Admin response. Bounces after successful SMTP delivery are out of scope.
+- **Connectivity check:** While SMTP is configured, the system tests SMTP connectivity at startup and every `app.mail.health-check-interval` (default 15 minutes). A failed check never blocks startup.
+- **Dashboard warning:** While the latest check has failed, the Admin Dashboard shows a warning banner with the last check time and a short reason.
+- A connectivity notification is created only when the status changes to failed (not on every failed check).
+
+### 11.8 Admin Notifications
+
+- **Entity:** `timestamp` (created), `type`, `description` (human-readable; never contains passwords or stack traces), acknowledgment state (`acknowledged_at`, `acknowledged_by`). V2 types: `EMAIL_DELIVERY_FAILURE` and `SMTP_CONNECTIVITY_FAILURE`; more types may be added later.
+- **Notifications page (`/admin/notifications`, `ADMIN` only):** Paginated list (newest first, default 20 rows/page, options 10/20/50) showing timestamp, type, description, and acknowledgment; **Unacknowledged** / **All** filter (default Unacknowledged); **Acknowledge**, **Acknowledge all**, and **Delete** actions.
+- **Acknowledge** does not delete: it records who acknowledged and when, and removes the notification from the counts. Acknowledgment is shared by all Admins.
+- **Delete** is a separate confirmed action that permanently removes a notification (acknowledged or not). Notifications are otherwise kept indefinitely.
+- **Counts:** The Admin Dashboard shows an **Unacknowledged Notifications** count card linking to the page, and the Admin navigation item shows the same count as a badge.
+
+### 11.9 User Stories & Acceptance Criteria (V2 — Email Verification & Admin Notifications)
+
+- **US-40 (Email Verification Configuration):** As an operator, I can enable email verification by configuring SMTP and the public base URL.
+  - *AC:* Disabled by default; when enabled, missing/invalid SMTP or base-URL settings fail startup; port defaults by security mode; sender name and port are configurable; existing accounts are unaffected.
+- **US-41 (Signup into Email Verification):** As a new user, when verification is enabled my account starts in `EMAIL_VERIFICATION` and I receive a verification email.
+  - *AC:* I am signed in and limited to the Account page with a verification banner; other APIs return `403 EMAIL_NOT_VERIFIED`; TOTP is not available.
+- **US-42 (Verify Email):** As an unverified user, I verify my email by opening the link while signed in to my account.
+  - *AC:* Unauthenticated visitors sign in first and return to the link; the page requires the account password (5 wrong passwords invalidate the link); a token from another account, an invalid, used, or superseded token returns `400 VERIFICATION_LINK_INVALID`; success moves the account to `PENDING`, revokes other sessions, and starts forced TOTP enrollment when the `PENDING` policy is `MANDATORY`.
+- **US-43 (Resend Verification Email):** As an unverified user or an Admin, I can resend the verification email.
+  - *AC:* The previous link stops working; limits of 1 per minute and 5 per day return `429 VERIFICATION_RESEND_LIMITED`; the 24-hour deadline is not extended.
+- **US-44 (Unverified Account Expiry):** As an operator, I want unverified accounts to expire so abandoned signups do not reserve email addresses.
+  - *AC:* Accounts still unverified 24 hours after signup are hard-deleted by the hourly job; re-signup with an expired, not yet purged email replaces the account; within 24 hours signup returns `409 DUPLICATE_EMAIL`.
+- **US-45 (Admin Handling of Unverified Accounts):** As an Admin, I can see, count, resend to, and delete unverified accounts but cannot activate them.
+  - *AC:* Role filter and Dashboard count include `EMAIL_VERIFICATION`; role assignment returns `409 EMAIL_NOT_VERIFIED`; delete works only for `EMAIL_VERIFICATION` accounts (`409 USER_DELETE_NOT_ALLOWED` otherwise).
+- **US-46 (Delivery Failure Handling):** As a new user, if the verification email cannot be sent I see a clear message and no half-created account remains.
+  - *AC:* Signup rolls back with `503 EMAIL_DELIVERY_FAILED` and a human-readable message; an `EMAIL_DELIVERY_FAILURE` Admin notification is still recorded.
+- **US-47 (SMTP Connectivity Monitoring):** As an Admin, I am warned on the Dashboard when the mail server is unreachable.
+  - *AC:* Checks run at startup and every configured interval while enabled; the Dashboard warning shows while the latest check failed and clears on recovery; one `SMTP_CONNECTIVITY_FAILURE` notification per change to failed.
+- **US-48 (Admin Notifications):** As an Admin, I can review, acknowledge, and delete system notifications.
+  - *AC:* Paginated list with Unacknowledged/All filter; acknowledge records who/when and removes the item from counts without deleting it; Acknowledge all; delete is separate and confirmed; Dashboard card and nav badge show the unacknowledged count.
+
+### 11.10 Logical REST API Additions (V2 — Email Verification & Notifications)
+
+- `POST /api/auth/signup` — When verification is enabled, creates `EMAIL_VERIFICATION` and sends the email; `503 EMAIL_DELIVERY_FAILED` on send failure.
+- `POST /api/account/verify-email` — (`token`, `password`) Authenticated; token must belong to the caller → `AUTHENTICATED` (fresh token, role `PENDING`) or `ENROLLMENT_REQUIRED` (Section 11.5).
+- `POST /api/account/resend-verification` — Caller must be `EMAIL_VERIFICATION`.
+- `GET /api/account/me` — Adds `email_verification_expires_at` while unverified.
+- `GET /api/admin/users?role=EMAIL_VERIFICATION` — Role filter accepts the new value.
+- `POST /api/admin/users/{id}/resend-verification` — `ADMIN` only.
+- `DELETE /api/admin/users/{id}` — `ADMIN` only; `EMAIL_VERIFICATION` accounts only.
+- `GET /api/admin/notifications?acknowledged=&page=&size=` — `ADMIN` only; newest first.
+- `POST /api/admin/notifications/{id}/acknowledge`, `POST /api/admin/notifications/acknowledge-all`, `DELETE /api/admin/notifications/{id}` — `ADMIN` only.
+- `GET /api/dashboard` (Admin) — Adds a filter-independent `system` object (Section 11.17) with `pending_accounts_count`, `awaiting_email_verification_count`, `unacknowledged_notifications_count`, and `smtp_status` (`status`, `last_checked_at`, `message`; present only when SMTP is configured).
+
+### 11.11 Error Codes (V2 — Email Verification & Notifications)
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `VERIFICATION_LINK_INVALID`, `VERIFICATION_PASSWORD_INVALID` |
+| `403 Forbidden` | `EMAIL_NOT_VERIFIED` (restricted access while unverified) |
+| `409 Conflict` | `EMAIL_NOT_VERIFIED` (Admin role assignment), `USER_DELETE_NOT_ALLOWED`, `EMAIL_ALREADY_VERIFIED` |
+| `429 Too Many Requests` | `VERIFICATION_RESEND_LIMITED` |
+| `503 Service Unavailable` | `EMAIL_DELIVERY_FAILED` |
+
+### 11.12 Password Reset by Email
+
+- **Availability:** Only while SMTP is configured (Section 11.7.1); otherwise the **Forgot password?** link is hidden and the endpoints return `404`.
+- **Request:** `/login` shows **Forgot password?** → `/forgot-password`, where the user enters an email. The response is always the same: *"If an account exists for this email, we've sent a password reset link. Contact an administrator for help if you don't receive it."* — it never reveals whether the email is registered, and no TOTP is asked at this step.
+- **Eligibility:** Only `ACTIVE` accounts with a role (`PENDING`, `RECRUIT`, `MANAGER`, `ADMIN`). `DISABLED` and `EMAIL_VERIFICATION` accounts receive no email but get the same response.
+- **Limits:** At most 1 request per minute and 5 per day per account; requests over the limit are silently ignored (same response). A new request invalidates the previous link.
+- **Link:** `{app.public-base-url}/reset-password?token=…`, valid for **30 minutes**, single use, no sign-in required. The page asks for the new password twice (V1 password rules) and, if the user is enrolled in TOTP under an effective policy other than `NOT_AVAILABLE`, a TOTP or recovery code. 5 wrong codes invalidate the link.
+- **On success:** The password is replaced, any pending temporary password and forced change (Section 11.13) are cleared, **all sessions are revoked**, and the user signs in again. A *"Your password was changed"* email is sent after commit.
+- **Send failures:** The request response is unchanged; an `EMAIL_DELIVERY_FAILURE` Admin notification is recorded (Section 11.8). A failed confirmation email does not undo the reset.
+
+### 11.13 Admin-Set Temporary Password & Forced Change
+
+- **Set password:** On the Admin user detail page, **Set password** opens a dialog with a password field and **Generate** button (random password meeting V1 rules, shown once for copying). The Admin re-authenticates as for TOTP reset (Section 11.3.5: TOTP if enrolled, otherwise password). It works without SMTP; the Admin communicates the password to the user.
+- **Targets:** Any account except `EMAIL_VERIFICATION` accounts and the Admin's own (Admins use Change password). The target's sessions are revoked; TOTP enrollment is kept.
+- **Temporary password:** Expires **24 hours** after it is set. Signing in with an expired temporary password returns `401 TEMPORARY_PASSWORD_EXPIRED`: *"Your temporary password has expired. Contact an administrator for help."*
+- **Forced change at next login:** The change is part of the **login workflow, not the Account page**. After the password and (if required) TOTP steps, login returns `PASSWORD_CHANGE_REQUIRED`; the user sees only a **Set new password** screen (new password twice; the current password is not asked again; the new password must differ from the temporary one). Forced TOTP enrollment, if required, follows. No session exists until these steps complete.
+- **Help text:** Login, reset, and verification pages that end in a state the user cannot fix (expired temporary password, invalid link, delivery failure) add *"Contact an administrator for help."* Admin email addresses are never shown.
+
+### 11.14 User Stories & Acceptance Criteria (V2 — Password Reset)
+
+- **US-49 (Request Password Reset):** As a user who forgot my password, I can request a reset link by email.
+  - *AC:* Available only while SMTP is configured; identical response for unknown, disabled, unverified, and rate-limited requests; 1/min and 5/day limits; new request invalidates the previous link; delivery failure records an Admin notification.
+- **US-50 (Reset Password via Link):** As a user, I can set a new password from the emailed link.
+  - *AC:* 30-minute single-use link; new password twice; TOTP or recovery code required when enrolled (5 wrong codes invalidate the link); success revokes all sessions, clears any temporary password, and sends a confirmation email.
+- **US-51 (Admin Sets Temporary Password):** As an Admin, I can set a temporary password for a user and communicate it to them.
+  - *AC:* Requires Admin re-authentication; not allowed for `EMAIL_VERIFICATION` accounts or self (`409 PASSWORD_SET_NOT_ALLOWED`); revokes target sessions; TOTP kept; Generate shows the password once.
+- **US-52 (Forced Password Change at Login):** As a user with a temporary password, I must set my own password while signing in.
+  - *AC:* Login returns `PASSWORD_CHANGE_REQUIRED` after password and TOTP; only the Set new password screen is reachable; the new password must differ from the temporary one; forced TOTP enrollment follows if required; a temporary password older than 24 hours returns `401 TEMPORARY_PASSWORD_EXPIRED` with the help text.
+
+### 11.15 Logical REST API Additions (V2 — Password Reset)
+
+- `GET /api/auth/options` — Public; returns `password_reset_available` (SMTP configured) so the login page can show **Forgot password?**.
+- `POST /api/auth/password-reset/request` — Public (`email`) → always `202`.
+- `GET /api/auth/password-reset/{token}` — Public; `{ valid, totp_required }` without consuming the token.
+- `POST /api/auth/password-reset/confirm` — Public (`token`, `new_password`, optional `code` / `recovery_code`) → `204`.
+- `POST /api/auth/login` — `status` gains `PASSWORD_CHANGE_REQUIRED` (`challenge_token`, `challenge_expires_at`); `401 TEMPORARY_PASSWORD_EXPIRED`.
+- `POST /api/auth/login/password-change` — (`challenge_token`, `new_password`) → `AUTHENTICATED` or `ENROLLMENT_REQUIRED`.
+- `POST /api/admin/users/{id}/password` — `ADMIN` only (`new_password`, Admin verification) → `204`.
+
+### 11.16 Error Codes (V2 — Password Reset)
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `PASSWORD_RESET_LINK_INVALID`, `PASSWORD_REUSE_NOT_ALLOWED` (new password equals temporary password), existing `VERIFICATION_FAILED` (wrong TOTP / Admin re-authentication) |
+| `401 Unauthorized` | `TEMPORARY_PASSWORD_EXPIRED` |
+| `409 Conflict` | `PASSWORD_SET_NOT_ALLOWED` |
+
+### 11.17 Dashboard Layout — Scope-Independent Counters (V2)
+
+- **Rule:** On the Admin and Manager Dashboards, counters and warnings that do **not** depend on the Recruit / Department filters are shown in a **System** row **above** the filter bar, and are never recalculated when the filters change. Counters below the filter bar are those the filters apply to.
+- **Admin System row (V2):** SMTP connectivity warning banner (Section 11.7.5), **Pending Accounts**, **Awaiting Email Verification**, and **Unacknowledged Notifications** count cards, each linking to its filtered list.
+- **Manager System row:** Empty in V2 (hidden); future Manager counters that ignore the Recruit filter go here.
+- **API:** `GET /api/dashboard` returns these values in a separate `system` object that ignores `recruit_id` / `department_id`.
+
+### 11.18 Dashboard Breakdown Pie Charts (Partially Refines Backlog D.16)
+
+- **Scope:** Recruit, Manager, and Admin Dashboards. The **Tasks by Priority** and **Open Issues by Severity** breakdown cards become **pie charts**; the underlying counts, privacy rules, and Recruit/Department filters are unchanged (they sit below the filter bar, Section 11.17).
+- **Slices:** Tasks by Priority — `Low` / `Medium` / `High`; Open Issues by Severity — `Low` / `Medium` / `High` / `Critical`. Slice colors match the existing priority/severity chip colors.
+- **Legend with counts:** Each chart has a legend listing every category with its count (e.g. *High — 5*), including categories with `0` (no slice drawn). The legend is the accessible text alternative to the chart.
+- **Tooltip:** Hovering a slice shows the label, count, and percentage.
+- **Empty state:** When every count is `0`, the card shows *"No tasks"* / *"No open issues"* instead of an empty chart.
+- **US-53 (Dashboard Pie Charts):** As any Dashboard user, I see Tasks by Priority and Open Issues by Severity as pie charts with count legends.
+  - *AC:* Charts respect the current filters; legends list all categories with counts (including zero); tooltips show count and percentage; all-zero data shows the empty-state text; no API change.
+
+### 11.19 Admin-Managed Departments & Task Categories (Refines Backlog B.5)
+
+#### 11.19.1 Pages
+
+- **Departments (`/admin/departments`, `ADMIN` only):** Table with `Name`, `Code`, `Status` (`Active` / `Inactive`), `Users` (count), `Actions`; Name/Code search and Status pills; standard pagination (default 20, options 10/20/50). Actions: **Create**, **Edit**, **Deactivate** / **Reactivate**, and **Delete** (only when unused).
+- **Task Categories (`/admin/task-categories`, `ADMIN` only):** Table with `Name`, `Code`, `Scope` (`Global` or a department), `Status`, `Tasks` (count), `Actions`; Scope and Status filters; same actions and pagination.
+
+#### 11.19.2 Fields & Validation
+
+- **Department:** `code` — uppercase letters, digits, `_`; unique; immutable after creation. `name` — unique (case-insensitive); editable.
+- **Task Category:** `code` — same format; unique; immutable. `name` — unique (case-insensitive) within its scope; editable. `scope` — `Global` (`department_id = NULL`) or one department; changeable only while the category has no tasks.
+
+#### 11.19.3 Delete vs. Deactivate
+
+- **Delete** is allowed only for unused items; otherwise `409 REFERENCE_DATA_IN_USE` and the UI offers **Deactivate** instead.
+  - A department is in use if any user, any published/shared record (`department_id` stamp), or any task category references it.
+  - A category is in use if any task (including drafts) references it.
+- **Deactivate / Reactivate** never changes existing data. There is no last-active guard: Admins can always create or reactivate items, so deactivating everything is not a dead end.
+
+#### 11.19.4 Effects of Deactivation
+
+- **Inactive department:**
+  - Not offered when assigning a role/department to a user (`400 DEPARTMENT_INACTIVE` if submitted); existing users stay in it and keep working.
+  - Its department-scoped categories are not offered for tasks, even if those categories are active.
+  - Still listed in Dashboard, log, report, and Manage Users filters, labeled *Inactive*, so history stays reachable.
+- **Inactive category:**
+  - Not offered when creating a task or changing a task's category (`400 CATEGORY_INACTIVE` if submitted).
+  - Existing tasks keep it and show it with an *Inactive* label; saving a task without changing its category is allowed.
+  - Still listed in Task Log and report filters, labeled *Inactive*.
+- **Category choices for a task:** Active global categories plus active categories of the Recruit's department, only while that department is active.
+
+#### 11.19.5 User Stories & Acceptance Criteria
+
+- **US-54 (Manage Departments):** As an Admin, I can create, rename, deactivate, reactivate, and delete departments.
+  - *AC:* Code unique and immutable; name unique; delete only when unused (`409 REFERENCE_DATA_IN_USE`); inactive departments are not assignable to users but existing users are unaffected; inactive departments stay in filters labeled *Inactive*.
+- **US-55 (Manage Task Categories):** As an Admin, I can create, rename, rescope, deactivate, reactivate, and delete global or department task categories.
+  - *AC:* Name unique within scope; scope change only without tasks; delete only when unused; inactive categories are not selectable for new or re-categorized tasks; existing tasks keep and display them.
+- **US-56 (Category Choices for Tasks):** As a Recruit, I only see usable categories when creating or editing a task.
+  - *AC:* Active global categories plus active categories of my department while my department is active; a task's current inactive category is shown read-only until changed.
+
+#### 11.19.6 Logical REST API Additions
+
+- `GET /api/departments?include_inactive=` — Existing endpoint; default unchanged (active only); `include_inactive=true` for filters (each item gains `active`).
+- `GET /api/task-categories?include_inactive=` — Existing endpoint; default returns categories selectable by the caller (Section 11.19.4); `include_inactive=true` returns all for filters.
+- `GET /api/admin/departments?q=&active=&page=&size=` / `POST /api/admin/departments` / `PATCH /api/admin/departments/{id}` (`name`, `version`) / `POST /api/admin/departments/{id}/deactivate` / `POST /api/admin/departments/{id}/reactivate` / `DELETE /api/admin/departments/{id}` — `ADMIN` only.
+- `GET /api/admin/task-categories?q=&department_id=&global=&active=&page=&size=` / `POST /api/admin/task-categories` / `PATCH /api/admin/task-categories/{id}` (`name`, `department_id`, `version`) / `POST …/{id}/deactivate` / `POST …/{id}/reactivate` / `DELETE /api/admin/task-categories/{id}` — `ADMIN` only.
+
+#### 11.19.7 Error Codes
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `DEPARTMENT_INACTIVE`, `CATEGORY_INACTIVE`, `CATEGORY_NOT_AVAILABLE` (department category of another or inactive department) |
+| `409 Conflict` | `REFERENCE_DATA_IN_USE`, `DUPLICATE_CODE`, `DUPLICATE_NAME`, `CATEGORY_SCOPE_LOCKED` (scope change with tasks), existing `OPTIMISTIC_LOCK_CONFLICT` |
+
+### 11.20 Work Management & Collaboration (Refines Backlog C.6–C.10, C.12; C.11 Dropped)
+
+> **Scope:** Backlog items 6, 7, 8, 9, 10, and 12. Item 11 (*Task Hierarchies*) is **removed from V2** to avoid over-complication.
+
+#### 11.20.1 Task Creator & Assignee (C.9 Foundation)
+
+- **Rename:** On **tasks only**, `owner` / `owner_id` is renamed to `creator` / `creator_id`, and a new required `assignee` / `assignee_id` is added. Issues, Feedback, and Notes keep `owner`. The rename is deliberate: any page, query, filter, or test still referring to a task `owner` fails to compile or run, so missed call sites are found rather than silently mis-scoped.
+- **Values:** Recruit-created tasks and all existing (migrated) tasks have `creator = assignee = Recruit`. Manager-created tasks have `creator = Manager`, `assignee = Recruit`.
+- **Scoping (all task pages, filters, dashboard counts, reports, CSV):**
+  - `RECRUIT` sees tasks where `assignee = me` (plus own drafts, where `creator = assignee = me`).
+  - `MANAGER` and `ADMIN` scoping is unchanged (`manager_id` / department stamps), excluding drafts.
+  - The **Recruit** filter on Manager/Admin pages filters by `assignee`. Task tables and CSV show `Assignee` and, when different, `Created by`.
+
+#### 11.20.2 Manager-Assigned Tasks (C.9)
+
+- A Manager creates a task for one of **their assigned recruits** (`/tasks/new` with an Assignee picker). It is created published in `TODO`, never `DRAFT`; `department_id` / `manager_id` are stamped from the assignee at creation.
+- **Assignee (Recruit)** can advance status, link issues, log time, and comment; cannot edit details or delete.
+- **Creator (Manager)** can edit title, description, priority, category, and due date while not `COMPLETED`, and delete while `TODO` with no time entries, comments, or links. If the Manager loses the recruit (handover), the new Manager gains these rights.
+- Admins cannot create tasks.
+
+#### 11.20.3 Task ↔ Issue Links & `BLOCKED` (C.6)
+
+- Many-to-many links between Tasks and Issues; both records must have the same Recruit (task `assignee` = issue `owner`). The Recruit links/unlinks from either detail page.
+- **Draft rule:** Draft **tasks** can be linked; draft **issues** cannot (`400 ISSUE_DRAFT_NOT_LINKABLE`). A linked draft task stays `DRAFT`; on publish it enters `BLOCKED` directly if any linked issue is open.
+- **Blocking:** Linking an open (`OPEN` / `IN_PROGRESS`) issue to a `TODO` or `IN_PROGRESS` task moves it to `BLOCKED`. Moving a task to `BLOCKED` manually requires linking an existing open issue or creating a new linked `OPEN` issue in the same request. While any linked issue is open, the task stays `BLOCKED`. When the last one is `RESOLVED` or unlinked, the task moves to `IN_PROGRESS` automatically. `BLOCKED` → `COMPLETED` is not allowed directly.
+- **State machine (forward-only, as V1):** `DRAFT → TODO → IN_PROGRESS → COMPLETED`, plus `TODO/IN_PROGRESS ⇄ BLOCKED` (exit only by automatic unblocking).
+- **Display:** Task Details lists linked issues (title + status); Issue Details lists linked tasks. Managers see only links between published records.
+
+#### 11.20.4 Comments & Manager Close (C.7)
+
+- **Comments:** Flat, chronological, plain text (max 2,000 characters) on published Tasks and Issues, submitted Feedback, and Shared Notes.
+- **Who:** The Recruit (task assignee / record owner), the record's stamped Manager, and a task's creator. Admins read only.
+- **Edit/delete:** The author can edit or delete their comment within **15 minutes**; afterwards it is immutable. Closed or completed records accept no new comments.
+- **Manager close:** Managers get **Acknowledge & close** on Feedback and Shared Notes (optional comment in the same request). Recruits can still close them as in V1.
+
+#### 11.20.5 Activity / Audit History (C.8)
+
+- Records who, when, field, old value, and new value for every change to Tasks, Issues, Feedback, and Notes, including status changes, links, comment add/edit/delete, and time entries. Automatic transitions (e.g. auto-unblock) are recorded with the triggering user.
+- A **History** tab on each detail page. Entries made while a record was a draft are visible only to its creator. History is append-only and kept indefinitely.
+
+#### 11.20.6 Due Dates & Time Tracking (C.10)
+
+- **Due date:** Optional on tasks. A task is **overdue** if past its due date and not `COMPLETED`; overdue tasks show a badge in lists, and dashboards add an **Overdue** count (below the filter bar; respects filters).
+- **Estimate:** Optional estimate in hours.
+- **Time entries:** The assignee logs entries (`date`, `minutes`, optional `note`); the task shows total time. The author can edit/delete their own entries until the task is `COMPLETED`.
+- **Exports:** Task CSV adds `Due Date`, `Estimate (h)`, and `Time Spent (h)` columns.
+
+#### 11.20.7 Kanban Task Board (C.12)
+
+- `/tasks/board` with columns `To Do`, `In Progress`, `Blocked`, `Completed`; Recruits also see a private `Drafts` column.
+- **Recruits** drag cards; drops follow the state machine (invalid drops snap back with a message). Dropping into `Blocked` opens the link-an-issue dialog. Cards are ordered by priority, then due date (no manual ordering).
+- **Managers and Admins** see a read-only board with the same Recruit (and Admin Department) filter as the Task Log. Board and Task Log share filters.
+
+#### 11.20.8 User Stories & Acceptance Criteria
+
+- **US-57 (Creator & Assignee):** Tasks have a creator and an assignee; all task views scope Recruits by assignee. *AC:* Migrated tasks have creator = assignee; no task code path refers to `owner`.
+- **US-58 (Manager-Assigned Task):** As a Manager, I create a task for one of my recruits. *AC:* Created in `TODO`; recruit can only advance status, link, log time, comment; Manager edits details until `COMPLETED` and deletes while untouched `TODO`.
+- **US-59 (Link & Block):** As a Recruit, I link my published issues to my tasks. *AC:* Draft issues rejected; open link blocks the task; resolving/unlinking the last open issue unblocks to `IN_PROGRESS`; draft task published with an open link enters `BLOCKED`.
+- **US-60 (Comments):** Recruit and Manager discuss published records. *AC:* Admin read-only; 15-minute edit window; no comments on closed records.
+- **US-61 (Manager Close):** As a Manager, I acknowledge and close Feedback and Shared Notes.
+- **US-62 (History):** I see a field-level history on detail pages. *AC:* Draft-time history visible only to the creator; append-only.
+- **US-63 (Due Dates & Time):** Tasks have due dates, estimates, and time entries. *AC:* Overdue badge and dashboard count; CSV columns added.
+- **US-64 (Kanban Board):** As a Recruit, I move tasks on a board. *AC:* State machine enforced; `Blocked` drop opens link dialog; Managers/Admins read-only.
+
+#### 11.20.9 Logical REST API Additions
+
+- `POST /api/tasks` gains optional `assignee_id` (Manager only), `due_date`, `estimate_hours`; task DTOs return `creator`, `assignee`, `due_date`, `estimate_hours`, `time_spent_minutes`, `overdue`.
+- `GET /api/tasks?assignee_id=&overdue=` (replaces `recruit_id` for tasks) and `GET /api/tasks/board` (same filters, grouped by status).
+- `POST /api/tasks/{id}/links` (`issue_id` or `new_issue`, `version`) / `DELETE /api/tasks/{id}/links/{issueId}`; `GET /api/issues/{id}/tasks`.
+- `GET|POST /api/{tasks|issues|feedback|notes}/{id}/comments`; `PATCH|DELETE /api/comments/{id}`.
+- `POST /api/feedback/{id}/acknowledge` and `POST /api/notes/{id}/acknowledge` (Manager; optional `comment`, `version`).
+- `GET /api/{tasks|issues|feedback|notes}/{id}/history?page=&size=`.
+- `GET|POST /api/tasks/{id}/time-entries`; `PATCH|DELETE /api/time-entries/{id}`.
+
+#### 11.20.10 Error Codes
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `ISSUE_DRAFT_NOT_LINKABLE`, `LINK_RECRUIT_MISMATCH`, `BLOCKED_REQUIRES_OPEN_ISSUE`, `INVALID_STATUS_TRANSITION`, `ASSIGNEE_NOT_YOUR_RECRUIT`, `COMMENT_EDIT_WINDOW_EXPIRED`, `RECORD_CLOSED` |
+| `403 Forbidden` | `TASK_FIELD_NOT_EDITABLE` (assignee editing creator-controlled fields) |
+| `409 Conflict` | `TASK_DELETE_NOT_ALLOWED`, existing `OPTIMISTIC_LOCK_CONFLICT` |
