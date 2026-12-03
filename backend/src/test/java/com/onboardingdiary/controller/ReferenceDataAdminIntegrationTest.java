@@ -1,6 +1,7 @@
 package com.onboardingdiary.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -77,6 +79,21 @@ class ReferenceDataAdminIntegrationTest {
         departmentRepository.findAll().stream()
                 .filter(d -> d.getCode().startsWith(PREFIX))
                 .forEach(departmentRepository::delete);
+    }
+
+    @Test
+    void databaseRejectsCaseVariantNamesWithinScope() {
+        TaskCategory global = new TaskCategory();
+        global.setCode(PREFIX + "DUP_CAT");
+        global.setName(taskCategoryRepository.findByCode("TRAINING").orElseThrow().getName().toUpperCase());
+        assertThatThrownBy(() -> taskCategoryRepository.saveAndFlush(global))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        Department department = new Department();
+        department.setCode(PREFIX + "DUP_DEPT");
+        department.setName("operations");
+        assertThatThrownBy(() -> departmentRepository.saveAndFlush(department))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

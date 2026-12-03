@@ -51,3 +51,43 @@ databaseChangeLog:
             tableName: task_categories
             columnName: updated_at
             columnDataType: timestamp(6)
+        - addColumn:
+            tableName: departments
+            columns:
+              - column:
+                  name: name_key
+                  type: varchar(200)
+        - addColumn:
+            tableName: task_categories
+            columns:
+              - column:
+                  name: name_key
+                  type: varchar(200)
+        - update:
+            tableName: departments
+            columns:
+              - column:
+                  name: name_key
+                  valueComputed: LOWER(name)
+        - update:
+            tableName: task_categories
+            columns:
+              - column:
+                  name: name_key
+                  valueComputed: CONCAT(COALESCE(department_id, 'GLOBAL'), CONCAT(':', LOWER(name)))
+        - addNotNullConstraint:
+            tableName: departments
+            columnName: name_key
+            columnDataType: varchar(200)
+        - addNotNullConstraint:
+            tableName: task_categories
+            columnName: name_key
+            columnDataType: varchar(200)
+        - addUniqueConstraint:
+            tableName: departments
+            columnNames: name_key
+            constraintName: uk_departments_name_key
+        - addUniqueConstraint:
+            tableName: task_categories
+            columnNames: name_key
+            constraintName: uk_task_categories_name_key

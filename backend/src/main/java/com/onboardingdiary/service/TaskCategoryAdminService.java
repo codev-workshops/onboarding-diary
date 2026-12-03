@@ -91,6 +91,7 @@ public class TaskCategoryAdminService {
         category.setCode(code);
         category.setName(name);
         category.setDepartment(department);
+        category.refreshNameKey();
         category.setActive(true);
         return toResponse(save(category), 0L);
     }
@@ -113,6 +114,7 @@ public class TaskCategoryAdminService {
         requireUniqueName(name, department, id);
         category.setName(name);
         category.setDepartment(department);
+        category.refreshNameKey();
         return toResponse(save(category));
     }
 
@@ -160,6 +162,9 @@ public class TaskCategoryAdminService {
         try {
             return taskCategoryRepository.saveAndFlush(category);
         } catch (DataIntegrityViolationException e) {
+            if (ReferenceDataSupport.violates(e, "uk_task_categories_name_key")) {
+                throw new ConflictException("DUPLICATE_NAME", "A task category with this name already exists in this scope.");
+            }
             throw new ConflictException("DUPLICATE_CODE", "A task category with this code already exists.");
         }
     }

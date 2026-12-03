@@ -73,6 +73,7 @@ public class DepartmentAdminService {
         Department department = new Department();
         department.setCode(code);
         department.setName(name);
+        department.refreshNameKey();
         department.setActive(true);
         return toResponse(saveMappingDuplicates(department), 0L);
     }
@@ -85,6 +86,7 @@ public class DepartmentAdminService {
         String name = request.name().trim();
         requireUniqueName(name, id);
         department.setName(name);
+        department.refreshNameKey();
         return toResponse(saveMappingDuplicates(department));
     }
 
@@ -123,7 +125,10 @@ public class DepartmentAdminService {
         try {
             return departmentRepository.saveAndFlush(department);
         } catch (DataIntegrityViolationException e) {
-            throw new ConflictException("DUPLICATE_NAME", "A department with this code or name already exists.");
+            if (ReferenceDataSupport.violates(e, "uk_departments_code")) {
+                throw new ConflictException("DUPLICATE_CODE", "A department with this code already exists.");
+            }
+            throw new ConflictException("DUPLICATE_NAME", "A department with this name already exists.");
         }
     }
 

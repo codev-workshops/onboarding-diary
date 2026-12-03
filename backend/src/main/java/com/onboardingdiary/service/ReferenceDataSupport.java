@@ -2,6 +2,7 @@ package com.onboardingdiary.service;
 
 import com.onboardingdiary.exception.ConflictException;
 import java.util.Locale;
+import org.springframework.dao.DataIntegrityViolationException;
 
 final class ReferenceDataSupport {
 
@@ -24,6 +25,12 @@ final class ReferenceDataSupport {
             throw new ConflictException("OPTIMISTIC_LOCK_CONFLICT",
                     "This item was modified by another session. Please reload and try again.");
         }
+    }
+
+    static boolean violates(DataIntegrityViolationException e, String constraintName) {
+        Throwable cause = e.getMostSpecificCause();
+        String message = cause == null ? e.getMessage() : cause.getMessage();
+        return message != null && message.toLowerCase(Locale.ROOT).contains(constraintName);
     }
 
     static ConflictException inUse(String message) {
