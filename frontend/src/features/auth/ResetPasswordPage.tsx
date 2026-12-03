@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Alert, Box, Button, CircularProgress, Link, Stack, TextField } from '@mui/material';
 import { confirmPasswordReset, lookupPasswordReset } from '../../api/authApi';
 import { extractErrorCode, extractErrorMessage } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
 import { AuthCard } from '../../components/AuthCard';
 import {
   VerificationCodeField,
@@ -23,6 +24,7 @@ const INVALID_LINK =
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
+  const { clearSession } = useAuth();
   const lookup = useQuery({
     queryKey: ['password-reset', token],
     queryFn: () => lookupPasswordReset(token),
@@ -67,6 +69,8 @@ export function ResetPasswordPage() {
         newPassword: values.newPassword,
         ...(totpRequired ? toPayload(verification) : {}),
       });
+      // The reset signed out every session, including one in this browser.
+      clearSession();
       setDone(true);
     } catch (err) {
       const code = extractErrorCode(err);
