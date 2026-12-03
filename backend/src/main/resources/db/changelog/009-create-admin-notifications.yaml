@@ -1,0 +1,64 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-create-admin-notifications
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: admin_notifications
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(1000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: acknowledged_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: acknowledged_by
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_admin_notifications_ack_by
+            baseTableName: admin_notifications
+            baseColumnNames: acknowledged_by
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: SET NULL
+        - createIndex:
+            tableName: admin_notifications
+            indexName: idx_admin_notifications_created
+            columns:
+              - column:
+                  name: created_at
+        - createIndex:
+            tableName: admin_notifications
+            indexName: idx_admin_notifications_ack
+            columns:
+              - column:
+                  name: acknowledged_at

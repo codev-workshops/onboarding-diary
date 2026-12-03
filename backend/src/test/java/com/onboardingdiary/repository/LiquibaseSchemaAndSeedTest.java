@@ -3,6 +3,7 @@ package com.onboardingdiary.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.onboardingdiary.config.TimeConfig;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.AdditionalNote;
 import com.onboardingdiary.domain.Department;
@@ -28,8 +29,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.context.annotation.Import;
 
 @DataJpaTest
+@Import(TimeConfig.class)
 @ActiveProfiles("test")
 class LiquibaseSchemaAndSeedTest {
 

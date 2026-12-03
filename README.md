@@ -62,6 +62,15 @@ To reset local data, stop the backend and delete `backend/data/`.
 | `APP_H2_CONSOLE_ENABLED` | `false` | `dev` profile only |
 | `DB_HOST` / `DB_PORT` / `DB_NAME` | `localhost` / `5432` or `3306` / `onboarding_diary` | `postgres` / `mariadb` profiles |
 | `DB_USERNAME` / `DB_PASSWORD` | none | **Required** for `postgres` / `mariadb` profiles |
+| `APP_BUSINESS_TIME_ZONE` | `UTC` | IANA zone used for date-only rules; invalid IDs stop startup |
+| `APP_PUBLIC_BASE_URL` | empty | Absolute `http(s)` URL used in email links; required when SMTP is configured |
+| `APP_CLEANUP_INTERVAL` | `PT15M` | Expired-data purge interval (ISO-8601, minimum `PT1M`); also runs at startup |
+| `APP_MAIL_HOST` | empty | SMTP host; empty means email is not configured |
+| `APP_MAIL_SECURITY` | `STARTTLS` | `NONE`, `SSL` or `STARTTLS` |
+| `APP_MAIL_PORT` | `25` / `465` / `587` | Derived from `APP_MAIL_SECURITY` when unset |
+| `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | empty | Required when SMTP is configured; the password is never logged or returned |
+| `APP_MAIL_FROM_ADDRESS` / `APP_MAIL_FROM_NAME` | empty / `Onboarding Diary` | Sender address is required when SMTP is configured |
+| `APP_MAIL_HEALTH_CHECK_INTERVAL` | `PT15M` | SMTP connectivity check interval (minimum `PT1M`); also runs at startup |
 
 ### PostgreSQL or MariaDB
 

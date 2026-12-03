@@ -6,6 +6,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
@@ -22,20 +23,23 @@ public class JwtService {
 
     private final SecretKey signingKey;
     private final long expirationMs;
+    private final Clock clock;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms:86400000}") long expirationMs
+            @Value("${app.jwt.expiration-ms:86400000}") long expirationMs,
+            Clock clock
     ) {
         if (!StringUtils.hasText(secret) || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("app.jwt.secret must be configured with at least 32 bytes (256 bits)");
         }
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
+        this.clock = clock;
     }
 
     public String generateToken(User user) {
-        return generateToken(user, Instant.now());
+        return generateToken(user, clock.instant());
     }
 
     public String generateToken(User user, Instant issuedAt) {
@@ -57,6 +61,7 @@ public class JwtService {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey)
+                    .clock(() -> Date.from(clock.instant()))
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();

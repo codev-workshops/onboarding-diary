@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final BusinessTime businessTime;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final UserMapper userMapper;
@@ -43,7 +45,7 @@ public class AuthService {
             throw new ConflictException("EMAIL_ALREADY_REGISTERED", "An account with this email already exists.");
         }
 
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        Instant now = businessTime.now();
 
         User user = new User();
         user.setName(request.name().trim());
@@ -75,7 +77,7 @@ public class AuthService {
             );
         }
 
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        Instant now = businessTime.now();
         Instant validAfter = user.getTokensValidAfter().truncatedTo(ChronoUnit.MILLIS);
         Instant issuedAt = now.isBefore(validAfter) ? validAfter : now;
 
@@ -87,7 +89,7 @@ public class AuthService {
     public void logout(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.MILLIS).plusMillis(1));
+        user.setTokensValidAfter(businessTime.now().plusMillis(1));
         userRepository.saveAndFlush(user);
     }
 }

@@ -13,11 +13,18 @@ spring:
           time_zone: UTC
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  task:
+    scheduling:
+      pool:
+        size: 2
   jackson:
     serialization:
       write-dates-as-timestamps: false
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -43,3 +50,16 @@ app:
       name: ${APP_BOOTSTRAP_ADMIN_NAME:System Admin}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  business-time-zone: ${APP_BUSINESS_TIME_ZONE:UTC}
+  public-base-url: ${APP_PUBLIC_BASE_URL:}
+  cleanup:
+    interval: ${APP_CLEANUP_INTERVAL:PT15M}
+  mail:
+    host: ${APP_MAIL_HOST:}
+    port: ${APP_MAIL_PORT:}
+    security: ${APP_MAIL_SECURITY:STARTTLS}
+    username: ${APP_MAIL_USERNAME:}
+    password: ${APP_MAIL_PASSWORD:}
+    from-address: ${APP_MAIL_FROM_ADDRESS:}
+    from-name: ${APP_MAIL_FROM_NAME:Onboarding Diary}
+    health-check-interval: ${APP_MAIL_HEALTH_CHECK_INTERVAL:PT15M}

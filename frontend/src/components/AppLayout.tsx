@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppBar,
+  Badge,
   Box,
   Divider,
   Drawer,
@@ -22,11 +23,55 @@ import FeedbackIcon from '@mui/icons-material/RateReview';
 import NotesIcon from '@mui/icons-material/Description';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import PeopleIcon from '@mui/icons-material/People';
+import NotificationsIcon from '@mui/icons-material/Notifications';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuth } from '../auth/AuthContext';
 import { StatusChip } from './StatusChip';
 import { apiClient } from '../api/client';
+import {
+  countUnacknowledgedNotifications,
+  NOTIFICATIONS_CHANGED_EVENT,
+} from '../api/notificationsApi';
+
+const BADGE_REFRESH_MS = 60_000;
+
+/** Unacknowledged Admin notification count for the nav badge; refreshes on navigation, focus, changes and every minute. */
+function useUnacknowledgedCount(enabled: boolean, routeKey: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!enabled) {
+      setCount(0);
+      return undefined;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      countUnacknowledgedNotifications()
+        .then((n) => {
+          if (!cancelled) setCount(n);
+        })
+        .catch(() => {
+          // The badge is advisory; keep the last known count on errors.
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, BADGE_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [enabled, routeKey]);
+  return count;
+}
 
 const DRAWER_WIDTH = 240;
 
@@ -34,6 +79,7 @@ interface NavItem {
   label: string;
   path: string;
   icon: React.ReactNode;
+  badge?: number;
 }
 
 export function AppLayout() {
@@ -41,6 +87,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const unacknowledged = useUnacknowledgedCount(user?.role === 'ADMIN', location.pathname);
 
   const navItems: NavItem[] = [];
   if (user && user.role !== 'PENDING') {
@@ -53,11 +100,19 @@ export function AppLayout() {
       { label: 'Reports', path: '/reports', icon: <AssessmentIcon fontSize="small" /> },
     );
     if (user.role === 'ADMIN') {
-      navItems.push({
-        label: 'Manage Users',
-        path: '/admin/users',
-        icon: <PeopleIcon fontSize="small" />,
-      });
+      navItems.push(
+        {
+          label: 'Manage Users',
+          path: '/admin/users',
+          icon: <PeopleIcon fontSize="small" />,
+        },
+        {
+          label: 'Notifications',
+          path: '/admin/notifications',
+          icon: <NotificationsIcon fontSize="small" />,
+          badge: unacknowledged,
+        },
+      );
     }
   }
   navItems.push({
@@ -112,6 +167,15 @@ export function AppLayout() {
                 primary={item.label}
                 primaryTypographyProps={{ fontSize: '0.875rem', fontWeight: selected ? 600 : 500 }}
               />
+              {item.badge !== undefined && item.badge > 0 && (
+                <Badge
+                  badgeContent={item.badge}
+                  max={99}
+                  color="error"
+                  aria-label={`${item.badge} unacknowledged`}
+                  sx={{ mr: 1.5, '& .MuiBadge-badge': { position: 'static', transform: 'none' } }}
+                />
+              )}
             </ListItemButton>
           );
         })}
