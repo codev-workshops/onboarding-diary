@@ -49,7 +49,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 |---|:---:|:---:|:---:|:---:|
 | View/edit own profile (`name`, `start_date`) | Yes | Yes | Yes | Yes |
 | Change own password (requires current password) | Yes | Yes | Yes | Yes |
-| Create/edit/delete own Tasks, Issues, Feedback, Notes | No | Yes | No | No |
+| Create/edit own Tasks, Issues, Feedback, Notes (delete only while `DRAFT` / `PRIVATE`) | No | Yes | No | No |
 | Publish (`DRAFT` → active) / Share Note (one-way) | No | Yes | No | No |
 | View own `DRAFT` & `PRIVATE` records | No | Yes | No | No |
 | View published/shared records of assigned recruits (`record.manager_id == me`) | No | No | Read-only | Read-only (all) |
@@ -109,7 +109,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - Allowed transitions from `DRAFT`: `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED` (first transition out of `DRAFT` publishes the task and stamps `department_id` & `manager_id`).
   - Allowed transitions among published states (`TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`): freely changeable between one another.
   - **Forbidden transition:** Any published state → `DRAFT` (HTTP `409 Conflict`).
-- **Delete rule:** Recruit can create, edit, and delete their own tasks (per PDF brief).
+- **Delete rule:** Recruit can delete their own tasks **only while `status == DRAFT`** (housekeeping before publishing). Deleting a published task is forbidden (HTTP `409 Conflict`).
 - **Filters:** `date` (exact or `date_from` / `date_to`), `category_id`, `status` (plus `recruit_id` for Manager/Admin).
 
 ### 3.4 Issue Log
@@ -127,7 +127,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - Allowed transitions from `DRAFT`: `OPEN`, `IN_PROGRESS`, `RESOLVED` (stamps `department_id` & `manager_id`; `RESOLVED` requires `resolution_notes`).
   - Allowed transitions among published states (`OPEN`, `IN_PROGRESS`, `RESOLVED`): freely changeable (e.g., reopening a `RESOLVED` issue to `OPEN`/`IN_PROGRESS` is allowed; moving to `RESOLVED` always validates non-empty `resolution_notes`).
   - **Forbidden transition:** Any published state → `DRAFT` (HTTP `409 Conflict`).
-- **Delete rule:** Recruit can edit and delete their own issues.
+- **Delete rule:** Recruit can delete their own issues **only while `status == DRAFT`** (HTTP `409 Conflict` once published).
 - **Filters:** `status`, `severity` (plus `date_from` / `date_to`, and `recruit_id` for Manager/Admin).
 
 ### 3.5 Feedback Notes
@@ -144,7 +144,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - One-way transition: `DRAFT` → `SUBMITTED` (visible to Manager and Admin; stamps `department_id` & `manager_id`).
   - **Forbidden transition:** `SUBMITTED` → `DRAFT` (HTTP `409 Conflict`).
   - Feedback is always attributed to the submitting Recruit (not anonymous).
-- **Edit/Delete rule:** Recruit can edit/delete while `DRAFT`; once `SUBMITTED`, recruit can edit details/subject/type or delete if needed (or keep immutable — editable in V1 for typo fixes, never revertible to `DRAFT`).
+- **Edit/Delete rule:** Recruit can edit and delete while `DRAFT`. Once `SUBMITTED`, feedback can be edited for corrections, never reverted to `DRAFT`, and cannot be deleted (HTTP `409 Conflict`).
 - **Filters:** `type`, `status`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
 
 ### 3.6 Additional Notes
@@ -160,7 +160,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - Default on creation: `PRIVATE` (visible only to Recruit).
   - One-way transition: `PRIVATE` → `SHARED_WITH_MANAGER` via an explicit **"Share with Manager"** action button with a confirmation dialog explaining the action cannot be undone (not a toggle switch).
   - **Forbidden transition:** `SHARED_WITH_MANAGER` → `PRIVATE` (HTTP `409 Conflict`).
-- **Edit/Delete rule:** Recruit can edit and delete their own notes.
+- **Edit/Delete rule:** Recruit can edit their own notes; delete is allowed **only while `visibility == PRIVATE`** (HTTP `409 Conflict` once `SHARED_WITH_MANAGER`).
 - **Filters:** `visibility` (Recruit only), `tag`, `date_from` / `date_to` (plus `recruit_id` for Manager/Admin).
 
 ---
@@ -195,8 +195,8 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - *AC:* If created in `DRAFT`, `manager_id` is `NULL` and invisible to Manager/Admin; if created directly in `TODO`/`IN_PROGRESS`/`BLOCKED`/`COMPLETED`, `department_id` and `manager_id` are stamped immediately.
 - **US-10 (Publish & Update Task):** As a Recruit, I can edit my tasks and move a `DRAFT` task to an active status, and update progress through `TODO` / `IN_PROGRESS` / `BLOCKED` / `COMPLETED`.
   - *AC:* Moving out of `DRAFT` stamps `department_id` and `manager_id`; attempting to revert a published task back to `DRAFT` is blocked (`409`).
-- **US-11 (Delete Task):** As a Recruit, I can delete my own task entry (with confirmation).
-  - *AC:* Deleted task is removed from lists, counts, and reports.
+- **US-11 (Delete Draft Task):** As a Recruit, I can delete my own task entry while it is in `DRAFT` (with confirmation) for data housekeeping.
+  - *AC:* Deleting a `DRAFT` task removes it completely; attempting to delete a published task returns `409 Conflict` (and the Delete action is hidden/disabled in the UI).
 - **US-12 (Filter & View Tasks):** As a Recruit, I can filter my tasks by date, category, and status; as a Manager, I can view and filter published tasks stamped with my `manager_id`; as an Admin, I can view and filter all published tasks.
   - *AC:* `DRAFT` tasks never appear for Managers or Admins.
 
@@ -206,19 +206,22 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - *AC:* Publishing stamps `department_id` and `manager_id`; cannot revert to `DRAFT`.
 - **US-14 (Resolve Issue):** As a Recruit, when I mark an issue `RESOLVED`, I must provide `resolution_notes`.
   - *AC:* Submitting `status = RESOLVED` with blank/missing `resolution_notes` returns `400`/`422` validation error.
-- **US-15 (Edit & Delete Issue):** As a Recruit, I can edit and delete my own issues.
+- **US-15 (Edit & Delete Draft Issue):** As a Recruit, I can edit my own issues and delete them only while in `DRAFT`.
+  - *AC:* Attempting to delete a published issue returns `409 Conflict`.
 - **US-16 (Filter & View Issues):** As a Recruit, Manager, or Admin, I can filter issues by `status` and `severity` (scoped to own / assigned published / all published).
 
 ### Epic 5 — Feedback Notes
 
 - **US-17 (Draft & Submit Feedback):** As a Recruit, I can draft feedback (`date`, `subject`, `type`, `details`) privately and submit it (`DRAFT` → `SUBMITTED`) when ready.
   - *AC:* `SUBMITTED` stamps `department_id` and `manager_id` and cannot revert to `DRAFT`.
-- **US-18 (Edit & Delete Feedback):** As a Recruit, I can edit or delete my own feedback entries.
+- **US-18 (Edit & Delete Draft Feedback):** As a Recruit, I can edit my own feedback entries and delete them only while in `DRAFT`.
+  - *AC:* Attempting to delete `SUBMITTED` feedback returns `409 Conflict`.
 - **US-19 (View Feedback):** As a Manager, I can read submitted feedback for my recruits; as an Admin, I can read all submitted feedback.
 
 ### Epic 6 — Additional Notes
 
-- **US-20 (Create, Edit & Delete Notes):** As a Recruit, I can create free-form notes with `date`, `title`, `content`, and `tags` (defaulting to `PRIVATE`), and edit or delete them.
+- **US-20 (Create, Edit & Delete Private Notes):** As a Recruit, I can create free-form notes with `date`, `title`, `content`, and `tags` (defaulting to `PRIVATE`), edit them, and delete them only while `PRIVATE`.
+  - *AC:* Attempting to delete a `SHARED_WITH_MANAGER` note returns `409 Conflict`.
 - **US-21 (One-Way Share with Manager):** As a Recruit, I can share a `PRIVATE` note with my Manager via a **Share with Manager** button and confirmation prompt.
   - *AC:* Sets `visibility = SHARED_WITH_MANAGER`, stamps `department_id` and `manager_id`, and displays a non-interactive "Shared with Manager" badge; cannot be reverted to `PRIVATE`.
 - **US-22 (View Shared Notes):** As a Manager or Admin, I can read `SHARED_WITH_MANAGER` notes within my scope; `PRIVATE` notes are never returned.
@@ -288,21 +291,21 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `POST /api/tasks` (`RECRUIT` only)
 - `GET /api/tasks/{id}`
 - `PATCH /api/tasks/{id}` (`RECRUIT` owner only; rejects published → `DRAFT` with `409`)
-- `DELETE /api/tasks/{id}` (`RECRUIT` owner only)
+- `DELETE /api/tasks/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if published)
 
 ### Issue Log
 - `GET /api/issues?status=&severity=&date_from=&date_to=&recruit_id=`
 - `POST /api/issues` (`RECRUIT` only)
 - `GET /api/issues/{id}`
 - `PATCH /api/issues/{id}` (`RECRUIT` owner only; enforces `resolution_notes` on `RESOLVED`; rejects published → `DRAFT` with `409`)
-- `DELETE /api/issues/{id}` (`RECRUIT` owner only)
+- `DELETE /api/issues/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if published)
 
 ### Feedback Notes
 - `GET /api/feedback?type=&status=&date_from=&date_to=&recruit_id=`
 - `POST /api/feedback` (`RECRUIT` only)
 - `GET /api/feedback/{id}`
 - `PATCH /api/feedback/{id}` (`RECRUIT` owner only; rejects `SUBMITTED` → `DRAFT` with `409`)
-- `DELETE /api/feedback/{id}` (`RECRUIT` owner only)
+- `DELETE /api/feedback/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if `SUBMITTED`)
 
 ### Additional Notes
 - `GET /api/notes?visibility=&tag=&date_from=&date_to=&recruit_id=`
@@ -310,7 +313,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `GET /api/notes/{id}`
 - `PATCH /api/notes/{id}` (`RECRUIT` owner only; does not change `visibility`)
 - `POST /api/notes/{id}/share` (`RECRUIT` owner only; one-way `PRIVATE` → `SHARED_WITH_MANAGER`, stamps `department_id` & `manager_id`)
-- `DELETE /api/notes/{id}` (`RECRUIT` owner only)
+- `DELETE /api/notes/{id}` (`RECRUIT` owner only; `PRIVATE` only — returns `409` if `SHARED_WITH_MANAGER`)
 
 ### Dashboard & Reports
 - `GET /api/dashboard?recruit_id=&department_id=` — Role-scoped summary counts, task completion progress, open issues count, recent entries across all 4 categories
@@ -318,7 +321,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 
 ### Standard Error Contract
 - Consistent JSON envelope: `{ "error": { "code": "...", "message": "...", "details": [...] } }`
-- Status codes: `400`/`422` validation failure, `401` unauthenticated, `403` forbidden (role/scope violation), `404` resource not found (or private to another user), `409` state conflict (e.g., reverting to `DRAFT`, demoting last Admin, duplicate email).
+- Status codes: `400`/`422` validation failure, `401` unauthenticated, `403` forbidden (role/scope violation), `404` resource not found (or private to another user), `409` state conflict (e.g., reverting to `DRAFT`, deleting a published/shared record, demoting last Admin, duplicate email).
 
 ---
 
