@@ -115,9 +115,13 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - `manager_id` (system-managed; `NULL` while `DRAFT`, stamped with recruit's current `manager_id` on transition out of `DRAFT`)
 - **State Machine & Visibility:**
   - Initial state: `DRAFT` (private to Recruit).
-  - Allowed transitions from `DRAFT`: `TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED` (first transition out of `DRAFT` publishes the task and stamps `department_id` & `manager_id`).
-  - Allowed transitions among published states (`TODO`, `IN_PROGRESS`, `BLOCKED`, `COMPLETED`): freely changeable between one another.
-  - **Forbidden transition:** Any published state → `DRAFT` (HTTP `409 Conflict`).
+  - Allowed directed transitions:
+    - `DRAFT` → `TODO` *(publishes the task and stamps `department_id` & `manager_id`)*
+    - `TODO` → `IN_PROGRESS`
+    - `IN_PROGRESS` → `BLOCKED`, `COMPLETED`
+    - `BLOCKED` → `IN_PROGRESS`, `COMPLETED`
+    - `COMPLETED` → *(terminal / closed — read-only/frozen, no further transitions or edits)*
+  - **Forbidden transitions:** Any transition not listed above (e.g., reverting to `DRAFT`, moving backward to `TODO`, or reopening `COMPLETED`) returns HTTP `409 Conflict`.
 - **Delete rule:** Recruit can delete their own tasks **only while `status == DRAFT`** (housekeeping before publishing). Deleting a published task is forbidden (HTTP `409 Conflict`).
 - **Filters:** `date` (exact or `date_from` / `date_to`), `category_id`, `status` (plus `recruit_id` for Manager/Admin).
 
@@ -205,10 +209,10 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
 
 ### Epic 3 — Task Log
 
-- **US-09 (Create Task):** As a Recruit, I can create a task entry (defaulting to `DRAFT` or directly in an active status) with date, title, description, category, status, and priority.
-  - *AC:* If created in `DRAFT`, `manager_id` is `NULL` and invisible to Manager/Admin; if created directly in `TODO`/`IN_PROGRESS`/`BLOCKED`/`COMPLETED`, `department_id` and `manager_id` are stamped immediately.
-- **US-10 (Publish & Update Task):** As a Recruit, I can edit my tasks and move a `DRAFT` task to an active status, and update progress through `TODO` / `IN_PROGRESS` / `BLOCKED` / `COMPLETED`.
-  - *AC:* Moving out of `DRAFT` stamps `department_id` and `manager_id`; attempting to revert a published task back to `DRAFT` is blocked (`409`).
+- **US-09 (Create Task):** As a Recruit, I can create a task entry (defaulting to `DRAFT`, or created directly as `TODO`) with date, title, description, category, status, and priority.
+  - *AC:* If created in `DRAFT`, `manager_id` is `NULL` and invisible to Manager/Admin; if created directly in `TODO`, `department_id` and `manager_id` are stamped immediately.
+- **US-10 (Publish & Update Task):** As a Recruit, I can edit my non-completed tasks and advance them along the allowed state machine (`DRAFT` → `TODO` → `IN_PROGRESS`, `IN_PROGRESS` ↔ `BLOCKED`, `IN_PROGRESS`/`BLOCKED` → `COMPLETED`).
+  - *AC:* Moving `DRAFT` → `TODO` stamps `department_id` and `manager_id`; any disallowed transition (such as reverting to `DRAFT`, returning to `TODO`, or reopening/editing `COMPLETED`) returns `409 Conflict`.
 - **US-11 (Delete Draft Task):** As a Recruit, I can delete my own task entry while it is in `DRAFT` (with confirmation) for data housekeeping.
   - *AC:* Deleting a `DRAFT` task removes it completely; attempting to delete a published task returns `409 Conflict` (and the Delete action is hidden/disabled in the UI).
 - **US-12 (Filter & View Tasks):** As a Recruit, I can filter my tasks by date, category, and status; as a Manager, I can view and filter published tasks stamped with my `manager_id`; as an Admin, I can view and filter all published tasks.
@@ -307,7 +311,7 @@ All endpoints except `/api/auth/signup` and `/api/auth/login` require authentica
 - `GET /api/tasks?date=&date_from=&date_to=&category_id=&status=&recruit_id=`
 - `POST /api/tasks` (`RECRUIT` only)
 - `GET /api/tasks/{id}`
-- `PATCH /api/tasks/{id}` (`RECRUIT` owner only; rejects published → `DRAFT` with `409`)
+- `PATCH /api/tasks/{id}` (`RECRUIT` owner only; enforces directed Task state machine and rejects edits/transitions on `COMPLETED` with `409`)
 - `DELETE /api/tasks/{id}` (`RECRUIT` owner only; `DRAFT` only — returns `409` if published)
 
 ### Issue Log
