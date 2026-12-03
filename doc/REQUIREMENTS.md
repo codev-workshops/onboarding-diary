@@ -38,10 +38,10 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - If the Admin omits `manager`, the system automatically assigns the `MANAGER` in that department with the **fewest currently assigned recruits** (deterministic tie-breaker: earliest created / lowest user ID).
   - If no `MANAGER` exists in that department yet, `manager_id` remains `NULL` (unassigned) until a Manager is available and assigned by an Admin.
   - Admins can explicitly set or change a Recruit's `manager` within the same department at any time.
-- **Record-Level Department & Manager Stamping (Provision for Future Transfers):**
+- **Record-Level Department & Manager Stamping (V3 / Future Design Provision):**
   - While a Task, Issue, or Feedback is in `DRAFT`, or an Additional Note is `PRIVATE`, its `manager_id` is `NULL` (and it is completely invisible outside the recruit).
   - The moment a Task, Issue, or Feedback leaves `DRAFT`, or an Additional Note transitions to `SHARED_WITH_MANAGER`, the system stamps the recruit's current `department_id` and `manager_id` onto that record.
-  - Existing published/shared records retain their stamped `department_id` and `manager_id` even if the recruit's manager or department changes later. *(Recruit cross-department transfers and per-record "Transfer to New Manager" are V2 features; V1 establishes the data-model provision cleanly.)*
+  - **Design justification:** In any real organization, recruits and managers eventually move across departments or teams. Although cross-department transfers and manager moves are **out of scope for V1 and V2 (V3 / Future)**, stamping `department_id` and `manager_id` on published/shared records now ensures that historical ownership and reporting stay intact and makes future transfer workflows straightforward rather than requiring a breaking redesign.
 
 ### 2.4 Role-Permission Matrix (V1)
 
@@ -340,25 +340,34 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 2. **Optional Email Verification:** Admin toggle to require email verification on self-signup, backed by configurable SMTP settings.
 3. **TOTP Two-Factor Authentication (2FA):** Optional by default, configurable as mandatory by Admin; users can enroll/unenroll multiple authenticator devices (at least one required if mandatory) with recovery codes; Admins can unenroll users; changing password or unenrolling requires TOTP or recovery code verification.
 
-### B. Organization & Master-Data Evolution
+### B. Master-Data Evolution
 4. **Admin-Managed Departments & Per-Department Task Categories:** Admin CRUD for departments and task categories (including soft-deactivation and department-scoped categories while preserving historical task categories).
-5. **Recruit Transfers & Per-Record Manager Transfer:** Admin support for moving a recruit across departments/managers, plus a per-record **"Transfer to New Manager"** action on individual published/shared records.
 
 ### C. Work Management & Collaboration
-6. **Link Issues to Tasks:** Optional `task_id` reference on Issues (allowing both task-specific blockers and general onboarding issues).
-7. **Comments on Tasks & Issues:** Threaded discussion between Recruit and Manager on published tasks and issues.
-8. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
-9. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
-10. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
-11. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
-12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
+5. **Link Issues to Tasks:** Optional `task_id` reference on Issues (allowing both task-specific blockers and general onboarding issues).
+6. **Comments on Tasks & Issues:** Threaded discussion between Recruit and Manager on published tasks and issues.
+7. **Activity / Audit History Log:** Timestamped change history on Tasks, Issues, and Notes.
+8. **Manager-Assigned Tasks:** Managers can create and assign onboarding tasks directly to their recruits.
+9. **Task Due Dates & Time Reporting:** Optional due dates and effort/time logging per task.
+10. **Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.
+11. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports
-13. **Additional Management Reports (PDF & CSV):**
+12. **Additional Management Reports (PDF & CSV):**
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
     - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
     - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
-14. **Global Search & Tag Filtering:** Cross-entity keyword search and tag-based filtering.
-15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
-16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
+13. **Global Search & Tag Filtering:** Cross-entity keyword search and tag-based filtering.
+14. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
+15. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution).
+
+---
+
+## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
+
+These organizational workflows are intentionally **not** in V1 or V2 scope, but V1's data model (record-level `department_id` & `manager_id` stamping on publish/share, and `task_categories.department_id`) is explicitly designed to support them cleanly when needed:
+
+- **Recruit Department & Manager Transfers:** Moving a recruit to a new department/manager while keeping historical published/shared records anchored to their original department and manager.
+- **Per-Record "Transfer to New Manager":** Selective Admin action to transfer an individual published/shared record to a recruit's new manager when relevant (rather than bulk-moving unrelated historical records).
+- **Manager Departure / Role-Change Handover:** Reassigning a departing manager's recruits and/or responsibilities to a replacement manager.
