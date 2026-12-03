@@ -215,7 +215,7 @@ flowchart LR
     M9 --> M10
 ```
 
-**Not in V2:** additional reports, global search, onboarding checklists and trend charts are future work (REQUIREMENTS 8.D); the self-signup toggle / Admin user creation (A.1) and task hierarchies (C.11) are dropped.
+**Not in V2 (moved to V3):** additional reports, PDF report output, global search, onboarding checklists and trend charts (REQUIREMENTS Section 9); the self-signup toggle / Admin user creation (A.1) and task hierarchies (C.11) are dropped.
 
 M8 has no dependency on M6/M7 and can run in parallel. Epic 14 lands alone (intentional compile break, Section 20.1) before any Epic 15 story starts.
 
