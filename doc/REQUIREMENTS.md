@@ -274,7 +274,7 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
    - Recent entries feed across all 4 categories with quick links.
    - Manager/Admin recruit filter selector; Admin pending-users alert card.
 4. **Task Log (`/tasks`), Issue Log (`/issues`), Feedback (`/feedback`), Additional Notes (`/notes`):**
-   - Consistent list/table view with filter bar + "+ New" button (Recruit only).
+   - Consistent list/table view with filter bar, inline **Export PDF / Export CSV** quick-export buttons (respecting active filters), and "+ New" button (Recruit only).
    - Clear `DRAFT` / `PRIVATE` visual badges for Recruits.
    - One-way confirmation dialogs when publishing out of `DRAFT` (first time), when clicking **Share with Manager** on a Note, and when clicking **Close** on `SUBMITTED` Feedback or a `SHARED_WITH_MANAGER` Note.
    - Manager/Admin see read-only views with a recruit/department filter and no create/edit/delete controls.
