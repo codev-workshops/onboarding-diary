@@ -150,13 +150,39 @@ export function FeedbackDetailPage() {
 
   const handleClose = async () => {
     if (!item) return;
+    const trimmedSubject = subject.trim();
+    const trimmedDetails = details.trim();
+    const hasUnsavedChanges =
+      entryDate !== item.entryDate ||
+      trimmedSubject !== item.subject ||
+      type !== item.type ||
+      trimmedDetails !== item.details;
+
+    if (hasUnsavedChanges && (!trimmedSubject || !trimmedDetails)) {
+      setError('Subject and details are required.');
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setSuccess(null);
     setConflict(false);
     try {
-      const updated = await closeFeedback(item.id, item.version);
+      const updated = hasUnsavedChanges
+        ? await updateFeedback(item.id, {
+            entryDate,
+            subject: trimmedSubject,
+            type,
+            details: trimmedDetails,
+            status: 'CLOSED',
+            version: item.version,
+          })
+        : await closeFeedback(item.id, item.version);
       setItem(updated);
+      setEntryDate(updated.entryDate);
+      setSubject(updated.subject);
+      setType(updated.type);
+      setDetails(updated.details);
       setSuccess('Feedback closed.');
     } catch (err) {
       handleMutationError(err);
