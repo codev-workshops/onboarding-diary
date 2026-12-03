@@ -7,6 +7,10 @@ import {
   Breadcrumbs,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   FormControl,
   Grid2 as Grid,
@@ -63,6 +67,11 @@ export function TaskDetailPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    | null
+    | { kind: 'DELETE' }
+    | { kind: 'TRANSITION'; target: TaskStatus; label: string; message: string }
+  >(null);
 
   // Editable form state
   const [entryDate, setEntryDate] = useState('');
@@ -224,14 +233,39 @@ export function TaskDetailPage() {
           {canEdit && (
             <Stack direction="row" spacing={1}>
               {task.status === 'DRAFT' && (
-                <Button color="error" variant="outlined" onClick={handleDelete} disabled={saving}>
+                <Button
+                  color="error"
+                  variant="outlined"
+                  onClick={() => setConfirmAction({ kind: 'DELETE' })}
+                  disabled={saving}
+                >
                   Delete Draft
                 </Button>
               )}
               {transition && (
                 <Button
                   variant="contained"
-                  onClick={() => void handleSave(transition.target)}
+                  onClick={() => {
+                    if (transition.target === 'TODO') {
+                      setConfirmAction({
+                        kind: 'TRANSITION',
+                        target: 'TODO',
+                        label: transition.label,
+                        message:
+                          'Publishing this task makes it visible to your Manager and Admin and it can no longer be deleted. Continue?',
+                      });
+                    } else if (transition.target === 'COMPLETED') {
+                      setConfirmAction({
+                        kind: 'TRANSITION',
+                        target: 'COMPLETED',
+                        label: transition.label,
+                        message:
+                          'Completed tasks are locked and cannot be edited afterward. Mark this task as Completed?',
+                      });
+                    } else {
+                      void handleSave(transition.target);
+                    }
+                  }}
                   disabled={saving}
                 >
                   {transition.label}
@@ -388,6 +422,39 @@ export function TaskDetailPage() {
           </Stack>
         )}
       </Paper>
+
+      <Dialog open={Boolean(confirmAction)} onClose={() => setConfirmAction(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          {confirmAction?.kind === 'DELETE' ? 'Delete Draft Task' : confirmAction?.label}
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            {confirmAction?.kind === 'DELETE'
+              ? 'Are you sure you want to permanently delete this draft task?'
+              : confirmAction?.message}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmAction(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color={confirmAction?.kind === 'DELETE' ? 'error' : 'primary'}
+            disabled={saving}
+            onClick={() => {
+              const action = confirmAction;
+              setConfirmAction(null);
+              if (!action) return;
+              if (action.kind === 'DELETE') {
+                void handleDelete();
+              } else {
+                void handleSave(action.target);
+              }
+            }}
+          >
+            Confirm
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

@@ -166,6 +166,7 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
 
     expect(await screen.findByRole('button', { name: 'Publish to To Do' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Publish to To Do' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm' }));
 
     expect(await screen.findByText('Task moved to To Do.')).toBeInTheDocument();
   });
