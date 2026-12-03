@@ -367,7 +367,18 @@ public class AdminUserService {
                 selected = candidate;
             }
         }
-        return selected;
+        if (selected == null) {
+            return null;
+        }
+        User locked = userRepository.findByIdForUpdate(selected.getId()).orElse(null);
+        if (locked == null
+                || locked.getAccountStatus() != AccountStatus.ACTIVE
+                || locked.getRole() != UserRole.MANAGER
+                || locked.getDepartment() == null
+                || !departmentId.equals(locked.getDepartment().getId())) {
+            return null;
+        }
+        return locked;
     }
 
     private boolean autoClaimUnassignedRecruits(User manager, Department department) {
