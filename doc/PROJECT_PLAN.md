@@ -1,6 +1,6 @@
 # Onboarding Diary Application — V1 Project Plan (Epics & User Stories)
 
-**Status:** Draft for Review  
+**Status:** Approved (Finalized for Development)  
 **Scope:** V1 Release (all V2/V3 items explicitly excluded)  
 **Baselines:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md) · [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md) · [`doc/UX.md`](./UX.md) · [`doc/ux-prototype.html`](./ux-prototype.html)  
 **Branching Strategy:** `feature/rakhitha/<epic-slug>` → PR into `rakhitha/main` *(repository `main` is never modified)*
