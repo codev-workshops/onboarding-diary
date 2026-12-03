@@ -26,6 +26,8 @@ public record TaskResponse(
         String managerName,
         long version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        /** Whether the task ever had a comment, withdrawn ones included; only filled on single-task responses. */
+        Boolean everCommented
 ) {
 }

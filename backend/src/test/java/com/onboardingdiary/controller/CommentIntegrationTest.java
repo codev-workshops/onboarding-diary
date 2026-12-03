@@ -252,6 +252,9 @@ class CommentIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("DELETE_NOT_ALLOWED"));
         assertThat(commentRepository.findById(UUID.fromString(id))).isPresent();
+        mockMvc.perform(get("/api/tasks/{id}", task.getId()).header("Authorization", bearer(manager)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.everCommented").value(true));
     }
 
     @Test

@@ -137,7 +137,7 @@ public class TaskService {
         if (!permissionPolicy.canView(currentUser, task)) {
             throw new NotFoundException("TASK_NOT_FOUND", "Task not found.");
         }
-        return toResponse(task);
+        return toDetailResponse(task);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -161,7 +161,7 @@ public class TaskService {
 
         User recruit = userRepository.findWithRelationsById(currentUser.id())
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
-        return toResponse(saveNewTask(recruit, recruit, request, initialStatus));
+        return toDetailResponse(saveNewTask(recruit, recruit, request, initialStatus));
     }
 
     /** US-58: published To Do task for one of the Manager's own active recruits. */
@@ -185,7 +185,7 @@ public class TaskService {
                 || !assignee.getManager().getId().equals(manager.getId())) {
             throw new BadRequestException("INVALID_ASSIGNEE", "Assignee must be one of your active recruits.");
         }
-        return toResponse(saveNewTask(manager, assignee, request, TaskStatus.TODO));
+        return toDetailResponse(saveNewTask(manager, assignee, request, TaskStatus.TODO));
     }
 
     private Task saveNewTask(User creator, User assignee, CreateTaskRequest request, TaskStatus initialStatus) {
@@ -296,7 +296,7 @@ public class TaskService {
         }
 
         Task saved = taskRepository.saveAndFlush(task);
-        return toResponse(saved);
+        return toDetailResponse(saved);
     }
 
     // READ COMMITTED: after the row lock, the link/comment checks must see rows committed by concurrent requests.
@@ -461,7 +461,15 @@ public class TaskService {
         };
     }
 
+    private TaskResponse toDetailResponse(Task task) {
+        return toResponse(task, commentRepository.existsForEntity(DiaryEntityType.TASK, task.getId()));
+    }
+
     private TaskResponse toResponse(Task task) {
+        return toResponse(task, null);
+    }
+
+    private TaskResponse toResponse(Task task, Boolean everCommented) {
         return new TaskResponse(
                 task.getId(),
                 task.getCreator().getId(),
@@ -482,7 +490,8 @@ public class TaskService {
                 task.getManager() != null ? task.getManager().getName() : null,
                 task.getVersion(),
                 task.getCreatedAt(),
-                task.getUpdatedAt()
+                task.getUpdatedAt(),
+                everCommented
         );
     }
 }

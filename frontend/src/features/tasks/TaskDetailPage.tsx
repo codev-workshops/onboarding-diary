@@ -74,6 +74,8 @@ export function TaskDetailPage() {
 
   const [task, setTask] = useState<TaskItem | null>(null);
   const [commentCount, setCommentCount] = useState(0);
+  const [sawComment, setSawComment] = useState(false);
+  useEffect(() => setSawComment(false), [id]);
   const [categories, setCategories] = useState<ReferenceItem[]>([]);
   const [allCategories, setAllCategories] = useState<ReferenceItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -162,7 +164,11 @@ export function TaskDetailPage() {
     task &&
       canEdit &&
       (managerAssigned
-        ? task.status === 'TODO' && linkedIssues.length === 0 && commentCount === 0
+        ? task.status === 'TODO' &&
+          linkedIssues.length === 0 &&
+          commentCount === 0 &&
+          !sawComment &&
+          !task.everCommented
         : task.status === 'DRAFT'),
   );
   const canLink = canAdvance;
@@ -604,7 +610,10 @@ export function TaskDetailPage() {
                       refreshKey={task.version}
                       canComment={user?.role !== 'ADMIN' && task.status !== 'COMPLETED'}
                       closedText={task.status === 'COMPLETED' ? 'Completed tasks accept no new comments.' : undefined}
-                      onCountChange={setCommentCount}
+                      onCountChange={(count) => {
+                        setCommentCount(count);
+                        if (count > 0) setSawComment(true);
+                      }}
                     />
                   ),
                 },
