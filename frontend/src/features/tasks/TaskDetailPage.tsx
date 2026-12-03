@@ -27,6 +27,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { listTaskCategories, type ReferenceItem } from '../../api/adminApi';
 import { ReferenceOption } from '../../components/ReferenceOption';
 import { listIssues } from '../../api/issuesApi';
+import { fetchAllPages } from '../../api/pagination';
 import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
@@ -163,10 +164,12 @@ export function TaskDetailPage() {
     if (!task) return;
     setLinkIntro(intro);
     try {
-      const page = await listIssues({ status: ['OPEN', 'IN_PROGRESS'], size: 100 });
+      const issues = await fetchAllPages((page, size) =>
+        listIssues({ status: ['OPEN', 'IN_PROGRESS'], page, size }),
+      );
       const linkedIds = new Set(linkedIssues.map((l) => l.id));
       setIssueCandidates(
-        page.content.filter((i) => !linkedIds.has(i.id)).map((i) => ({ id: i.id, title: i.title, status: i.status })),
+        issues.filter((i) => !linkedIds.has(i.id)).map((i) => ({ id: i.id, title: i.title, status: i.status })),
       );
     } catch {
       setIssueCandidates([]);
@@ -181,7 +184,8 @@ export function TaskDetailPage() {
       ...(submission.kind === 'newIssue' ? { newIssue: submission.issue } : {}),
       version: task.version,
     });
-    applyTask(updated);
+    // Linking only changes status/version, so unsaved detail edits stay in the form.
+    setTask(updated);
     setLinkedIssues(await listTaskIssues(task.id));
     setLinkOpen(false);
     setError(null);
@@ -195,7 +199,7 @@ export function TaskDetailPage() {
     setSuccess(null);
     try {
       const updated = await unlinkIssueFromTask(task.id, record.id, task.version);
-      applyTask(updated);
+      setTask(updated);
       setLinkedIssues(await listTaskIssues(task.id));
       setSuccess(
         task.status === 'BLOCKED' && updated.status !== 'BLOCKED'
