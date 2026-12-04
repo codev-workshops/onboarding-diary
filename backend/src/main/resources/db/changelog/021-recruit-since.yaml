@@ -1,0 +1,19 @@
+databaseChangeLog:
+  - changeSet:
+      id: 021-recruit-since
+      author: onboarding-diary
+      comment: Add system-set users.recruit_since for cohort reporting and backfill existing recruits (V3DATA-02, ADR-39).
+      changes:
+        - addColumn:
+            tableName: users
+            columns:
+              - column:
+                  name: recruit_since
+                  type: date
+        - update:
+            tableName: users
+            columns:
+              - column:
+                  name: recruit_since
+                  valueComputed: "COALESCE(start_date, CAST(created_at AS DATE))"
+            where: "role = 'RECRUIT'"

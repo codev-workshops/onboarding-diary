@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueSeverity;
@@ -57,6 +58,7 @@ public class IssueService {
     private final TaskBlockingService blockingService;
     private final DiaryChildCleaner childCleaner;
     private final AuditRecorder auditRecorder;
+    private final BusinessTime businessTime;
 
     @Transactional(readOnly = true)
     public PageResponse<IssueResponse> listIssues(
@@ -153,6 +155,10 @@ public class IssueService {
         if (initialStatus.isPublished()) {
             issue.setDepartment(owner.getDepartment());
             issue.setManager(owner.getManager());
+            issue.setPublishedAt(businessTime.now());
+        }
+        if (initialStatus == IssueStatus.RESOLVED) {
+            issue.setResolvedAt(businessTime.now());
         }
 
         Issue saved = issueRepository.saveAndFlush(issue);
@@ -234,8 +240,16 @@ public class IssueService {
                         .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
                 issue.setDepartment(owner.getDepartment());
                 issue.setManager(owner.getManager());
+                if (issue.getPublishedAt() == null) {
+                    issue.setPublishedAt(businessTime.now());
+                }
             }
             issue.setStatus(targetStatus);
+            if (targetStatus == IssueStatus.RESOLVED) {
+                issue.setResolvedAt(businessTime.now());
+            } else {
+                issue.setResolvedAt(null);
+            }
         }
 
         Issue saved = issueRepository.saveAndFlush(issue);

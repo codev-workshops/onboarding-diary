@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -32,4 +33,10 @@ public class Issue extends OwnedDiaryEntry {
 
     @Column(name = "resolution_notes", length = 4000)
     private String resolutionNotes;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
 }

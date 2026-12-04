@@ -278,6 +278,9 @@ public class TaskService {
         task.setDueDate(request.dueDate());
         task.setEstimateHours(request.estimateHours());
         task.setStatus(initialStatus);
+        if (initialStatus == TaskStatus.COMPLETED) {
+            task.setCompletedAt(businessTime.now());
+        }
 
         if (initialStatus.isPublished()) {
             task.setDepartment(assignee.getDepartment());
@@ -385,6 +388,11 @@ public class TaskService {
                 targetStatus = blockingService.publishedStatus(task.getId());
             }
             task.setStatus(targetStatus);
+            if (targetStatus == TaskStatus.COMPLETED) {
+                task.setCompletedAt(businessTime.now());
+            } else {
+                task.setCompletedAt(null);
+            }
         }
 
         Task saved = taskRepository.saveAndFlush(task);

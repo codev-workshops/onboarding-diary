@@ -37,3 +37,7 @@ databaseChangeLog:
       file: db/changelog/018-audit-events.yaml
   - include:
       file: db/changelog/019-time-entries.yaml
+  - include:
+      file: db/changelog/020-event-timestamps.yaml
+  - include:
+      file: db/changelog/021-recruit-since.yaml
