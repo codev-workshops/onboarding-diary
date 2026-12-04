@@ -329,6 +329,7 @@ class ManagementReportIntegrationTest {
         Task t = new Task();
         t.setAssignee(assignee);
         t.setCreator(creator);
+        t.setManager(assignee.getManager());
         t.setTitle(title);
         t.setDescription("Details for " + title);
         t.setCategory(cat);
@@ -356,6 +357,7 @@ class ManagementReportIntegrationTest {
     ) {
         Issue i = new Issue();
         i.setOwner(owner);
+        i.setManager(owner.getManager());
         i.setTitle(title);
         i.setDescription("Desc for " + title);
         i.setSeverity(severity);
@@ -374,6 +376,7 @@ class ManagementReportIntegrationTest {
     ) {
         Feedback f = new Feedback();
         f.setOwner(owner);
+        f.setManager(owner.getManager());
         f.setSubject(subject);
         f.setDetails("Details for " + subject);
         f.setType(type);
