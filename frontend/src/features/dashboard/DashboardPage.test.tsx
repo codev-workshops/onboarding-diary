@@ -1,10 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material';
 import { appTheme } from '../../theme/theme';
 import { DashboardPage } from './DashboardPage';
-import type { DashboardSummary } from '../../api/dashboardApi';
+import type { DashboardSummary, DashboardSystemCounters } from '../../api/dashboardApi';
 import type { UserProfile } from '../../api/types';
 
 const mockUseAuth = vi.fn();
@@ -37,7 +37,7 @@ const recruitUser: UserProfile = {
 };
 
 const summary: DashboardSummary = {
-  tasks: { total: 3, completed: 1, completionPercent: 33, drafts: 1, byPriority: { HIGH: 2, MEDIUM: 1, LOW: 0 } },
+  tasks: { total: 3, completed: 1, completionPercent: 33, drafts: 1, blocked: 1, overdue: 2, byPriority: { HIGH: 2, MEDIUM: 1, LOW: 0 } },
   issues: { total: 3, open: 2, drafts: 1, openBySeverity: { CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 1 } },
   feedback: { total: 1, drafts: 1 },
   notes: { total: 1, drafts: 2 },
@@ -63,8 +63,21 @@ const summary: DashboardSummary = {
       updatedAt: '2026-12-02T10:00:00Z',
     },
   ],
-  pendingUsersCount: null,
+  system: null,
 };
+
+function withSystem(overrides: Partial<DashboardSystemCounters> = {}): DashboardSummary {
+  return {
+    ...summary,
+    system: {
+      pendingAccounts: 2,
+      awaitingEmailVerification: 3,
+      unacknowledgedNotifications: 5,
+      smtpWarning: null,
+      ...overrides,
+    },
+  };
+}
 
 function renderPage() {
   return render(
@@ -89,6 +102,9 @@ describe('DashboardPage (US-23..US-25)', () => {
     expect(await screen.findByText('1 of 3 completed (33%)')).toBeInTheDocument();
     expect(screen.getByLabelText('Tasks value')).toHaveTextContent('3');
     expect(screen.getByLabelText('Open Issues value')).toHaveTextContent('2');
+    expect(screen.getByLabelText('Blocked value')).toHaveTextContent('1');
+    expect(screen.getByLabelText('Overdue value')).toHaveTextContent('2');
+    expect(screen.queryByRole('region', { name: 'System' })).not.toBeInTheDocument();
     expect(screen.getAllByText('1 draft(s)')).toHaveLength(2);
     expect(screen.getByText('Shared · 2 private')).toBeInTheDocument();
     expect(screen.getByLabelText('Tasks by Priority High')).toHaveTextContent('2');
@@ -118,11 +134,13 @@ describe('DashboardPage (US-23..US-25)', () => {
     expect(screen.getByRole('columnheader', { name: 'Recruit' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Department')).not.toBeInTheDocument();
     expect(screen.queryByText('Pending Accounts')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'System' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Blocked value')).toHaveTextContent('1');
   });
 
-  it('shows admin pending accounts card and alert linking to Manage Users filtered to Pending', async () => {
+  it('shows the admin System row above the filters with links to the filtered lists', async () => {
     mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
-    mockGetDashboard.mockResolvedValue({ ...summary, pendingUsersCount: 2, unverifiedUsersCount: 3 });
+    mockGetDashboard.mockResolvedValue(withSystem());
     renderPage();
 
     expect(await screen.findByText('2 accounts are awaiting role activation.')).toBeInTheDocument();
@@ -134,12 +152,32 @@ describe('DashboardPage (US-23..US-25)', () => {
       'href',
       '/admin/users?role=EMAIL_VERIFICATION',
     );
+    expect(screen.getByLabelText('Unacknowledged Notifications value')).toHaveTextContent('5');
+    expect(screen.getByText('Unacknowledged Notifications').closest('a')).toHaveAttribute('href', '/admin/notifications');
+    expect(screen.queryByText('Email server unreachable')).not.toBeInTheDocument();
+    const system = screen.getByRole('region', { name: 'System' });
+    expect(within(system).getByText('Pending Accounts')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Department')).toBeInTheDocument());
+    expect(
+      system.compareDocumentPosition(screen.getByLabelText('Department')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(system).queryByText('Tasks')).not.toBeInTheDocument();
+  });
+
+  it('shows the SMTP warning with the last check time and reason while the latest check failed', async () => {
+    mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
+    mockGetDashboard.mockResolvedValue(
+      withSystem({ smtpWarning: { lastCheckedAt: '2026-12-03T21:30:00Z', reason: 'Connection timed out' } }),
+    );
+    renderPage();
+
+    expect(await screen.findByText('Email server unreachable')).toBeInTheDocument();
+    expect(screen.getByText(/Last check .*Reason: Connection timed out/)).toBeInTheDocument();
   });
 
   it('hides the pending alert when no accounts are pending and shows server errors', async () => {
     mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
-    mockGetDashboard.mockResolvedValue({ ...summary, pendingUsersCount: 0, recentEntries: [] });
+    mockGetDashboard.mockResolvedValue({ ...withSystem({ pendingAccounts: 0 }), recentEntries: [] });
     const { unmount } = renderPage();
     expect(await screen.findByText('No entries yet.')).toBeInTheDocument();
     expect(screen.queryByText(/awaiting role activation\./)).not.toBeInTheDocument();
@@ -152,11 +190,11 @@ describe('DashboardPage (US-23..US-25)', () => {
 
   it('refreshes counts in the background when the window regains focus', async () => {
     mockUseAuth.mockReturnValue({ user: { ...recruitUser, id: 'u-admin', role: 'ADMIN' } });
-    mockGetDashboard.mockResolvedValueOnce({ ...summary, pendingUsersCount: 0 });
+    mockGetDashboard.mockResolvedValueOnce(withSystem({ pendingAccounts: 0 }));
     renderPage();
     expect(await screen.findByLabelText('Pending Accounts value')).toHaveTextContent('0');
 
-    mockGetDashboard.mockResolvedValueOnce({ ...summary, pendingUsersCount: 4 });
+    mockGetDashboard.mockResolvedValueOnce(withSystem({ pendingAccounts: 4 }));
     act(() => {
       fireEvent.focus(window);
     });

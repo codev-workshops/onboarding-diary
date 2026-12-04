@@ -12,15 +12,29 @@ public record DashboardResponse(
         EntrySummary feedback,
         EntrySummary notes,
         List<RecentEntry> recentEntries,
-        Long pendingUsersCount,
-        Long unverifiedUsersCount
+        SystemCounters system
 ) {
+
+    /** Admin-only counters that ignore the Recruit / Department filters; {@code null} for other roles. */
+    public record SystemCounters(
+            long pendingAccounts,
+            long awaitingEmailVerification,
+            long unacknowledgedNotifications,
+            SmtpWarning smtpWarning
+    ) {
+    }
+
+    /** Present only while the latest SMTP connectivity check has failed. */
+    public record SmtpWarning(Instant lastCheckedAt, String reason) {
+    }
 
     public record TaskSummary(
             long total,
             long completed,
             int completionPercent,
             long drafts,
+            long blocked,
+            long overdue,
             Map<String, Long> byPriority
     ) {
     }
