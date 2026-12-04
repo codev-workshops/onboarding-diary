@@ -215,7 +215,7 @@ export function DashboardPage() {
   useEffect(() => {
     if (!isViewer || !pendingRecruitId) return;
     let active = true;
-    listRecruits(undefined, isAdmin && departmentId ? departmentId : undefined)
+    listRecruits(isAdmin && departmentId ? { department_id: departmentId } : undefined)
       .then((list) => {
         if (!active) return;
         const match = list.find((r) => r.id === pendingRecruitId) ?? null;
