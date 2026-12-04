@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.AdditionalNote;
 import com.onboardingdiary.domain.Feedback;
 import com.onboardingdiary.domain.FeedbackStatus;
@@ -17,6 +18,8 @@ import com.onboardingdiary.dto.DashboardResponse;
 import com.onboardingdiary.dto.DashboardResponse.EntrySummary;
 import com.onboardingdiary.dto.DashboardResponse.IssueSummary;
 import com.onboardingdiary.dto.DashboardResponse.RecentEntry;
+import com.onboardingdiary.dto.DashboardResponse.SmtpWarning;
+import com.onboardingdiary.dto.DashboardResponse.SystemCounters;
 import com.onboardingdiary.dto.DashboardResponse.TaskSummary;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
@@ -62,6 +65,9 @@ public class DashboardService {
     private final UserRepository userRepository;
     private final RecruitLookupService recruitLookupService;
     private final EntityManager entityManager;
+    private final AdminNotificationService notificationService;
+    private final SmtpHealthMonitor smtpHealthMonitor;
+    private final BusinessTime businessTime;
 
     @Transactional(readOnly = true)
     public DashboardResponse getDashboard(AuthenticatedUser currentUser, UUID recruitId, UUID departmentId) {
@@ -91,11 +97,16 @@ public class DashboardService {
         Map<TaskPriority, Long> priorities = countGrouped(
                 Task.class, taskScope.and(statusNot(TaskStatus.DRAFT)), "priority", TaskPriority.class
         );
+        long overdueTasks = taskRepository.count(taskScope.and(statusNot(TaskStatus.DRAFT)).and((root, cq, cb) -> cb.and(
+                cb.notEqual(root.get("status"), TaskStatus.COMPLETED),
+                cb.lessThan(root.get("dueDate"), businessTime.today()))));
         TaskSummary tasks = new TaskSummary(
                 taskTotal,
                 taskCompleted,
                 completionPercent(taskCompleted, taskTotal),
                 taskDrafts,
+                taskStatuses.get(TaskStatus.BLOCKED),
+                overdueTasks,
                 toLabelMap(priorities)
         );
 
@@ -136,10 +147,19 @@ public class DashboardService {
                 .limit(RECENT_ENTRIES_LIMIT)
                 .toList();
 
-        Long pendingUsersCount = role == UserRole.ADMIN ? userRepository.countByRole(UserRole.PENDING) : null;
+        SystemCounters system = role == UserRole.ADMIN ? systemCounters() : null;
+        return new DashboardResponse(tasks, issues, feedback, notes, recentEntries, system);
+    }
 
-        Long unverifiedUsersCount = role == UserRole.ADMIN ? userRepository.countByRole(UserRole.EMAIL_VERIFICATION) : null;
-        return new DashboardResponse(tasks, issues, feedback, notes, recentEntries, pendingUsersCount, unverifiedUsersCount);
+    private SystemCounters systemCounters() {
+        SmtpStatus smtp = smtpHealthMonitor.currentStatus();
+        SmtpWarning warning = smtp != null && smtp.failed() ? new SmtpWarning(smtp.lastCheckedAt(), smtp.message()) : null;
+        return new SystemCounters(
+                userRepository.countByRole(UserRole.PENDING),
+                userRepository.countByRole(UserRole.EMAIL_VERIFICATION),
+                notificationService.countUnacknowledged(),
+                warning
+        );
     }
 
     static int completionPercent(long completed, long total) {

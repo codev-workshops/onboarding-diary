@@ -19,6 +19,8 @@ export interface DashboardSummary {
     completed: number;
     completionPercent: number;
     drafts: number;
+    blocked: number;
+    overdue: number;
     byPriority: Record<string, number>;
   };
   issues: {
@@ -30,8 +32,16 @@ export interface DashboardSummary {
   feedback: { total: number; drafts: number };
   notes: { total: number; drafts: number };
   recentEntries: DashboardRecentEntry[];
-  pendingUsersCount?: number | null;
-  unverifiedUsersCount?: number | null;
+  /** Admin-only counters that ignore the Recruit / Department filters. */
+  system?: DashboardSystemCounters | null;
+}
+
+export interface DashboardSystemCounters {
+  pendingAccounts: number;
+  awaitingEmailVerification: number;
+  unacknowledgedNotifications: number;
+  /** Present only while the latest SMTP connectivity check has failed. */
+  smtpWarning: { lastCheckedAt: string | null; reason: string | null } | null;
 }
 
 export async function getDashboard(params?: {

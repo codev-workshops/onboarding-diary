@@ -386,6 +386,13 @@ class AccountRecoveryIntegrationTest {
                             AdminNotificationType.SMTP_CONNECTIVITY_FAILURE);
                     assertThat(n.getDescription()).doesNotContain("mail-secret").doesNotContain(PASSWORD);
                 });
+
+        String admin = activeAs(email("smtpadmin"), UserRole.ADMIN);
+        assertThat(json(getAs("/api/dashboard", admin)).get("system").get("smtpWarning").isNull()).isTrue();
+        healthMonitor.check();
+        JsonNode warning = json(getAs("/api/dashboard", admin)).get("system").get("smtpWarning");
+        assertThat(warning.hasNonNull("lastCheckedAt")).isTrue();
+        assertThat(warning.get("reason").asText()).isNotBlank().doesNotContain("mail-secret");
     }
 
     @Test
@@ -398,7 +405,7 @@ class AccountRecoveryIntegrationTest {
         JsonNode list = json(getAs("/api/admin/users?role=EMAIL_VERIFICATION&q=" + email, admin).andExpect(status().isOk()));
         assertThat(list.get("content")).hasSize(1);
         assertThat(list.get("content").get(0).hasNonNull("verificationExpiresAt")).isTrue();
-        assertThat(json(getAs("/api/dashboard", admin)).get("unverifiedUsersCount").asLong()).isPositive();
+        assertThat(json(getAs("/api/dashboard", admin)).get("system").get("awaitingEmailVerification").asLong()).isPositive();
 
         send(patch("/api/admin/users/" + id), admin, Map.of("role", "RECRUIT", "version", user(email).getVersion()))
                 .andExpect(status().isConflict())

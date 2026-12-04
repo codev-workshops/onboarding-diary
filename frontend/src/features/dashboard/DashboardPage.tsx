@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import {
   Alert,
+  AlertTitle,
   Box,
   Card,
   CardActionArea,
@@ -26,7 +27,12 @@ import { darken } from '@mui/material/styles';
 import { useAuth } from '../../auth/AuthContext';
 import { listDepartments, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
 import { ReferenceOption } from '../../components/ReferenceOption';
-import { getDashboard, type DashboardRecentEntry, type DashboardSummary } from '../../api/dashboardApi';
+import {
+  getDashboard,
+  type DashboardRecentEntry,
+  type DashboardSummary,
+  type DashboardSystemCounters,
+} from '../../api/dashboardApi';
 import { extractErrorMessage } from '../../api/client';
 import { displayLabel } from '../../api/types';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
@@ -101,6 +107,59 @@ function KpiCard({
   );
 }
 
+function SystemCountersRow({ system }: { system: DashboardSystemCounters }) {
+  const { pendingAccounts, awaitingEmailVerification, unacknowledgedNotifications, smtpWarning } = system;
+  return (
+    <Stack spacing={1} sx={{ mb: 2 }} component="section" aria-label="System">
+      <Typography variant="overline" color="text.secondary" fontWeight={600}>
+        System (not affected by filters)
+      </Typography>
+      {smtpWarning && (
+        <Alert severity="error">
+          <AlertTitle>Email server unreachable</AlertTitle>
+          Sign-ups, verification and password reset emails are failing.
+          {smtpWarning.lastCheckedAt && ` Last check ${new Date(smtpWarning.lastCheckedAt).toLocaleString()}.`}
+          {smtpWarning.reason && ` Reason: ${smtpWarning.reason}`}
+        </Alert>
+      )}
+      {pendingAccounts > 0 && (
+        <Alert
+          severity="warning"
+          action={
+            <Link component={RouterLink} to="/admin/users?role=PENDING" fontWeight={600}>
+              Review
+            </Link>
+          }
+        >
+          {pendingAccounts === 1
+            ? '1 account is awaiting role activation.'
+            : `${pendingAccounts} accounts are awaiting role activation.`}
+        </Alert>
+      )}
+      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+        <KpiCard
+          title="Pending Accounts"
+          value={pendingAccounts}
+          caption="Awaiting role activation"
+          to="/admin/users?role=PENDING"
+        />
+        <KpiCard
+          title="Awaiting Email Verification"
+          value={awaitingEmailVerification}
+          caption="Signed up, email not verified"
+          to="/admin/users?role=EMAIL_VERIFICATION"
+        />
+        <KpiCard
+          title="Unacknowledged Notifications"
+          value={unacknowledgedNotifications}
+          caption="Email and SMTP failures"
+          to="/admin/notifications"
+        />
+      </Stack>
+    </Stack>
+  );
+}
+
 const DASHBOARD_REFRESH_MS = 60_000;
 
 export function DashboardPage() {
@@ -171,13 +230,13 @@ export function DashboardPage() {
     };
   }, [selectedRecruit, departmentId, isAdmin, location.key, refreshTick]);
 
-  const pendingCount = summary?.pendingUsersCount ?? 0;
-
   return (
     <Box>
       <Typography variant="h5" component="h1" fontWeight={700} gutterBottom>
         Dashboard
       </Typography>
+
+      {isAdmin && summary?.system && <SystemCountersRow system={summary.system} />}
 
       {isViewer && (
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
@@ -209,22 +268,6 @@ export function DashboardPage() {
         </Stack>
       )}
 
-      {isAdmin && summary && pendingCount > 0 && (
-        <Alert
-          severity="warning"
-          sx={{ mb: 2 }}
-          action={
-            <Link component={RouterLink} to="/admin/users?role=PENDING" fontWeight={600}>
-              Review
-            </Link>
-          }
-        >
-          {pendingCount === 1
-            ? '1 account is awaiting role activation.'
-            : `${pendingCount} accounts are awaiting role activation.`}
-        </Alert>
-      )}
-
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}
@@ -239,22 +282,6 @@ export function DashboardPage() {
         summary && (
           <Stack spacing={2}>
             <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
-              {isAdmin && (
-                <KpiCard
-                  title="Pending Accounts"
-                  value={pendingCount}
-                  caption="Awaiting role activation"
-                  to="/admin/users?role=PENDING"
-                />
-              )}
-              {isAdmin && summary.unverifiedUsersCount != null && (
-                <KpiCard
-                  title="Awaiting Email Verification"
-                  value={summary.unverifiedUsersCount}
-                  caption="Signed up, email not verified"
-                  to="/admin/users?role=EMAIL_VERIFICATION"
-                />
-              )}
               <KpiCard
                 title="Tasks"
                 value={summary.tasks.total}
@@ -274,6 +301,12 @@ export function DashboardPage() {
                   </Typography>
                 </Box>
               </KpiCard>
+              <KpiCard title="Blocked" value={summary.tasks.blocked} caption="Waiting on linked issues" />
+              <KpiCard
+                title="Overdue"
+                value={summary.tasks.overdue}
+                caption="Past due date, not completed"
+              />
               <KpiCard
                 title="Open Issues"
                 value={summary.issues.open}

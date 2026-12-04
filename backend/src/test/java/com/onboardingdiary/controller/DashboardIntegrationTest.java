@@ -6,8 +6,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.AdditionalNote;
+import com.onboardingdiary.domain.AdminNotificationType;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.Feedback;
 import com.onboardingdiary.domain.FeedbackStatus;
@@ -31,6 +33,7 @@ import com.onboardingdiary.repository.IssueRepository;
 import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.UserRepository;
+import com.onboardingdiary.service.AdminNotificationService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
@@ -83,6 +86,10 @@ class DashboardIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private BusinessTime businessTime;
+    @Autowired
+    private AdminNotificationService notificationService;
 
     private Department engineering;
     private Department otherDepartment;
@@ -125,11 +132,13 @@ class DashboardIntegrationTest {
         otherRecruit = createUser("Sara Recruit", "sara.dash@example.com", UserRole.RECRUIT, otherDepartment, otherManager);
         createUser("Pending One", "pending1.dash@example.com", UserRole.PENDING, null, null);
         createUser("Pending Two", "pending2.dash@example.com", UserRole.PENDING, null, null);
+        createUser("Unverified One", "unverified.dash@example.com", UserRole.EMAIL_VERIFICATION, null, null);
 
-        task(recruit, "Secret draft task", TaskStatus.DRAFT, TaskPriority.HIGH);
-        task(recruit, "Set up laptop", TaskStatus.TODO, TaskPriority.HIGH);
-        task(recruit, "Read handbook", TaskStatus.IN_PROGRESS, TaskPriority.LOW);
-        task(recruit, "Meet the team", TaskStatus.COMPLETED, TaskPriority.MEDIUM);
+        LocalDate yesterday = businessTime.today().minusDays(1);
+        task(recruit, "Secret draft task", TaskStatus.DRAFT, TaskPriority.HIGH, yesterday);
+        task(recruit, "Set up laptop", TaskStatus.TODO, TaskPriority.HIGH, yesterday);
+        task(recruit, "Read handbook", TaskStatus.BLOCKED, TaskPriority.LOW, businessTime.today());
+        task(recruit, "Meet the team", TaskStatus.COMPLETED, TaskPriority.MEDIUM, yesterday);
         task(otherRecruit, "Sales training", TaskStatus.COMPLETED, TaskPriority.HIGH);
 
         issue(recruit, "Secret draft issue", IssueStatus.DRAFT, IssueSeverity.CRITICAL);
@@ -158,6 +167,8 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.tasks.completed").value(1))
                 .andExpect(jsonPath("$.tasks.completionPercent").value(33))
                 .andExpect(jsonPath("$.tasks.drafts").value(1))
+                .andExpect(jsonPath("$.tasks.blocked").value(1))
+                .andExpect(jsonPath("$.tasks.overdue").value(1))
                 .andExpect(jsonPath("$.tasks.byPriority.HIGH").value(1))
                 .andExpect(jsonPath("$.tasks.byPriority.MEDIUM").value(1))
                 .andExpect(jsonPath("$.tasks.byPriority.LOW").value(1))
@@ -172,7 +183,7 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.feedback.drafts").value(1))
                 .andExpect(jsonPath("$.notes.total").value(1))
                 .andExpect(jsonPath("$.notes.drafts").value(1))
-                .andExpect(jsonPath("$.pendingUsersCount").doesNotExist())
+                .andExpect(jsonPath("$.system").value(Matchers.nullValue()))
                 // 12 own entries are capped to 10 and include the Recruit's own drafts
                 .andExpect(jsonPath("$.recentEntries.length()").value(10))
                 .andExpect(jsonPath("$.recentEntries[0].title").value("Shared reflections"))
@@ -210,7 +221,7 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.feedback.drafts").value(0))
                 .andExpect(jsonPath("$.notes.total").value(1))
                 .andExpect(jsonPath("$.notes.drafts").value(0))
-                .andExpect(jsonPath("$.pendingUsersCount").doesNotExist())
+                .andExpect(jsonPath("$.system").value(Matchers.nullValue()))
                 .andExpect(jsonPath("$.recentEntries.length()").value(8))
                 .andExpect(jsonPath("$.recentEntries[*].title",
                         Matchers.everyItem(Matchers.not(Matchers.startsWith("Secret")))));
@@ -231,6 +242,8 @@ class DashboardIntegrationTest {
 
     @Test
     void adminDashboardShowsOrgWideCountsFiltersAndPendingUsers() throws Exception {
+        notificationService.recordSafely(AdminNotificationType.EMAIL_DELIVERY_FAILURE, "Dashboard test notification");
+        long unacknowledged = notificationService.countUnacknowledged();
         String token = login("admin@onboardingdiary.local", "Admin123!");
         mockMvc.perform(get("/api/dashboard").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -238,8 +251,12 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.tasks.completed").value(2))
                 .andExpect(jsonPath("$.tasks.completionPercent").value(50))
                 .andExpect(jsonPath("$.tasks.byPriority.HIGH").value(2))
+                .andExpect(jsonPath("$.tasks.blocked").value(1))
+                .andExpect(jsonPath("$.tasks.overdue").value(1))
                 .andExpect(jsonPath("$.notes.total").value(2))
-                .andExpect(jsonPath("$.pendingUsersCount").value(2))
+                .andExpect(jsonPath("$.system.pendingAccounts").value(2))
+                .andExpect(jsonPath("$.system.awaitingEmailVerification").value(1))
+                .andExpect(jsonPath("$.system.unacknowledgedNotifications").value(unacknowledged))
                 .andExpect(jsonPath("$.recentEntries.length()").value(10))
                 .andExpect(jsonPath("$.recentEntries[*].title",
                         Matchers.everyItem(Matchers.not(Matchers.startsWith("Secret")))));
@@ -253,14 +270,21 @@ class DashboardIntegrationTest {
                 .andExpect(jsonPath("$.issues.total").value(0))
                 .andExpect(jsonPath("$.notes.total").value(1))
                 .andExpect(jsonPath("$.recentEntries.length()").value(2))
-                .andExpect(jsonPath("$.pendingUsersCount").value(2));
+                .andExpect(jsonPath("$.tasks.blocked").value(0))
+                .andExpect(jsonPath("$.tasks.overdue").value(0))
+                .andExpect(jsonPath("$.system.pendingAccounts").value(2))
+                .andExpect(jsonPath("$.system.awaitingEmailVerification").value(1))
+                .andExpect(jsonPath("$.system.unacknowledgedNotifications").value(unacknowledged));
 
         mockMvc.perform(get("/api/dashboard")
                         .header("Authorization", "Bearer " + token)
                         .param("recruit_id", recruit.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tasks.total").value(3))
-                .andExpect(jsonPath("$.issues.open").value(2));
+                .andExpect(jsonPath("$.tasks.blocked").value(1))
+                .andExpect(jsonPath("$.tasks.overdue").value(1))
+                .andExpect(jsonPath("$.issues.open").value(2))
+                .andExpect(jsonPath("$.system.pendingAccounts").value(2));
     }
 
     @Test
@@ -293,7 +317,12 @@ class DashboardIntegrationTest {
     }
 
     private void task(User owner, String title, TaskStatus status, TaskPriority priority) {
+        task(owner, title, status, priority, null);
+    }
+
+    private void task(User owner, String title, TaskStatus status, TaskPriority priority, LocalDate dueDate) {
         Task task = new Task();
+        task.setDueDate(dueDate);
         stamp(task, owner);
         task.setTitle(title);
         task.setDescription(title + " description");
