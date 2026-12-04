@@ -90,7 +90,7 @@ public class ReportService {
 
     private List<TaskResponse> tasks(AuthenticatedUser u, LocalDate from, LocalDate to, UUID recruitId, boolean drafts) {
         List<TaskStatus> statuses = drafts ? null : excluding(TaskStatus.values(), TaskStatus.DRAFT);
-        return taskService.listAllTasks(u, statuses, null, null, from, to, recruitId, null, null);
+        return taskService.listAllTasks(u, statuses, null, null, from, to, recruitId, null, null, null);
     }
 
     private List<IssueResponse> issues(AuthenticatedUser u, LocalDate from, LocalDate to, UUID recruitId, boolean drafts) {

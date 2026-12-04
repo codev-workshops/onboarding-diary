@@ -213,6 +213,8 @@ public class TaskService {
         task.setDescription(request.description().trim());
         task.setCategory(category);
         task.setPriority(request.priority());
+        task.setDueDate(request.dueDate());
+        task.setEstimateHours(request.estimateHours());
         task.setStatus(initialStatus);
 
         if (initialStatus.isPublished()) {
@@ -283,6 +285,16 @@ public class TaskService {
         }
         if (request.priority() != null) {
             task.setPriority(request.priority());
+        }
+        if (Boolean.TRUE.equals(request.clearDueDate())) {
+            task.setDueDate(null);
+        } else if (request.dueDate() != null) {
+            task.setDueDate(request.dueDate());
+        }
+        if (Boolean.TRUE.equals(request.clearEstimate())) {
+            task.setEstimateHours(null);
+        } else if (request.estimateHours() != null) {
+            task.setEstimateHours(request.estimateHours());
         }
         if (changesStatus) {
             TaskStatus currentStatus = task.getStatus();
@@ -451,7 +463,12 @@ public class TaskService {
                 || (request.title() != null && !request.title().trim().equals(task.getTitle()))
                 || (request.description() != null && !request.description().trim().equals(task.getDescription()))
                 || (request.categoryId() != null && !request.categoryId().equals(task.getCategory().getId()))
-                || (request.priority() != null && request.priority() != task.getPriority());
+                || (request.priority() != null && request.priority() != task.getPriority())
+                || (Boolean.TRUE.equals(request.clearDueDate()) ? task.getDueDate() != null
+                        : request.dueDate() != null && !request.dueDate().equals(task.getDueDate()))
+                || (Boolean.TRUE.equals(request.clearEstimate()) ? task.getEstimateHours() != null
+                        : request.estimateHours() != null && (task.getEstimateHours() == null
+                                || request.estimateHours().compareTo(task.getEstimateHours()) != 0));
     }
 
     private void validateDateRange(LocalDate from, LocalDate to) {

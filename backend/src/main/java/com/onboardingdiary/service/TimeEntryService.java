@@ -13,10 +13,7 @@ import com.onboardingdiary.repository.TaskRepository;
 import com.onboardingdiary.repository.TimeEntryRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -86,18 +83,6 @@ public class TimeEntryService {
         timeEntryRepository.flush();
     }
 
-    /** Total logged minutes for each of the given tasks; tasks without entries are absent. */
-    @Transactional(readOnly = true)
-    public Map<UUID, Long> totalMinutes(Collection<UUID> taskIds) {
-        Map<UUID, Long> totals = new HashMap<>();
-        if (taskIds.isEmpty()) {
-            return totals;
-        }
-        for (Object[] row : timeEntryRepository.sumMinutesByTask(taskIds)) {
-            totals.put((UUID) row[0], ((Number) row[1]).longValue());
-        }
-        return totals;
-    }
 
     private DiaryRecordResolver.Parent requireModifiable(AuthenticatedUser user, TimeEntry entry, Long version) {
         DiaryRecordResolver.Parent parent = records.resolve(user, DiaryEntityType.TASK, entry.getTask().getId(), true);

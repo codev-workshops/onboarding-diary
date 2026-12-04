@@ -3,6 +3,8 @@ package com.onboardingdiary.export;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.dto.TaskResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -14,11 +16,13 @@ public class TaskCsvExporter {
         StringBuilder sb = new StringBuilder();
         if (includeAssigneeColumn) {
             sb.append(CsvWriterUtil.toRow(List.of(
-                    "Date", "Assignee", "Created By", "Title", "Category", "Priority", "Status", "Description"
+                    "Date", "Assignee", "Created By", "Title", "Category", "Priority", "Status", "Due Date", "Estimate (h)", "Time Spent (h)",
+                    "Description"
             )));
         } else {
             sb.append(CsvWriterUtil.toRow(List.of(
-                    "Date", "Created By", "Title", "Category", "Priority", "Status", "Description"
+                    "Date", "Created By", "Title", "Category", "Priority", "Status", "Due Date", "Estimate (h)", "Time Spent (h)",
+                    "Description"
             )));
         }
 
@@ -35,6 +39,9 @@ public class TaskCsvExporter {
                         task.categoryName() != null ? task.categoryName() : "",
                         priority,
                         status,
+                        task.dueDate() != null ? task.dueDate().toString() : "",
+                        hours(task.estimateHours()),
+                        hours(BigDecimal.valueOf(task.timeSpentMinutes()).divide(SIXTY, 2, RoundingMode.HALF_UP)),
                         task.description()
                 )));
             } else {
@@ -45,11 +52,21 @@ public class TaskCsvExporter {
                         task.categoryName() != null ? task.categoryName() : "",
                         priority,
                         status,
+                        task.dueDate() != null ? task.dueDate().toString() : "",
+                        hours(task.estimateHours()),
+                        hours(BigDecimal.valueOf(task.timeSpentMinutes()).divide(SIXTY, 2, RoundingMode.HALF_UP)),
                         task.description()
                 )));
             }
         }
         return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static final BigDecimal SIXTY = BigDecimal.valueOf(60);
+
+    /** Plain hours, e.g. {@code 1.5}; empty when unset. */
+    private static String hours(BigDecimal hours) {
+        return hours == null ? "" : hours.stripTrailingZeros().toPlainString();
     }
 
     /** Shown only when someone other than the assignee created the task. */

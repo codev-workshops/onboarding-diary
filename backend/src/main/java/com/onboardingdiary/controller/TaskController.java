@@ -57,10 +57,11 @@ public class TaskController {
             @RequestParam(name = "assignee_id", required = false) UUID assigneeId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "overdue", required = false) Boolean overdue,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return taskService.listTasks(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, pageable
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, pageable
         );
     }
 
@@ -74,10 +75,11 @@ public class TaskController {
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(name = "assignee_id", required = false) UUID assigneeId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
-            @RequestParam(name = "q", required = false) String query
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "overdue", required = false) Boolean overdue
     ) {
         byte[] csv = taskService.exportTasksCsv(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
         );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));
