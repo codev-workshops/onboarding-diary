@@ -13,6 +13,7 @@ import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.ChecklistDtos.ChecklistProgressDto;
 import com.onboardingdiary.dto.ChecklistDtos.ManualRunRequest;
+import com.onboardingdiary.dto.RecruitOptionResponse;
 import com.onboardingdiary.exception.BadRequestException;
 import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.ForbiddenException;
@@ -29,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -140,6 +142,37 @@ public class ChecklistGenerationService {
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
         ChecklistRun run = generateRun(checklist, recruit, ChecklistCreationMode.MANUAL, actor);
         return checklistProgressService.computeProgressForRuns(List.of(run)).get(0);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecruitOptionResponse> listEligibleRecruits(AuthenticatedUser currentUser, UUID checklistId) {
+        Checklist checklist = checklistRepository.findWithDetailsById(checklistId)
+                .orElseThrow(() -> new NotFoundException("CHECKLIST_NOT_FOUND", "Checklist not found."));
+        permissionPolicy.assertCanAccessChecklist(currentUser, checklist);
+
+        List<User> candidates;
+        if (currentUser.role() == UserRole.MANAGER) {
+            candidates = userRepository.findByManagerIdAndRoleAndAccountStatus(
+                    currentUser.id(), UserRole.RECRUIT, AccountStatus.ACTIVE
+            );
+        } else {
+            candidates = userRepository.findByDepartmentIdAndRoleAndAccountStatus(
+                    checklist.getDepartment().getId(), UserRole.RECRUIT, AccountStatus.ACTIVE
+            );
+        }
+        Set<UUID> alreadyRunIds = checklistRunRepository.findByChecklistIdOrderByGeneratedAtDesc(checklistId)
+                .stream()
+                .map(r -> r.getRecruit().getId())
+                .collect(Collectors.toSet());
+        UUID deptId = checklist.getDepartment().getId();
+        String deptName = checklist.getDepartment().getName();
+        return candidates.stream()
+                .filter(u -> u.getDepartment() != null && u.getDepartment().getId().equals(deptId))
+                .filter(u -> u.getManager() != null)
+                .filter(u -> !alreadyRunIds.contains(u.getId()))
+                .sorted(Comparator.comparing(User::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(u -> new RecruitOptionResponse(u.getId(), u.getName(), u.getEmail(), deptId, deptName))
+                .toList();
     }
 
     private ChecklistRun generateRun(

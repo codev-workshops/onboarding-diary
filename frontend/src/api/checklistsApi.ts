@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { RecruitOption } from './adminApi';
 import type { TaskPriority } from './tasksApi';
 
 export type ChecklistCreationMode = 'AUTO' | 'MANUAL';
@@ -157,6 +158,11 @@ export async function duplicateChecklist(
     `/api/checklists/${id}/duplicate`,
     payload,
   );
+  return data;
+}
+
+export async function listEligibleChecklistRecruits(id: string): Promise<RecruitOption[]> {
+  const { data } = await apiClient.get<RecruitOption[]>(`/api/checklists/${id}/eligible-recruits`);
   return data;
 }
 

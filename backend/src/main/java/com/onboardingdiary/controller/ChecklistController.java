@@ -9,6 +9,7 @@ import com.onboardingdiary.dto.ChecklistDtos.DuplicateChecklistRequest;
 import com.onboardingdiary.dto.ChecklistDtos.ManualRunRequest;
 import com.onboardingdiary.dto.ChecklistDtos.SetChecklistEnabledRequest;
 import com.onboardingdiary.dto.ChecklistDtos.UpdateChecklistRequest;
+import com.onboardingdiary.dto.RecruitOptionResponse;
 import com.onboardingdiary.security.AuthenticatedUser;
 import com.onboardingdiary.service.ChecklistGenerationService;
 import com.onboardingdiary.service.ChecklistProgressService;
@@ -104,6 +105,14 @@ public class ChecklistController {
             @Valid @RequestBody DuplicateChecklistRequest request
     ) {
         return checklistService.duplicate(currentUser, id, request);
+    }
+
+    @GetMapping("/{id}/eligible-recruits")
+    public List<RecruitOptionResponse> listEligibleRecruits(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        return checklistGenerationService.listEligibleRecruits(currentUser, id);
     }
 
     @GetMapping("/{id}/runs")

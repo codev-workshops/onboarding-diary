@@ -119,6 +119,15 @@ describe('Onboarding Checklists UI', () => {
       ],
     });
     vi.mocked(checklistsApi.listChecklistRuns).mockResolvedValue([]);
+    vi.mocked(checklistsApi.listEligibleChecklistRecruits).mockResolvedValue([
+      {
+        id: 'rec-1',
+        name: 'Alice Recruit',
+        email: 'alice@example.com',
+        departmentId: 'dept-eng',
+        departmentName: 'Engineering',
+      },
+    ]);
     vi.mocked(checklistsApi.runChecklistManually).mockResolvedValue({
       runId: 'run-1',
       checklistId: 'cl-manual',

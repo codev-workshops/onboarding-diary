@@ -37,11 +37,12 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { useAuth } from '../../auth/AuthContext';
-import { listDepartments, listRecruits, listTaskCategories } from '../../api/adminApi';
+import { listDepartments, listTaskCategories } from '../../api/adminApi';
 import {
   createChecklist,
   getChecklist,
   listChecklistRuns,
+  listEligibleChecklistRecruits,
   runChecklistManually,
   updateChecklist,
   type ChecklistCreationMode,
@@ -116,9 +117,9 @@ export function ChecklistDetailPage() {
   });
 
   const recruitsQuery = useQuery({
-    queryKey: ['recruits', 'checklist-manual', departmentId],
-    queryFn: () => listRecruits({ department_id: departmentId || undefined }),
-    enabled: !isNew && generateOpen && Boolean(departmentId),
+    queryKey: ['checklist-eligible-recruits', id],
+    queryFn: () => listEligibleChecklistRecruits(id!),
+    enabled: !isNew && generateOpen && Boolean(id),
   });
 
   useEffect(() => {
@@ -213,10 +214,7 @@ export function ChecklistDetailPage() {
     onError: (err) => setFeedback({ type: 'error', text: extractErrorMessage(err) }),
   });
 
-  const alreadyRunRecruitIds = new Set((runsQuery.data ?? []).map((r) => r.recruitId));
-  const eligibleRecruits = (recruitsQuery.data ?? []).filter(
-    (r) => !alreadyRunRecruitIds.has(r.id),
-  );
+  const eligibleRecruits = recruitsQuery.data ?? [];
 
   const updateRow = (index: number, patch: Partial<EditableRow>) => {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
