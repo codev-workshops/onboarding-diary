@@ -74,6 +74,7 @@ public class SecurityConfig {
                                     "/api/account/resend-verification").authenticated()
                             .requestMatchers("/api/account/**").hasAnyRole("PENDING", "RECRUIT", "MANAGER", "ADMIN")
                             .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                            .requestMatchers(HttpMethod.GET, "/api/recruits/*/checklist-progress").hasAnyRole("RECRUIT", "MANAGER", "ADMIN")
                             .requestMatchers("/api/recruits/**").hasAnyRole("MANAGER", "ADMIN")
                             .requestMatchers(
                                     "/api/departments/**",

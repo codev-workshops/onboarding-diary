@@ -17,12 +17,12 @@ public class TaskCsvExporter {
         if (includeAssigneeColumn) {
             sb.append(CsvWriterUtil.toRow(List.of(
                     "Date", "Assignee", "Created By", "Title", "Category", "Priority", "Status", "Due Date", "Estimate (h)", "Time Spent (h)",
-                    "Tags", "Description"
+                    "Tags", "Checklist", "Description"
             )));
         } else {
             sb.append(CsvWriterUtil.toRow(List.of(
                     "Date", "Created By", "Title", "Category", "Priority", "Status", "Due Date", "Estimate (h)", "Time Spent (h)",
-                    "Tags", "Description"
+                    "Tags", "Checklist", "Description"
             )));
         }
 
@@ -31,6 +31,7 @@ public class TaskCsvExporter {
             String priority = formatPriority(task.priority());
             String status = formatStatus(task.status());
             String tags = task.tags() != null ? String.join("; ", task.tags()) : "";
+            String checklist = task.checklist() != null && task.checklist().name() != null ? task.checklist().name() : "";
             if (includeAssigneeColumn) {
                 sb.append(CsvWriterUtil.toRow(List.of(
                         date,
@@ -44,6 +45,7 @@ public class TaskCsvExporter {
                         hours(task.estimateHours()),
                         hours(BigDecimal.valueOf(task.timeSpentMinutes()).divide(SIXTY, 2, RoundingMode.HALF_UP)),
                         tags,
+                        checklist,
                         task.description()
                 )));
             } else {
@@ -58,6 +60,7 @@ public class TaskCsvExporter {
                         hours(task.estimateHours()),
                         hours(BigDecimal.valueOf(task.timeSpentMinutes()).divide(SIXTY, 2, RoundingMode.HALF_UP)),
                         tags,
+                        checklist,
                         task.description()
                 )));
             }

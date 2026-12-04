@@ -81,6 +81,7 @@ public class AdminUserService {
     private final EmailVerificationRepository emailVerificationRepository;
     private final EmailVerificationService emailVerificationService;
     private final TwoFactorService twoFactorService;
+    private final ChecklistGenerationService checklistGenerationService;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional(readOnly = true)
@@ -209,6 +210,9 @@ public class AdminUserService {
 
     @Transactional(rollbackFor = Exception.class)
     public AdminUserResponse updateUser(UUID userId, AdminUpdateUserRequest request) {
+        // Lock recruit/user row FIRST before any checklist locks (ADR-33).
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
         User user = userRepository.findWithRelationsById(userId)
                 .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User account not found."));
 
@@ -246,8 +250,12 @@ public class AdminUserService {
         if (resolvedDepartment != null && !resolvedDepartment.isActive() && !sameId(user.getDepartment(), resolvedDepartment)) {
             throw new BadRequestException("DEPARTMENT_INACTIVE", "Selected department is inactive.");
         }
+        UserRole previousRole = user.getRole();
         User previousManager = user.getManager();
         Department previousDepartment = user.getDepartment();
+        boolean hadDeptAndManagerAsRecruit = previousRole == UserRole.RECRUIT
+                && previousDepartment != null
+                && previousManager != null;
 
         User resolvedManager = null;
         if (request.role() == UserRole.RECRUIT) {
@@ -273,6 +281,15 @@ public class AdminUserService {
                 && (!sameId(previousManager, resolvedManager) || !sameId(previousDepartment, resolvedDepartment))) {
             reassignOpenRecordsForRecruits(List.of(user.getId()), resolvedManager, resolvedDepartment);
             bulkModified = true;
+        }
+
+        // US-68: AUTO checklists run when a Recruit first has both a department and a Manager
+        if (request.role() == UserRole.RECRUIT
+                && user.getAccountStatus() == AccountStatus.ACTIVE
+                && resolvedDepartment != null
+                && resolvedManager != null
+                && !hadDeptAndManagerAsRecruit) {
+            checklistGenerationService.runAutoChecklists(user);
         }
 
         // If user is now an active MANAGER in a department, auto-claim unassigned active recruits in that department
@@ -382,8 +399,12 @@ public class AdminUserService {
                 userRepository.saveAndFlush(user);
                 reassignOpenRecordsForRecruits(List.of(user.getId()), replacement, user.getDepartment());
                 bulkModified = true;
+                if (replacement != null) {
+                    checklistGenerationService.runAutoChecklists(user);
+                }
             } else {
                 userRepository.saveAndFlush(user);
+                checklistGenerationService.runAutoChecklists(user);
             }
         } else {
             userRepository.saveAndFlush(user);
@@ -514,7 +535,11 @@ public class AdminUserService {
             recruitIds.add(recruit.getId());
         }
         userRepository.saveAll(unassigned);
+        userRepository.flush();
         reassignOpenRecordsForRecruits(recruitIds, manager, department);
+        for (User recruit : unassigned) {
+            checklistGenerationService.runAutoChecklists(recruit);
+        }
         return true;
     }
 

@@ -225,7 +225,7 @@ class TimeEntryIntegrationTest {
         String csv = mockMvc.perform(get("/api/tasks/export.csv").header("Authorization", bearer(recruit)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String[] lines = csv.split("\r?\n");
-        assertThat(lines[0]).contains("Status,Due Date,Estimate (h),Time Spent (h),Tags,Description");
+        assertThat(lines[0]).contains("Status,Due Date,Estimate (h),Time Spent (h),Tags,Checklist,Description");
         assertThat(lines[1]).contains("To Do," + today + ",1.5,0.75,");
     }
 

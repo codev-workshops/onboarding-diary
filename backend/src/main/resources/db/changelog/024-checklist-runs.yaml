@@ -1,0 +1,73 @@
+databaseChangeLog:
+  - changeSet:
+      id: 024-checklist-runs
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: checklist_runs
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: checklist_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_checklist_runs_checklist
+                    references: checklists(id)
+              - column:
+                  name: recruit_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_checklist_runs_recruit
+                    references: users(id)
+              - column:
+                  name: mode
+                  type: varchar(10)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: generated_by
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_checklist_runs_generated_by
+                    references: users(id)
+              - column:
+                  name: generated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: checklist_runs
+            columnNames: checklist_id, recruit_id
+            constraintName: uk_checklist_runs_checklist_recruit
+        - createIndex:
+            tableName: checklist_runs
+            indexName: idx_checklist_runs_recruit
+            columns:
+              - column:
+                  name: recruit_id
+        - addColumn:
+            tableName: tasks
+            columns:
+              - column:
+                  name: checklist_run_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_tasks_checklist_run
+                    references: checklist_runs(id)
+        - createIndex:
+            tableName: tasks
+            indexName: idx_tasks_checklist_run_status
+            columns:
+              - column:
+                  name: checklist_run_id
+              - column:
+                  name: status

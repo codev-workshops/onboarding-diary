@@ -62,6 +62,10 @@ public class Task extends ScopedDiaryEntry {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "checklist_run_id", updatable = false)
+    private ChecklistRun checklistRun;
+
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "task_tags", joinColumns = @JoinColumn(name = "task_id"))
     @Column(name = "tag", length = 30, nullable = false)

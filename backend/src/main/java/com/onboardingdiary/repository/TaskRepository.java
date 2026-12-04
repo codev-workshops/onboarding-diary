@@ -23,7 +23,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificationExecutor<Task> {
 
-    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
+    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager", "checklistRun", "checklistRun.checklist"})
     Optional<Task> findWithRelationsById(UUID id);
 
     /** Locks tasks in id order (ADR-29: issue first, then tasks by id). */
@@ -32,11 +32,11 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     List<Task> findAllByIdForUpdate(@Param("ids") Collection<UUID> ids);
 
     @Override
-    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
+    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager", "checklistRun", "checklistRun.checklist"})
     Page<Task> findAll(Specification<Task> spec, Pageable pageable);
 
     @Override
-    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager"})
+    @EntityGraph(attributePaths = {"creator", "assignee", "category", "department", "manager", "checklistRun", "checklistRun.checklist"})
     List<Task> findAll(Specification<Task> spec, Sort sort);
 
     @Query("select distinct t.assignee.id from Task t where t.manager.id = :managerId")

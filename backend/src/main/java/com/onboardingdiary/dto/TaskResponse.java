@@ -36,6 +36,7 @@ public record TaskResponse(
         long timeSpentMinutes,
         /** Past its due date ("today" in the business time zone) and not completed; computed, never stored. */
         boolean overdue,
-        List<String> tags
+        List<String> tags,
+        ChecklistRefDto checklist
 ) {
 }

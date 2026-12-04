@@ -43,3 +43,7 @@ databaseChangeLog:
       file: db/changelog/021-recruit-since.yaml
   - include:
       file: db/changelog/022-task-issue-tags.yaml
+  - include:
+      file: db/changelog/023-checklists.yaml
+  - include:
+      file: db/changelog/024-checklist-runs.yaml

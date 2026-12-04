@@ -23,6 +23,7 @@ import BugReportIcon from '@mui/icons-material/BugReport';
 import FeedbackIcon from '@mui/icons-material/RateReview';
 import NotesIcon from '@mui/icons-material/Description';
 import AssessmentIcon from '@mui/icons-material/Assessment';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
 import PeopleIcon from '@mui/icons-material/People';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import ApartmentIcon from '@mui/icons-material/Apartment';
@@ -105,6 +106,13 @@ export function AppLayout() {
       { label: 'Additional Notes', path: '/notes', icon: <NotesIcon fontSize="small" /> },
       { label: 'Reports', path: '/reports', icon: <AssessmentIcon fontSize="small" /> },
     );
+    if (user.role === 'MANAGER' || user.role === 'ADMIN') {
+      navItems.push({
+        label: 'Checklists',
+        path: '/checklists',
+        icon: <FactCheckIcon fontSize="small" />,
+      });
+    }
     if (user.role === 'ADMIN') {
       navItems.push(
         {
