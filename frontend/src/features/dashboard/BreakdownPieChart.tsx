@@ -31,10 +31,12 @@ export function BreakdownPieChart({
   title,
   slices,
   emptyText,
+  skipAnimation = false,
 }: {
   title: string;
   slices: BreakdownSlice[];
   emptyText: string;
+  skipAnimation?: boolean;
 }) {
   const [asTable, setAsTable] = useState(false);
   const total = slices.reduce((sum, s) => sum + s.count, 0);
@@ -49,6 +51,7 @@ export function BreakdownPieChart({
             {title}
           </Typography>
           <Button
+            className="no-print"
             size="small"
             variant="text"
             aria-pressed={asTable}
@@ -98,6 +101,7 @@ export function BreakdownPieChart({
             ) : (
               <Box aria-hidden sx={{ width: 140, height: 140, flexShrink: 0 }}>
                 <PieChart
+                  skipAnimation={skipAnimation}
                   width={140}
                   height={140}
                   margin={{ top: 0, right: 0, bottom: 0, left: 0 }}

@@ -1,0 +1,59 @@
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+.print-layout {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.print-layout > thead {
+  display: table-header-group;
+}
+
+.print-layout > tbody > tr > td,
+.print-layout > thead > tr > th {
+  padding: 0;
+  text-align: left;
+  font-weight: inherit;
+  border: 0;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  .MuiAppBar-root,
+  .MuiDrawer-root,
+  .MuiSnackbar-root,
+  nav[aria-label='navigation'],
+  header.MuiAppBar-root {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  main > .MuiToolbar-root {
+    display: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+}

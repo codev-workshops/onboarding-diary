@@ -4,5 +4,9 @@ public enum ReportType {
     TASKS,
     ISSUES,
     FEEDBACK,
-    COMBINED
+    COMBINED,
+    RECRUIT_PROGRESS,
+    TEAM_ROLLUP,
+    OPEN_RISKS,
+    FEEDBACK_THEMES
 }

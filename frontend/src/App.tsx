@@ -30,6 +30,7 @@ import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { CategoryBreakdownPage } from './features/dashboard/CategoryBreakdownPage';
 import { ReportsPage } from './features/reports/ReportsPage';
+import { RecruitProgressSummaryPage } from './features/reports/RecruitProgressSummaryPage';
 import { SearchPage } from './features/search/SearchPage';
 import { ChecklistsListPage } from './features/checklists/ChecklistsListPage';
 import { ChecklistDetailPage } from './features/checklists/ChecklistDetailPage';
@@ -88,6 +89,7 @@ export function AppRoutes() {
             <Route path="/notes" element={<AdditionalNotesPage />} />
             <Route path="/notes/:id" element={<NoteDetailPage />} />
             <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/reports/progress/:recruitId" element={<RecruitProgressSummaryPage />} />
           </Route>
 
           <Route element={<RequireRole allowedRoles={['MANAGER', 'ADMIN']} />}>
