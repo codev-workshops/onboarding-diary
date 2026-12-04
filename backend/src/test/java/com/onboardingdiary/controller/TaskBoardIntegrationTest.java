@@ -18,9 +18,11 @@ import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.TaskCategory;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.AuditEventRepository;
 import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.DepartmentRepository;
+import com.onboardingdiary.repository.FeedbackRepository;
 import com.onboardingdiary.repository.IssueRepository;
 import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.TaskIssueLinkRepository;
@@ -58,6 +60,8 @@ class TaskBoardIntegrationTest {
     @Autowired private TaskCategoryRepository taskCategoryRepository;
     @Autowired private TaskRepository taskRepository;
     @Autowired private IssueRepository issueRepository;
+    @Autowired private FeedbackRepository feedbackRepository;
+    @Autowired private AdditionalNoteRepository noteRepository;
     @Autowired private TaskIssueLinkRepository linkRepository;
     @Autowired private TimeEntryRepository timeEntryRepository;
     @Autowired private CommentRepository commentRepository;
@@ -102,6 +106,8 @@ class TaskBoardIntegrationTest {
         linkRepository.deleteAll();
         taskRepository.deleteAll();
         issueRepository.deleteAll();
+        feedbackRepository.deleteAll();
+        noteRepository.deleteAll();
     }
 
     @Test
@@ -125,6 +131,10 @@ class TaskBoardIntegrationTest {
         assertThat(statuses(capped)).containsExactly("TODO");
         assertThat(titles(column(capped, "TODO"))).containsExactly("High soon", "High late");
         assertThat(column(capped, "TODO").get("total").asLong()).isEqualTo(5);
+
+        JsonNode next = send(get("/api/tasks/board").param("limit", "2").param("page", "2").param("status", "TODO"),
+                recruit, null);
+        assertThat(titles(column(next, "TODO"))).containsExactly("Low none");
     }
 
     @Test
