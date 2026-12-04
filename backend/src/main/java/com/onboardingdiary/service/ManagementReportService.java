@@ -210,8 +210,9 @@ public class ManagementReportService {
             else if (type == FeedbackType.CONCERN) acc.fbConcern += cnt;
         }
 
-        // 7. Last activity date (max entryDate across visible non-draft tasks, issues, feedback, shared notes)
+        // 7. Last activity date (max entryDate across visible non-draft tasks, time entries, issues, feedback, shared notes)
         mergeMaxEntryDate(cb, Task.class, "assignee", TaskStatus.DRAFT, recruitIds, managerScopeId, accs);
+        mergeMaxTimeEntryDate(cb, recruitIds, managerScopeId, accs);
         mergeMaxEntryDate(cb, Issue.class, "owner", IssueStatus.DRAFT, recruitIds, managerScopeId, accs);
         mergeMaxEntryDate(cb, Feedback.class, "owner", FeedbackStatus.DRAFT, recruitIds, managerScopeId, accs);
         mergeMaxSharedNoteDate(cb, recruitIds, managerScopeId, accs);
@@ -492,6 +493,33 @@ public class ManagementReportService {
         cq.multiselect(root.get(recruitField).get("id"), cb.greatest(root.<LocalDate>get("entryDate")))
                 .where(preds.toArray(Predicate[]::new))
                 .groupBy(root.get(recruitField).get("id"));
+        for (Tuple row : entityManager.createQuery(cq).getResultList()) {
+            UUID id = row.get(0, UUID.class);
+            LocalDate d = row.get(1, LocalDate.class);
+            if (d != null) {
+                RollupAcc acc = accs.get(id);
+                if (acc.lastActivityDate == null || d.isAfter(acc.lastActivityDate)) {
+                    acc.lastActivityDate = d;
+                }
+            }
+        }
+    }
+
+    private void mergeMaxTimeEntryDate(
+            CriteriaBuilder cb, List<UUID> recruitIds, UUID managerScopeId, Map<UUID, RollupAcc> accs
+    ) {
+        CriteriaQuery<Tuple> cq = cb.createTupleQuery();
+        Root<TimeEntry> root = cq.from(TimeEntry.class);
+        Join<TimeEntry, Task> task = root.join("task");
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(task.get("assignee").get("id").in(recruitIds));
+        preds.add(cb.notEqual(task.get("status"), TaskStatus.DRAFT));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(task.get("manager").get("id"), managerScopeId));
+        }
+        cq.multiselect(task.get("assignee").get("id"), cb.greatest(root.<LocalDate>get("entryDate")))
+                .where(preds.toArray(Predicate[]::new))
+                .groupBy(task.get("assignee").get("id"));
         for (Tuple row : entityManager.createQuery(cq).getResultList()) {
             UUID id = row.get(0, UUID.class);
             LocalDate d = row.get(1, LocalDate.class);
