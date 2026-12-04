@@ -173,6 +173,230 @@ def ensure_note(api: ApiClient, token: str, title: str, payload: dict) -> dict:
     return created
 
 
+def ensure_resolved_issue(
+    api: ApiClient, token: str, title: str, payload: dict, resolution_notes: str
+) -> dict:
+    issue = ensure_issue(api, token, title, payload)
+    if issue["status"] == "DRAFT":
+        _, issue = api.request(
+            "PATCH", f"/issues/{issue['id']}", {"status": "OPEN", "version": issue["version"]}, token=token
+        )
+    if issue["status"] == "OPEN":
+        _, issue = api.request(
+            "PATCH", f"/issues/{issue['id']}", {"status": "IN_PROGRESS", "version": issue["version"]}, token=token
+        )
+    if issue["status"] == "IN_PROGRESS":
+        _, issue = api.request(
+            "PATCH",
+            f"/issues/{issue['id']}",
+            {"status": "RESOLVED", "resolutionNotes": resolution_notes, "version": issue["version"]},
+            token=token,
+        )
+    return issue
+
+
+def ensure_issue_status(api: ApiClient, token: str, title: str, payload: dict, target_status: str) -> dict:
+    issue = ensure_issue(api, token, title, payload)
+    if target_status == "DRAFT":
+        return issue
+    if issue["status"] == "DRAFT":
+        _, issue = api.request(
+            "PATCH", f"/issues/{issue['id']}", {"status": "OPEN", "version": issue["version"]}, token=token
+        )
+    if target_status == "IN_PROGRESS" and issue["status"] == "OPEN":
+        _, issue = api.request(
+            "PATCH", f"/issues/{issue['id']}", {"status": "IN_PROGRESS", "version": issue["version"]}, token=token
+        )
+    return issue
+
+
+def ensure_task_status(
+    api: ApiClient, token: str, title: str, payload: dict, target_status: str, blocker_issue_id: str | None = None
+) -> dict:
+    task = ensure_task(api, token, title, payload)
+    if target_status == "DRAFT":
+        return task
+    if task["status"] == "DRAFT":
+        _, task = api.request(
+            "PATCH", f"/tasks/{task['id']}", {"status": "TODO", "version": task["version"]}, token=token
+        )
+    if target_status == "TODO":
+        return task
+    if target_status == "BLOCKED":
+        if task["status"] != "BLOCKED" and blocker_issue_id:
+            api.request(
+                "POST", f"/tasks/{task['id']}/links", {"issueId": blocker_issue_id, "version": task["version"]}, token=token
+            )
+            _, task = api.request("GET", f"/tasks/{task['id']}", token=token)
+            _, task = api.request(
+                "PATCH", f"/tasks/{task['id']}", {"status": "BLOCKED", "version": task["version"]}, token=token
+            )
+        return task
+    if task["status"] == "TODO":
+        _, task = api.request(
+            "PATCH", f"/tasks/{task['id']}", {"status": "IN_PROGRESS", "version": task["version"]}, token=token
+        )
+    if target_status == "COMPLETED" and task["status"] == "IN_PROGRESS":
+        _, task = api.request(
+            "PATCH", f"/tasks/{task['id']}", {"status": "COMPLETED", "version": task["version"]}, token=token
+        )
+    return task
+
+
+def ensure_full_coverage(api: ApiClient, token: str, name: str, category_id: str, today: date) -> None:
+    """Guarantee every recruit has records in every status, priority, severity, and feedback type."""
+    td = str(today)
+
+    # Issues across all statuses (DRAFT, OPEN, IN_PROGRESS, RESOLVED) and all severities (LOW, MEDIUM, HIGH, CRITICAL)
+    ensure_issue_status(api, token, f"{name}: Draft Environment Note", {
+        "entryDate": td,
+        "title": f"{name}: Draft Environment Note",
+        "description": "Draft issue capturing minor setup question before publishing.",
+        "severity": "LOW",
+        "tags": ["setup", "draft"],
+    }, "DRAFT")
+
+    open_issues: dict[str, dict] = {}
+    for sev, summary, days_ago in [
+        ("CRITICAL", "Production Read-Only Access Missing", 2),
+        ("HIGH", "CI Runner Credentials Expired", 2),
+        ("MEDIUM", "Staging Test Dataset Out of Sync", 3),
+        ("LOW", "Local Docs Hot-Reload Warning", 1),
+    ]:
+        open_issues[sev] = ensure_issue_status(api, token, f"{name}: {summary}", {
+            "entryDate": str(today - timedelta(days=days_ago)),
+            "title": f"{name}: {summary}",
+            "description": f"{sev.title()}-severity onboarding issue tracked for {name}.",
+            "severity": sev,
+            "tags": ["onboarding", sev.lower()],
+        }, "OPEN")
+
+    ensure_issue_status(api, token, f"{name}: Investigating Webhook Retry Delay", {
+        "entryDate": str(today - timedelta(days=2)),
+        "title": f"{name}: Investigating Webhook Retry Delay",
+        "description": "Actively pairing with team lead to trace retry timings in staging.",
+        "severity": "HIGH",
+        "tags": ["investigation", "staging"],
+    }, "IN_PROGRESS")
+
+    ensure_resolved_issue(
+        api,
+        token,
+        f"{name}: Initial SSO Group Sync Delay",
+        {
+            "entryDate": str(today - timedelta(days=3)),
+            "title": f"{name}: Initial SSO Group Sync Delay",
+            "description": "Default team permissions took an extra sync cycle on day 1.",
+            "severity": "MEDIUM",
+            "tags": ["sso", "access"],
+        },
+        "Verified SSO group membership refreshed and access works cleanly.",
+    )
+
+    # Tasks across all statuses (DRAFT, TODO, IN_PROGRESS, BLOCKED, COMPLETED) and all priorities (LOW, MEDIUM, HIGH)
+    ensure_task_status(api, token, f"{name}: Draft Learning Goals", {
+        "entryDate": td,
+        "title": f"{name}: Draft Learning Goals",
+        "description": "Outline 30-60-90 day learning goals before publishing.",
+        "categoryId": category_id,
+        "priority": "LOW",
+        "tags": ["goals", "onboarding"],
+    }, "DRAFT")
+
+    ensure_task_status(api, token, f"{name}: Review Team Runbooks", {
+        "entryDate": str(today - timedelta(days=1)),
+        "title": f"{name}: Review Team Runbooks",
+        "description": "Read incident response and on-call escalation guides.",
+        "categoryId": category_id,
+        "priority": "LOW",
+        "dueDate": str(today + timedelta(days=4)),
+        "estimateHours": 1.0,
+        "tags": ["docs", "runbooks"],
+    }, "TODO")
+
+    ensure_task_status(api, token, f"{name}: Complete Domain Walkthrough", {
+        "entryDate": str(today - timedelta(days=4)),
+        "title": f"{name}: Complete Domain Walkthrough",
+        "description": "Walk through core workflows and update onboarding checklist notes.",
+        "categoryId": category_id,
+        "priority": "MEDIUM",
+        "dueDate": str(today - timedelta(days=1)),
+        "estimateHours": 2.0,
+        "tags": ["domain", "week-1"],
+    }, "IN_PROGRESS")
+
+    for prio, issue_sev, title in [
+        ("HIGH", "HIGH", "Verify Automated Pipeline Deployment"),
+        ("MEDIUM", "MEDIUM", "Validate Staging Seed Fixtures"),
+        ("LOW", "LOW", "Clean Up Local Dev Warning"),
+    ]:
+        ensure_task_status(
+            api,
+            token,
+            f"{name}: {title}",
+            {
+                "entryDate": str(today - timedelta(days=3)),
+                "title": f"{name}: {title}",
+                "description": f"{prio.title()}-priority task currently blocked by an open {issue_sev.lower()} issue.",
+                "categoryId": category_id,
+                "priority": prio,
+                "dueDate": str(today - timedelta(days=2)),
+                "estimateHours": 1.5,
+                "tags": ["blocker", prio.lower()],
+            },
+            "BLOCKED",
+            blocker_issue_id=open_issues[issue_sev]["id"],
+        )
+
+    done_task = ensure_task_status(api, token, f"{name}: Complete Security Awareness Module", {
+        "entryDate": str(today - timedelta(days=5)),
+        "title": f"{name}: Complete Security Awareness Module",
+        "description": "Finished mandatory security & privacy onboarding training.",
+        "categoryId": category_id,
+        "priority": "HIGH",
+        "estimateHours": 1.0,
+        "tags": ["security", "compliance"],
+    }, "IN_PROGRESS")
+    if done_task["status"] != "COMPLETED":
+        _, entries = api.request("GET", f"/tasks/{done_task['id']}/time-entries", token=token)
+        if not entries:
+            api.request("POST", f"/tasks/{done_task['id']}/time-entries", {
+                "entryDate": str(today - timedelta(days=2)), "minutes": 60, "note": "Completed security module"
+            }, token=token)
+        api.request("PATCH", f"/tasks/{done_task['id']}", {"status": "COMPLETED", "version": done_task["version"]}, token=token)
+
+    # Feedback across all 3 types (POSITIVE, SUGGESTION, CONCERN)
+    for fb_type, subject, details in [
+        ("POSITIVE", f"{name}: Smooth Buddy Pairing", "Daily check-ins and clear docs made the first week productive."),
+        ("SUGGESTION", f"{name}: Add Quick-Start Architecture Diagram", "A single-page service map in the wiki would help new hires ramp faster."),
+        ("CONCERN", f"{name}: Provisioning Lead Time", "Waiting on staging access delayed hands-on testing by a day."),
+    ]:
+        fb = ensure_feedback(api, token, subject, {
+            "entryDate": td,
+            "subject": subject,
+            "details": details,
+            "type": fb_type,
+        })
+        if fb["status"] == "DRAFT":
+            api.request("PATCH", f"/feedback/{fb['id']}", {"status": "SUBMITTED", "version": fb["version"]}, token=token)
+
+    # Private + shared note
+    ensure_note(api, token, f"{name}: Personal 1:1 Prep (Private)", {
+        "entryDate": td,
+        "title": f"{name}: Personal 1:1 Prep (Private)",
+        "content": "Private reflection notes for upcoming manager sync.",
+        "tags": ["1-on-1", "private"],
+    })
+    shared_note = ensure_note(api, token, f"{name}: Onboarding Highlights", {
+        "entryDate": td,
+        "title": f"{name}: Onboarding Highlights",
+        "content": "Summary of key learnings and helpful references from week 1.",
+        "tags": ["onboarding", "summary"],
+    })
+    if shared_note["status"] == "PRIVATE":
+        api.request("POST", f"/notes/{shared_note['id']}/share", {"version": shared_note["version"]}, token=token)
+
+
 def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str, demo_domain: str):
     api = ApiClient(api_url)
     admin_tok = api.login(admin_email, admin_password)
@@ -408,23 +632,32 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
         "tags": ["postgres", "docs"],
     })
 
-    resolved_issue = ensure_issue(api, alex_tok, "Missing Maven Mirror Credentials", {
-        "entryDate": str(today - timedelta(days=4)),
-        "title": "Missing Maven Mirror Credentials",
-        "description": "Could not download internal starter artifact on day 1.",
-        "severity": "MEDIUM",
-        "tags": ["maven", "setup"],
-    })
-    if resolved_issue["status"] == "DRAFT":
-        _, resolved_issue = api.request("PATCH", f"/issues/{resolved_issue['id']}", {"status": "OPEN", "version": resolved_issue["version"]}, token=alex_tok)
-    if resolved_issue["status"] == "OPEN":
-        _, resolved_issue = api.request("PATCH", f"/issues/{resolved_issue['id']}", {"status": "IN_PROGRESS", "version": resolved_issue["version"]}, token=alex_tok)
-    if resolved_issue["status"] == "IN_PROGRESS":
-        api.request("PATCH", f"/issues/{resolved_issue['id']}", {
-            "status": "RESOLVED",
-            "resolutionNotes": "Added Maven mirror credentials to ~/.m2/settings.xml and verified build.",
-            "version": resolved_issue["version"],
-        }, token=alex_tok)
+    ensure_resolved_issue(
+        api,
+        alex_tok,
+        "Missing Maven Mirror Credentials",
+        {
+            "entryDate": str(today - timedelta(days=4)),
+            "title": "Missing Maven Mirror Credentials",
+            "description": "Could not download internal starter artifact on day 1.",
+            "severity": "MEDIUM",
+            "tags": ["maven", "setup"],
+        },
+        "Added Maven mirror credentials to ~/.m2/settings.xml and verified build.",
+    )
+    ensure_resolved_issue(
+        api,
+        alex_tok,
+        "IDE Prettier & ESLint Config Mismatch",
+        {
+            "entryDate": str(today - timedelta(days=2)),
+            "title": "IDE Prettier & ESLint Config Mismatch",
+            "description": "Auto-format on save produced conflicting line endings in frontend files.",
+            "severity": "LOW",
+            "tags": ["frontend", "setup"],
+        },
+        "Enabled workspace ESLint + Prettier config in IDE settings.",
+    )
 
     fb1 = ensure_feedback(api, alex_tok, "Week 1 Engineering Onboarding Experience", {
         "entryDate": td,
@@ -486,6 +719,33 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
     if sam_issue["status"] == "DRAFT":
         api.request("PATCH", f"/issues/{sam_issue['id']}", {"status": "OPEN", "version": sam_issue["version"]}, token=samira_tok)
 
+    ensure_resolved_issue(
+        api,
+        samira_tok,
+        "Local PostgreSQL Port 5432 Conflict",
+        {
+            "entryDate": str(today - timedelta(days=3)),
+            "title": "Local PostgreSQL Port 5432 Conflict",
+            "description": "System PostgreSQL service blocked Docker container binding on port 5432.",
+            "severity": "MEDIUM",
+            "tags": ["postgres", "setup"],
+        },
+        "Stopped system postgresql service and verified Docker Postgres container starts cleanly.",
+    )
+    ensure_resolved_issue(
+        api,
+        samira_tok,
+        "Missing Access to Staging Logs",
+        {
+            "entryDate": str(today - timedelta(days=2)),
+            "title": "Missing Access to Staging Logs",
+            "description": "Log viewer returned 403 when checking staging deployment health.",
+            "severity": "HIGH",
+            "tags": ["access", "infra"],
+        },
+        "IT granted read-only engineering log group membership; verified staging logs load.",
+    )
+
     fb2 = ensure_feedback(api, samira_tok, "Docker & CI Documentation Gaps", {
         "entryDate": td,
         "subject": "Docker & CI Documentation Gaps",
@@ -521,6 +781,43 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
         if nt0["status"] == "IN_PROGRESS":
             api.request("PATCH", f"/tasks/{nt0['id']}", {"status": "COMPLETED", "version": nt0["version"]}, token=noah_tok)
 
+    noah_open_issue = ensure_issue(api, noah_tok, "Analytics Dashboard Export Access Pending", {
+        "entryDate": str(today - timedelta(days=1)),
+        "title": "Analytics Dashboard Export Access Pending",
+        "description": "Unable to export cohort metrics from the BI workspace.",
+        "severity": "MEDIUM",
+        "tags": ["analytics", "access"],
+    })
+    if noah_open_issue["status"] == "DRAFT":
+        api.request("PATCH", f"/issues/{noah_open_issue['id']}", {"status": "OPEN", "version": noah_open_issue["version"]}, token=noah_tok)
+
+    ensure_resolved_issue(
+        api,
+        noah_tok,
+        "Figma Design Library Permission Missing",
+        {
+            "entryDate": str(today - timedelta(days=3)),
+            "title": "Figma Design Library Permission Missing",
+            "description": "Could not inspect V3 prototype specs in the shared Product Figma team.",
+            "severity": "LOW",
+            "tags": ["figma", "access"],
+        },
+        "Design lead added viewer access to the Product Figma workspace.",
+    )
+    ensure_resolved_issue(
+        api,
+        noah_tok,
+        "Product Wiki SSO Redirect Loop",
+        {
+            "entryDate": str(today - timedelta(days=2)),
+            "title": "Product Wiki SSO Redirect Loop",
+            "description": "Clicking onboarding docs links redirected back to the SSO login screen.",
+            "severity": "HIGH",
+            "tags": ["sso", "docs"],
+        },
+        "Cleared stale SAML session cookie and confirmed SSO group provisioning completed.",
+    )
+
     fb3 = ensure_feedback(api, noah_tok, "Product Discovery Shadowing", {
         "entryDate": td,
         "subject": "Product Discovery Shadowing",
@@ -538,6 +835,11 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
     })
     if n3["status"] == "PRIVATE":
         api.request("POST", f"/notes/{n3['id']}/share", {"version": n3["version"]}, token=noah_tok)
+
+    # 8. Guarantee every recruit has data across every status, priority, severity, and feedback type
+    ensure_full_coverage(api, alex_tok, "Alex", eng_cats[0]["id"], today)
+    ensure_full_coverage(api, samira_tok, "Samira", eng_cats[0]["id"], today)
+    ensure_full_coverage(api, noah_tok, "Noah", prod_cats[0]["id"], today)
 
     print("Demo data seeded successfully (using the configured demo password).")
     print(f"  Admin:    {priya_email}")
