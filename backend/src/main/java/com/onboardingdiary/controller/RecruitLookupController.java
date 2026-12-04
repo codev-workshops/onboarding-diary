@@ -24,8 +24,9 @@ public class RecruitLookupController {
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
-            @RequestParam(name = "assignable", defaultValue = "false") boolean assignable
+            @RequestParam(name = "assignable", defaultValue = "false") boolean assignable,
+            @RequestParam(name = "current_only", defaultValue = "false") boolean currentOnly
     ) {
-        return recruitLookupService.searchRecruits(currentUser, query, departmentId, assignable);
+        return recruitLookupService.searchRecruits(currentUser, query, departmentId, assignable, currentOnly);
     }
 }

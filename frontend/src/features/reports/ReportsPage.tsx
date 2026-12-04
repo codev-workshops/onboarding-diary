@@ -315,7 +315,7 @@ export function ReportsPage() {
                   <RecruitAutocomplete
                     value={recruit}
                     departmentId={isAdmin && isPreviewReport && departmentId ? departmentId : undefined}
-                    assignableOnly={isManager && (isProgressSummary || isPreviewReport)}
+                    currentOnly={isManager && (isProgressSummary || isPreviewReport)}
                     onChange={setRecruit}
                     onInputChange={setRecruitInput}
                     minWidth={320}

@@ -12,6 +12,8 @@ interface RecruitAutocompleteProps {
   onInputChange?: (input: string) => void;
   /** Only recruits the current Manager can assign tasks to (active, currently assigned). */
   assignableOnly?: boolean;
+  /** Only recruits currently assigned to the current Manager (active or disabled, excluding former reports). */
+  currentOnly?: boolean;
 }
 
 export function RecruitAutocomplete({
@@ -23,6 +25,7 @@ export function RecruitAutocomplete({
   minWidth = 230,
   onInputChange,
   assignableOnly = false,
+  currentOnly = false,
 }: RecruitAutocompleteProps) {
   const [options, setOptions] = useState<RecruitOption[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -35,6 +38,7 @@ export function RecruitAutocomplete({
       q: inputValue.trim() || undefined,
       department_id: departmentId || undefined,
       ...(assignableOnly ? { assignable: true } : {}),
+      ...(currentOnly ? { current_only: true } : {}),
     })
       .then((res) => {
         if (active) setOptions(res);
@@ -48,7 +52,7 @@ export function RecruitAutocomplete({
     return () => {
       active = false;
     };
-  }, [inputValue, departmentId, assignableOnly]);
+  }, [inputValue, departmentId, assignableOnly, currentOnly]);
 
   return (
     <Autocomplete

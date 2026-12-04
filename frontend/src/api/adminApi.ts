@@ -170,7 +170,12 @@ export async function deleteTaskCategory(id: string): Promise<void> {
   await apiClient.delete(`/api/admin/task-categories/${id}`);
 }
 
-export async function listRecruits(params?: { q?: string; department_id?: string; assignable?: boolean }): Promise<RecruitOption[]> {
+export async function listRecruits(params?: {
+  q?: string;
+  department_id?: string;
+  assignable?: boolean;
+  current_only?: boolean;
+}): Promise<RecruitOption[]> {
   const res = await apiClient.get<RecruitOption[]>('/api/recruits', { params });
   return res.data;
 }

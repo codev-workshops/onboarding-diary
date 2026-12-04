@@ -43,10 +43,6 @@ public class RecruitLookupService {
         return searchRecruits(currentUser, query, departmentId, false);
     }
 
-    /**
-     * {@code assignable}: only active recruits currently assigned to the calling Manager — the recruits a
-     * Manager can create tasks for (US-58). Without it, Managers also see former reports with history.
-     */
     @Transactional(readOnly = true)
     public List<RecruitOptionResponse> searchRecruits(
             AuthenticatedUser currentUser,
@@ -54,8 +50,24 @@ public class RecruitLookupService {
             UUID departmentId,
             boolean assignable
     ) {
+        return searchRecruits(currentUser, query, departmentId, assignable, false);
+    }
+
+    /**
+     * {@code assignable}: only active recruits currently assigned to the calling Manager (US-58).
+     * {@code currentOnly}: all recruits currently assigned to the calling Manager regardless of account status
+     * (excluding former reports with history), matching management report scoping.
+     */
+    @Transactional(readOnly = true)
+    public List<RecruitOptionResponse> searchRecruits(
+            AuthenticatedUser currentUser,
+            String query,
+            UUID departmentId,
+            boolean assignable,
+            boolean currentOnly
+    ) {
         Set<UUID> historicalRecruitIds = new HashSet<>();
-        if (currentUser.role() == UserRole.MANAGER && !assignable) {
+        if (currentUser.role() == UserRole.MANAGER && !assignable && !currentOnly) {
             historicalRecruitIds.addAll(taskRepository.findDistinctAssigneeIdsByManagerId(currentUser.id()));
             historicalRecruitIds.addAll(issueRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
             historicalRecruitIds.addAll(feedbackRepository.findDistinctOwnerIdsByManagerId(currentUser.id()));
