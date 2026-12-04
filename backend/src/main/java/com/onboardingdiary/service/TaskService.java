@@ -5,6 +5,7 @@ import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
+import com.onboardingdiary.domain.TaskIssueLink;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.domain.User;
@@ -339,6 +340,11 @@ public class TaskService {
                     "DELETE_NOT_ALLOWED",
                     "Only draft tasks can be deleted."
             );
+        }
+        // The links go with the task; each surviving issue's history records the unlink.
+        for (TaskIssueLink link : linkRepository.findByTaskId(taskId)) {
+            auditRecorder.record(DiaryEntityType.ISSUE, link.getIssue().getId(), currentUser.id(),
+                    !task.getStatus().isPublished(), AuditRecorder.LINKED_TASK, task.getTitle(), null);
         }
         childCleaner.deleteChildren(DiaryEntityType.TASK, taskId);
         taskRepository.delete(task);
