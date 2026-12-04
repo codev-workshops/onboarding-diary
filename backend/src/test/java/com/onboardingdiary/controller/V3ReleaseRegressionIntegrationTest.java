@@ -69,15 +69,6 @@ class V3ReleaseRegressionIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        User admin = new User();
-        admin.setName("V3 Admin " + suffix);
-        admin.setEmail("v3admin-" + suffix + "@example.com");
-        admin.setPasswordHash(passwordEncoder.encode("StrongPass1!"));
-        admin.setRole(UserRole.ADMIN);
-        admin.setAccountStatus(AccountStatus.ACTIVE);
-        admin.setEmailVerifiedAt(Instant.now());
-        userRepository.save(admin);
-
         User manager = new User();
         manager.setName("V3 Manager " + suffix);
         manager.setEmail("v3mgr-" + suffix + "@example.com");
@@ -89,7 +80,7 @@ class V3ReleaseRegressionIntegrationTest {
         manager = userRepository.save(manager);
         managerId = manager.getId();
 
-        adminToken = login(admin.getEmail(), "StrongPass1!");
+        adminToken = login("admin@onboardingdiary.local", "Admin123!");
         managerToken = login(manager.getEmail(), "StrongPass1!");
     }
 
