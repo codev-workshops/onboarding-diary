@@ -137,9 +137,11 @@ public class TaskCategoryAdminService {
     @Transactional
     public void delete(UUID id) {
         TaskCategory category = taskCategoryRepository.findByIdForUpdate(id).orElseThrow(TaskCategoryAdminService::notFound);
-        if (taskCategoryRepository.hasTasks(id) || checklistItemRepository.existsByCategoryId(id)) {
+        if (taskCategoryRepository.hasTasks(id)
+                || checklistItemRepository.existsByCategoryIdAndChecklistEnabledTrue(id)) {
             throw ReferenceDataSupport.inUse(IN_USE);
         }
+        checklistItemRepository.clearCategoryOnDisabledChecklists(id);
         try {
             taskCategoryRepository.delete(category);
             taskCategoryRepository.flush();
