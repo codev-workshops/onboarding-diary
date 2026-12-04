@@ -158,10 +158,8 @@ describe('AdditionalNotesPage & NoteDetailPage (US-20..US-22)', () => {
     mockUseAuth.mockReturnValue({ user: recruitUser });
     renderAt('/notes/note-1');
 
-    const tagsField = await screen.findByLabelText('Tags (comma separated)');
-    await user.clear(tagsField);
-    await user.type(tagsField, 'a'.repeat(31));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    const tagsField = await screen.findByLabelText('Tags');
+    await user.type(tagsField, `${'a'.repeat(31)}{Enter}`);
 
     expect(await screen.findByText('Each tag must be at most 30 characters.')).toBeInTheDocument();
     expect(mockUpdateNote).not.toHaveBeenCalled();

@@ -90,12 +90,12 @@ public class ReportService {
 
     private List<TaskResponse> tasks(AuthenticatedUser u, LocalDate from, LocalDate to, UUID recruitId, boolean drafts) {
         List<TaskStatus> statuses = drafts ? null : excluding(TaskStatus.values(), TaskStatus.DRAFT);
-        return taskService.listAllTasks(u, statuses, null, null, from, to, recruitId, null, null, null);
+        return taskService.listAllTasks(u, statuses, null, null, from, to, recruitId, null, null, null, null, null);
     }
 
     private List<IssueResponse> issues(AuthenticatedUser u, LocalDate from, LocalDate to, UUID recruitId, boolean drafts) {
         List<IssueStatus> statuses = drafts ? null : excluding(IssueStatus.values(), IssueStatus.DRAFT);
-        return issueService.listAllIssues(u, statuses, null, from, to, recruitId, null, null);
+        return issueService.listAllIssues(u, statuses, null, from, to, recruitId, null, null, null, null);
     }
 
     private List<FeedbackResponse> feedback(
@@ -109,7 +109,7 @@ public class ReportService {
             AuthenticatedUser u, LocalDate from, LocalDate to, UUID recruitId, boolean drafts
     ) {
         List<NoteStatus> statuses = drafts ? null : excluding(NoteStatus.values(), NoteStatus.PRIVATE);
-        return noteService.listAllNotes(u, statuses, null, from, to, recruitId, null, null);
+        return noteService.listAllNotes(u, statuses, null, null, null, from, to, recruitId, null, null);
     }
 
     private static <E extends Enum<E>> List<E> excluding(E[] values, E excluded) {

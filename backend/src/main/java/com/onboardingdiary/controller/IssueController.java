@@ -2,6 +2,7 @@ package com.onboardingdiary.controller;
 
 import com.onboardingdiary.domain.IssueSeverity;
 import com.onboardingdiary.domain.IssueStatus;
+import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.dto.CreateIssueRequest;
 import com.onboardingdiary.dto.IssueResponse;
 import com.onboardingdiary.dto.LinkTaskRequest;
@@ -56,10 +57,12 @@ public class IssueController {
             @RequestParam(name = "recruit_id", required = false) UUID recruitId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return issueService.listIssues(
-                currentUser, statuses, severities, from, to, recruitId, departmentId, query, pageable
+                currentUser, statuses, severities, from, to, recruitId, departmentId, query, tags, tagMatch, pageable
         );
     }
 
@@ -72,10 +75,12 @@ public class IssueController {
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(name = "recruit_id", required = false) UUID recruitId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
-            @RequestParam(name = "q", required = false) String query
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch
     ) {
         byte[] csv = issueService.exportIssuesCsv(
-                currentUser, statuses, severities, from, to, recruitId, departmentId, query
+                currentUser, statuses, severities, from, to, recruitId, departmentId, query, tags, tagMatch
         );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));

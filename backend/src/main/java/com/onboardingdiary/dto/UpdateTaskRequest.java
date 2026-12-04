@@ -8,6 +8,7 @@ import com.onboardingdiary.domain.TaskStatus;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record UpdateTaskRequest(
@@ -38,6 +39,15 @@ public record UpdateTaskRequest(
         Boolean clearDueDate,
 
         /** Removes the estimate ({@code estimateHours} is ignored). */
-        Boolean clearEstimate
+        Boolean clearEstimate,
+
+        List<String> tags
 ) {
+    public UpdateTaskRequest(
+            LocalDate entryDate, String title, String description, UUID categoryId,
+            TaskPriority priority, TaskStatus status, Long version, LocalDate dueDate,
+            BigDecimal estimateHours, Boolean clearDueDate, Boolean clearEstimate
+    ) {
+        this(entryDate, title, description, categoryId, priority, status, version, dueDate, estimateHours, clearDueDate, clearEstimate, null);
+    }
 }

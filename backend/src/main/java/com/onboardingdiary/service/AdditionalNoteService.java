@@ -3,6 +3,7 @@ package com.onboardingdiary.service;
 import com.onboardingdiary.domain.AdditionalNote;
 import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.NoteStatus;
+import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.AcknowledgeRequest;
@@ -27,7 +28,6 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,9 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AdditionalNoteService {
-
-    private static final int MAX_TAGS = 20;
-    private static final int MAX_TAG_LENGTH = 30;
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "entryDate", "createdAt", "updatedAt", "title", "status"
@@ -70,6 +67,8 @@ public class AdditionalNoteService {
             AuthenticatedUser currentUser,
             List<NoteStatus> statuses,
             String tag,
+            List<String> tags,
+            TagMatchMode tagMatch,
             LocalDate from,
             LocalDate to,
             UUID recruitId,
@@ -80,7 +79,7 @@ public class AdditionalNoteService {
         validateDateRange(from, to);
         Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
         Specification<AdditionalNote> spec = buildSpec(
-                currentUser, statuses, tag, from, to, recruitId, departmentId, query
+                currentUser, statuses, tag, tags, tagMatch, from, to, recruitId, departmentId, query
         );
         Page<AdditionalNote> page = noteRepository.findAll(spec, sanitized);
         return PageResponse.from(page.map(this::toResponse));
@@ -91,6 +90,8 @@ public class AdditionalNoteService {
             AuthenticatedUser currentUser,
             List<NoteStatus> statuses,
             String tag,
+            List<String> tags,
+            TagMatchMode tagMatch,
             LocalDate from,
             LocalDate to,
             UUID recruitId,
@@ -99,7 +100,7 @@ public class AdditionalNoteService {
     ) {
         validateDateRange(from, to);
         Specification<AdditionalNote> spec = buildSpec(
-                currentUser, statuses, tag, from, to, recruitId, departmentId, query
+                currentUser, statuses, tag, tags, tagMatch, from, to, recruitId, departmentId, query
         );
         return noteRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
@@ -112,13 +113,15 @@ public class AdditionalNoteService {
             AuthenticatedUser currentUser,
             List<NoteStatus> statuses,
             String tag,
+            List<String> tags,
+            TagMatchMode tagMatch,
             LocalDate from,
             LocalDate to,
             UUID recruitId,
             UUID departmentId,
             String query
     ) {
-        List<AdditionalNoteResponse> rows = listAllNotes(currentUser, statuses, tag, from, to, recruitId, departmentId, query);
+        List<AdditionalNoteResponse> rows = listAllNotes(currentUser, statuses, tag, tags, tagMatch, from, to, recruitId, departmentId, query);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return noteCsvExporter.export(rows, includeRecruitColumn);
     }
@@ -147,7 +150,7 @@ public class AdditionalNoteService {
         note.setTitle(request.title().trim());
         note.setContent(request.content().trim());
         note.setStatus(NoteStatus.PRIVATE);
-        note.setTags(normalizeTags(request.tags()));
+        note.setTags(TagNormalizer.normalize(request.tags()));
 
         AdditionalNote saved = noteRepository.saveAndFlush(note);
         auditRecorder.created(DiaryEntityType.NOTE, saved.getId(), currentUser.id(), true, saved.getTitle());
@@ -299,7 +302,7 @@ public class AdditionalNoteService {
             note.setContent(trimmed);
         }
         if (request.tags() != null) {
-            note.setTags(normalizeTags(request.tags()));
+            note.setTags(TagNormalizer.normalize(request.tags()));
         }
     }
 
@@ -324,46 +327,19 @@ public class AdditionalNoteService {
         note.setStatus(targetStatus);
     }
 
-    private Set<String> normalizeTags(List<String> rawTags) {
-        Set<String> normalized = new LinkedHashSet<>();
-        if (rawTags == null) {
-            return normalized;
-        }
-        for (String raw : rawTags) {
-            if (raw == null) {
-                continue;
-            }
-            String cleaned = raw.trim().toLowerCase(Locale.ROOT);
-            if (cleaned.isEmpty()) {
-                continue;
-            }
-            if (cleaned.length() > MAX_TAG_LENGTH) {
-                throw new BadRequestException(
-                        "INVALID_TAG",
-                        "Each tag must be at most " + MAX_TAG_LENGTH + " characters."
-                );
-            }
-            normalized.add(cleaned);
-            if (normalized.size() > MAX_TAGS) {
-                throw new BadRequestException(
-                        "TOO_MANY_TAGS",
-                        "A note can have at most " + MAX_TAGS + " unique tags."
-                );
-            }
-        }
-        return normalized;
-    }
-
     private Specification<AdditionalNote> buildSpec(
             AuthenticatedUser currentUser,
             List<NoteStatus> statuses,
             String tag,
+            List<String> tags,
+            TagMatchMode tagMatch,
             LocalDate from,
             LocalDate to,
             UUID recruitId,
             UUID departmentId,
             String query
     ) {
+        List<String> normalizedTags = TagNormalizer.normalizeFilter(tags, tag);
         return (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -381,9 +357,8 @@ public class AdditionalNoteService {
             if (statuses != null && !statuses.isEmpty()) {
                 predicates.add(root.get("status").in(statuses));
             }
-            if (tag != null && !tag.isBlank()) {
-                String normalizedTag = tag.trim().toLowerCase(Locale.ROOT);
-                predicates.add(cb.isMember(normalizedTag, root.get("tags")));
+            if (!normalizedTags.isEmpty()) {
+                predicates.add(TagSpecifications.hasTags(root, cq, cb, normalizedTags, tagMatch));
             }
             if (from != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 
 public record CreateIssueRequest(
         @NotNull(message = "Entry date is required.")
@@ -22,6 +23,14 @@ public record CreateIssueRequest(
         @NotNull(message = "Severity is required.")
         IssueSeverity severity,
 
-        IssueStatus initialStatus
+        IssueStatus initialStatus,
+
+        List<String> tags
 ) {
+    public CreateIssueRequest(
+            LocalDate entryDate, String title, String description,
+            IssueSeverity severity, IssueStatus initialStatus
+    ) {
+        this(entryDate, title, description, severity, initialStatus, null);
+    }
 }

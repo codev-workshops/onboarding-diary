@@ -32,7 +32,6 @@ import {
   createNote,
   downloadNotesCsv,
   listNotes,
-  parseTagsInput,
   validateTags,
   type NoteItem,
   type NoteStatus,
@@ -46,6 +45,9 @@ import { ReferenceOption } from '../../components/ReferenceOption';
 import { MultiToggleFilter, type ToggleOption } from '../../components/MultiToggleFilter';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
+import { TagEditor } from '../../components/TagEditor';
+import { TagFilter } from '../../components/TagFilter';
+import type { TagMatchMode } from '../../api/tagsApi';
 
 const STATUS_OPTIONS_RECRUIT: ToggleOption<NoteStatus>[] = [
   { value: 'PRIVATE', label: 'Private' },
@@ -103,7 +105,8 @@ export function AdditionalNotesPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
+  const [filterTags, setFilterTags] = useState<string[]>([]);
+  const [tagMatch, setTagMatch] = useState<TagMatchMode>('ANY');
   const [statuses, setStatuses] = useState<NoteStatus[]>([]);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -117,7 +120,7 @@ export function AdditionalNotesPage() {
   const [newDate, setNewDate] = useState(getLocalDateString);
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
-  const [newTags, setNewTags] = useState('');
+  const [newTags, setNewTags] = useState<string[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -137,7 +140,8 @@ export function AdditionalNotesPage() {
         page,
         size,
         status: statuses,
-        tag: tagFilter,
+        tags: filterTags.length > 0 ? filterTags : undefined,
+        tagMatch: filterTags.length > 1 ? tagMatch : undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
         recruitId: selectedRecruit?.id,
@@ -152,7 +156,7 @@ export function AdditionalNotesPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, size, statuses, tagFilter, fromDate, toDate, selectedRecruit, departmentId, search]);
+  }, [page, size, statuses, filterTags, tagMatch, fromDate, toDate, selectedRecruit, departmentId, search]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -167,7 +171,8 @@ export function AdditionalNotesPage() {
     try {
       await downloadNotesCsv({
         status: statuses,
-        tag: tagFilter,
+        tags: filterTags.length > 0 ? filterTags : undefined,
+        tagMatch: filterTags.length > 1 ? tagMatch : undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
         recruitId: selectedRecruit?.id,
@@ -185,7 +190,7 @@ export function AdditionalNotesPage() {
     setNewDate(getLocalDateString());
     setNewTitle('');
     setNewContent('');
-    setNewTags('');
+    setNewTags([]);
     setCreateError(null);
     setCreateOpen(true);
   };
@@ -203,7 +208,7 @@ export function AdditionalNotesPage() {
       setCreateError('Note content is required.');
       return;
     }
-    const tags = parseTagsInput(newTags);
+    const tags = newTags;
     const tagError = validateTags(tags);
     if (tagError) {
       setCreateError(tagError);
@@ -286,15 +291,17 @@ export function AdditionalNotesPage() {
               }}
               sx={{ width: 250 }}
             />
-            <TextField
-              size="small"
-              label="Tag"
-              value={tagFilter}
-              onChange={(e) => {
-                setTagFilter(e.target.value);
+            <TagFilter
+              tags={filterTags}
+              matchMode={tagMatch}
+              onTagsChange={(next) => {
+                setFilterTags(next);
                 setPage(0);
               }}
-              sx={{ width: 140 }}
+              onMatchModeChange={(next) => {
+                setTagMatch(next);
+                setPage(0);
+              }}
             />
             {isViewer && (
               <RecruitAutocomplete
@@ -497,13 +504,7 @@ export function AdditionalNotesPage() {
               required
               fullWidth
             />
-            <TextField
-              label="Tags (comma separated)"
-              value={newTags}
-              onChange={(e) => setNewTags(e.target.value)}
-              helperText="Up to 20 tags, each up to 30 characters."
-              fullWidth
-            />
+            <TagEditor value={newTags} onChange={setNewTags} />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>

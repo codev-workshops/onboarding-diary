@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record CreateTaskRequest(
@@ -38,6 +39,15 @@ public record CreateTaskRequest(
 
         @DecimalMin(value = "0.25", message = "Estimate must be at least 0.25 hours.")
         @DecimalMax(value = "9999.99", message = "Estimate must be at most 9999.99 hours.")
-        BigDecimal estimateHours
+        BigDecimal estimateHours,
+
+        List<String> tags
 ) {
+    public CreateTaskRequest(
+            LocalDate entryDate, String title, String description, UUID categoryId,
+            TaskPriority priority, TaskStatus initialStatus, UUID assigneeId,
+            LocalDate dueDate, BigDecimal estimateHours
+    ) {
+        this(entryDate, title, description, categoryId, priority, initialStatus, assigneeId, dueDate, estimateHours, null);
+    }
 }

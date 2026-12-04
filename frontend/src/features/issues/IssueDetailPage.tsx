@@ -31,6 +31,7 @@ import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { DetailTabs } from '../../components/DetailTabs';
 import { HistoryPanel } from '../../components/HistoryPanel';
 import { CommentsPanel } from '../../components/CommentsPanel';
+import { TagEditor } from '../../components/TagEditor';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteIssue,
@@ -75,6 +76,7 @@ export function IssueDetailPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<IssueSeverity>('MEDIUM');
+  const [tags, setTags] = useState<string[]>([]);
 
   const [linkedTasks, setLinkedTasks] = useState<LinkedRecord[]>([]);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -98,6 +100,7 @@ export function IssueDetailPage() {
       setTitle(data.title);
       setDescription(data.description);
       setSeverity(data.severity);
+      setTags(data.tags ?? []);
       setResolveNotes(data.resolutionNotes ?? '');
       setLinkedTasks(await listIssueTasks(id).catch(() => []));
     } catch (err) {
@@ -186,9 +189,11 @@ export function IssueDetailPage() {
         title: title.trim(),
         description: description.trim(),
         severity,
+        tags,
         version: issue.version,
       });
       setIssue(updated);
+      setTags(updated.tags ?? []);
       setSuccess('Issue updated.');
     } catch (err) {
       handleMutationError(err);
@@ -211,9 +216,11 @@ export function IssueDetailPage() {
         severity,
         status: targetStatus,
         resolutionNotes: notes,
+        tags,
         version: issue.version,
       });
       setIssue(updated);
+      setTags(updated.tags ?? []);
       setResolveOpen(false);
       setSuccess(`Issue moved to ${formatIssueStatus(targetStatus)}.`);
     } catch (err) {
@@ -393,6 +400,8 @@ export function IssueDetailPage() {
               fullWidth
             />
 
+            <TagEditor value={tags} onChange={setTags} />
+
             <Divider />
 
             <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap justifyContent="space-between">
@@ -451,6 +460,18 @@ export function IssueDetailPage() {
           </Stack>
         ) : (
           <Stack spacing={2.5}>
+            {issue.tags && issue.tags.length > 0 && (
+              <Box>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+                  Tags
+                </Typography>
+                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                  {issue.tags.map((t) => (
+                    <Chip key={t} label={t} size="small" variant="outlined" />
+                  ))}
+                </Stack>
+              </Box>
+            )}
             <Box>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
                 Description

@@ -14,11 +14,11 @@ public class IssueCsvExporter {
         StringBuilder sb = new StringBuilder();
         if (includeRecruitColumn) {
             sb.append(CsvWriterUtil.toRow(List.of(
-                    "Date", "Recruit", "Title", "Severity", "Status", "Description", "Resolution Notes"
+                    "Date", "Recruit", "Title", "Severity", "Status", "Tags", "Description", "Resolution Notes"
             )));
         } else {
             sb.append(CsvWriterUtil.toRow(List.of(
-                    "Date", "Title", "Severity", "Status", "Description", "Resolution Notes"
+                    "Date", "Title", "Severity", "Status", "Tags", "Description", "Resolution Notes"
             )));
         }
 
@@ -26,6 +26,7 @@ public class IssueCsvExporter {
             String date = issue.entryDate() != null ? issue.entryDate().toString() : "";
             String severity = formatSeverity(issue.severity());
             String status = formatStatus(issue.status());
+            String tags = issue.tags() != null ? String.join("; ", issue.tags()) : "";
             String resolution = issue.resolutionNotes() != null ? issue.resolutionNotes() : "";
             if (includeRecruitColumn) {
                 sb.append(CsvWriterUtil.toRow(List.of(
@@ -34,6 +35,7 @@ public class IssueCsvExporter {
                         issue.title(),
                         severity,
                         status,
+                        tags,
                         issue.description(),
                         resolution
                 )));
@@ -43,6 +45,7 @@ public class IssueCsvExporter {
                         issue.title(),
                         severity,
                         status,
+                        tags,
                         issue.description(),
                         resolution
                 )));

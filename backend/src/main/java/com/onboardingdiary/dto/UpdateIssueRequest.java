@@ -5,6 +5,7 @@ import com.onboardingdiary.domain.IssueStatus;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 
 public record UpdateIssueRequest(
         LocalDate entryDate,
@@ -23,6 +24,14 @@ public record UpdateIssueRequest(
         String resolutionNotes,
 
         @NotNull(message = "Record version is required for optimistic locking.")
-        Long version
+        Long version,
+
+        List<String> tags
 ) {
+    public UpdateIssueRequest(
+            LocalDate entryDate, String title, String description, IssueSeverity severity,
+            IssueStatus status, String resolutionNotes, Long version
+    ) {
+        this(entryDate, title, description, severity, status, resolutionNotes, version, null);
+    }
 }

@@ -5,6 +5,7 @@ import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record TaskResponse(
@@ -34,6 +35,7 @@ public record TaskResponse(
         BigDecimal estimateHours,
         long timeSpentMinutes,
         /** Past its due date ("today" in the business time zone) and not completed; computed, never stored. */
-        boolean overdue
+        boolean overdue,
+        List<String> tags
 ) {
 }

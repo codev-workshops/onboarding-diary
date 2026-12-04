@@ -303,7 +303,7 @@ class TaskIntegrationTest {
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"onboarding-tasks.csv\""))
                 .andReturn();
         String adminCsvBody = adminCsv.getResponse().getContentAsString();
-        assertThat(adminCsvBody).startsWith("Date,Assignee,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Description");
+        assertThat(adminCsvBody).startsWith("Date,Assignee,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Tags,Description");
         assertThat(adminCsvBody).contains("R1 Task 1");
         assertThat(adminCsvBody).contains("R2 Task");
         assertThat(adminCsvBody).contains("'=CMD() formula test");
@@ -314,7 +314,7 @@ class TaskIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String recruitCsvBody = recruitCsv.getResponse().getContentAsString();
-        assertThat(recruitCsvBody).startsWith("Date,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Description");
+        assertThat(recruitCsvBody).startsWith("Date,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Tags,Description");
         assertThat(recruitCsvBody).doesNotContain("R2 Task");
     }
 

@@ -296,7 +296,7 @@ class IssueIntegrationTest {
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"onboarding-issues.csv\""))
                 .andReturn();
         String managerCsvBody = managerCsv.getResponse().getContentAsString();
-        assertThat(managerCsvBody).startsWith("Date,Recruit,Title,Severity,Status,Description,Resolution Notes\r\n");
+        assertThat(managerCsvBody).startsWith("Date,Recruit,Title,Severity,Status,Tags,Description,Resolution Notes\r\n");
         assertThat(managerCsvBody).contains("Rohan Recruit");
         assertThat(managerCsvBody).contains("'=SUM(1,2) formula title");
         assertThat(managerCsvBody).doesNotContain("Private draft issue");
@@ -307,7 +307,7 @@ class IssueIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String recruitCsvBody = recruitCsv.getResponse().getContentAsString();
-        assertThat(recruitCsvBody).startsWith("Date,Title,Severity,Status,Description,Resolution Notes\r\n");
+        assertThat(recruitCsvBody).startsWith("Date,Title,Severity,Status,Tags,Description,Resolution Notes\r\n");
         assertThat(recruitCsvBody).contains("Private draft issue");
     }
 

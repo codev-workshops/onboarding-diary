@@ -3,6 +3,7 @@ package com.onboardingdiary.service;
 import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.DiaryEntityType;
+import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskCategory;
 import com.onboardingdiary.domain.TaskIssueLink;
@@ -93,12 +94,14 @@ public class TaskService {
             UUID departmentId,
             String query,
             Boolean overdue,
+            List<String> tags,
+            TagMatchMode tagMatch,
             Pageable pageable
     ) {
         validateDateRange(from, to);
         Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
         );
         Page<Task> page = taskRepository.findAll(spec, sanitized);
         Map<UUID, Long> minutes = totalMinutes(page.getContent());
@@ -116,11 +119,13 @@ public class TaskService {
             UUID assigneeId,
             UUID departmentId,
             String query,
-            Boolean overdue
+            Boolean overdue,
+            List<String> tags,
+            TagMatchMode tagMatch
     ) {
         validateDateRange(from, to);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
         );
         List<Task> tasks = taskRepository.findAll(spec, DEFAULT_SORT);
         Map<UUID, Long> minutes = totalMinutes(tasks);
@@ -145,12 +150,14 @@ public class TaskService {
             UUID departmentId,
             String query,
             Boolean overdue,
+            List<String> tags,
+            TagMatchMode tagMatch,
             int limit,
             int page
     ) {
         validateDateRange(from, to);
         Specification<Task> filters = buildSpec(
-                currentUser, null, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
+                currentUser, null, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
         );
         Pageable columnPage = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(limit, MAX_BOARD_COLUMN_SIZE)));
         List<TaskBoardResponse.Column> columns = new ArrayList<>();
@@ -198,10 +205,12 @@ public class TaskService {
             UUID assigneeId,
             UUID departmentId,
             String query,
-            Boolean overdue
+            Boolean overdue,
+            List<String> tags,
+            TagMatchMode tagMatch
     ) {
         List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query,
-                overdue);
+                overdue, tags, tagMatch);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return taskCsvExporter.export(rows, includeRecruitColumn);
     }
@@ -277,6 +286,7 @@ public class TaskService {
         task.setPriority(request.priority());
         task.setDueDate(request.dueDate());
         task.setEstimateHours(request.estimateHours());
+        task.setTags(TagNormalizer.normalize(request.tags()));
         task.setStatus(initialStatus);
         if (initialStatus == TaskStatus.COMPLETED) {
             task.setCompletedAt(businessTime.now());
@@ -360,6 +370,9 @@ public class TaskService {
             task.setEstimateHours(null);
         } else if (request.estimateHours() != null) {
             task.setEstimateHours(request.estimateHours());
+        }
+        if (request.tags() != null) {
+            task.setTags(TagNormalizer.normalize(request.tags()));
         }
         if (changesStatus) {
             TaskStatus currentStatus = task.getStatus();
@@ -455,8 +468,11 @@ public class TaskService {
             UUID assigneeId,
             UUID departmentId,
             String query,
-            Boolean overdue
+            Boolean overdue,
+            List<String> tags,
+            TagMatchMode tagMatch
     ) {
+        List<String> normalizedTags = TagNormalizer.normalizeFilter(tags);
         return (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -502,6 +518,9 @@ public class TaskService {
                 predicates.add(cb.lessThan(root.get("dueDate"), businessTime.today()));
                 predicates.add(cb.notEqual(root.get("status"), TaskStatus.COMPLETED));
             }
+            if (!normalizedTags.isEmpty()) {
+                predicates.add(TagSpecifications.hasTags(root, cq, cb, normalizedTags, tagMatch));
+            }
             if (query != null && !query.isBlank()) {
                 String escaped = query.trim().toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\")
@@ -538,7 +557,8 @@ public class TaskService {
                         : request.dueDate() != null && !request.dueDate().equals(task.getDueDate()))
                 || (Boolean.TRUE.equals(request.clearEstimate()) ? task.getEstimateHours() != null
                         : request.estimateHours() != null && (task.getEstimateHours() == null
-                                || request.estimateHours().compareTo(task.getEstimateHours()) != 0));
+                                || request.estimateHours().compareTo(task.getEstimateHours()) != 0))
+                || (request.tags() != null && !TagNormalizer.normalize(request.tags()).equals(task.getTags()));
     }
 
     private void validateDateRange(LocalDate from, LocalDate to) {
@@ -622,7 +642,8 @@ public class TaskService {
                 task.getEstimateHours(),
                 minutes.getOrDefault(task.getId(), 0L),
                 task.getDueDate() != null && task.getStatus() != TaskStatus.COMPLETED
-                        && task.getDueDate().isBefore(businessTime.today())
+                        && task.getDueDate().isBefore(businessTime.today()),
+                task.getTags() != null ? task.getTags().stream().sorted().toList() : List.of()
         );
     }
 }

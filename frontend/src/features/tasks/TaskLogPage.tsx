@@ -53,6 +53,9 @@ import { MultiToggleFilter } from '../../components/MultiToggleFilter';
 import { formatMinutes } from '../../api/timeEntriesApi';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
+import { TagEditor } from '../../components/TagEditor';
+import { TagFilter } from '../../components/TagFilter';
+import type { TagMatchMode } from '../../api/tagsApi';
 import { TaskBoardPage } from './board/TaskBoardPage';
 
 const ALL_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
@@ -168,6 +171,8 @@ export function TaskLogPage() {
   const [departmentId, setDepartmentId] = useState('');
   const [departments, setDepartments] = useState<ReferenceItem[]>([]);
   const [due, setDue] = useState<'OVERDUE'[]>([]);
+  const [filterTags, setFilterTags] = useState<string[]>([]);
+  const [tagMatch, setTagMatch] = useState<TagMatchMode>('ANY');
 
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -178,6 +183,7 @@ export function TaskLogPage() {
   const [newPriority, setNewPriority] = useState<TaskPriority>('MEDIUM');
   const [newDueDate, setNewDueDate] = useState('');
   const [newEstimate, setNewEstimate] = useState('');
+  const [newTags, setNewTags] = useState<string[]>([]);
   const [newAssignee, setNewAssignee] = useState<RecruitOption | null>(null);
   const [assigneeCategories, setAssigneeCategories] = useState<ReferenceItem[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -217,6 +223,8 @@ export function TaskLogPage() {
         assignee_id: selectedRecruit?.id,
         department_id: departmentId || undefined,
         overdue: due.length > 0 || undefined,
+        tags: filterTags.length > 0 ? filterTags : undefined,
+        tag_match: filterTags.length > 1 ? tagMatch : undefined,
         page,
         size,
       });
@@ -228,7 +236,7 @@ export function TaskLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, departmentId, due, page, size]);
+  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, departmentId, due, filterTags, tagMatch, page, size]);
 
   useEffect(() => {
     if (!isBoard) void loadTasks();
@@ -244,6 +252,8 @@ export function TaskLogPage() {
     assignee_id: selectedRecruit?.id,
     department_id: departmentId || undefined,
     overdue: due.length > 0 || undefined,
+    tags: filterTags.length > 0 ? filterTags : undefined,
+    tag_match: filterTags.length > 1 ? tagMatch : undefined,
   };
 
   const handleExportCsv = async () => {
@@ -260,6 +270,8 @@ export function TaskLogPage() {
         assignee_id: selectedRecruit?.id,
         department_id: departmentId || undefined,
         overdue: due.length > 0 || undefined,
+        tags: filterTags.length > 0 ? filterTags : undefined,
+        tag_match: filterTags.length > 1 ? tagMatch : undefined,
       });
     } catch (err) {
       setPageError(extractErrorMessage(err, 'Failed to export tasks CSV.'));
@@ -293,6 +305,7 @@ export function TaskLogPage() {
     setNewPriority('MEDIUM');
     setNewDueDate('');
     setNewEstimate('');
+    setNewTags([]);
     setCreateError(null);
     setCreateOpen(true);
   };
@@ -336,6 +349,7 @@ export function TaskLogPage() {
         ...(isManager && newAssignee ? { assigneeId: newAssignee.id } : {}),
         ...(newDueDate ? { dueDate: newDueDate } : {}),
         ...(estimateHours !== undefined ? { estimateHours } : {}),
+        ...(newTags.length > 0 ? { tags: newTags } : {}),
       });
       setCreateOpen(false);
       setPage(0);
@@ -517,6 +531,18 @@ export function TaskLogPage() {
               setPage(0);
             }}
           />
+          <TagFilter
+            tags={filterTags}
+            matchMode={tagMatch}
+            onTagsChange={(next) => {
+              setFilterTags(next);
+              setPage(0);
+            }}
+            onMatchModeChange={(next) => {
+              setTagMatch(next);
+              setPage(0);
+            }}
+          />
         </Stack>
       </Paper>
 
@@ -583,6 +609,13 @@ export function TaskLogPage() {
                         >
                           {task.title}
                         </Link>
+                        {task.tags && task.tags.length > 0 && (
+                          <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+                            {task.tags.map((t) => (
+                              <Chip key={t} label={t} size="small" variant="outlined" />
+                            ))}
+                          </Stack>
+                        )}
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.categoryName}</TableCell>
                       <TableCell>
@@ -721,6 +754,7 @@ export function TaskLogPage() {
                 fullWidth
               />
             </Stack>
+            <TagEditor value={newTags} onChange={setNewTags} />
             <TextField
               label="Description"
               value={newDescription}

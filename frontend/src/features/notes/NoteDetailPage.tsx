@@ -25,6 +25,7 @@ import { AcknowledgeDialog } from '../../components/AcknowledgeDialog';
 import { CommentsPanel } from '../../components/CommentsPanel';
 import { DetailTabs } from '../../components/DetailTabs';
 import { HistoryPanel } from '../../components/HistoryPanel';
+import { TagEditor } from '../../components/TagEditor';
 import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import {
@@ -32,7 +33,6 @@ import {
   closeNote,
   deleteNote,
   getNote,
-  parseTagsInput,
   shareNote,
   updateNote,
   validateTags,
@@ -61,13 +61,13 @@ export function NoteDetailPage() {
   const [entryDate, setEntryDate] = useState('');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [tagsInput, setTagsInput] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
 
   const syncForm = (data: NoteItem) => {
     setEntryDate(data.entryDate);
     setTitle(data.title);
     setContent(data.content);
-    setTagsInput(data.tags.join(', '));
+    setTags(data.tags ?? []);
   };
 
   const loadNote = useCallback(async () => {
@@ -102,7 +102,6 @@ export function NoteDetailPage() {
       setError('Entry date, title, and content are required.');
       return null;
     }
-    const tags = parseTagsInput(tagsInput);
     const tagError = validateTags(tags);
     if (tagError) {
       setError(tagError);
@@ -304,13 +303,7 @@ export function NoteDetailPage() {
               inputProps={{ maxLength: 10000 }}
               fullWidth
             />
-            <TextField
-              label="Tags (comma separated)"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              helperText="Up to 20 tags, each up to 30 characters."
-              fullWidth
-            />
+            <TagEditor value={tags} onChange={setTags} />
 
             <Divider />
 

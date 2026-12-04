@@ -111,6 +111,8 @@ public class AuditRecorder {
         fields.put(DUE_DATE, Objects.toString(task.getDueDate(), null));
         fields.put(ESTIMATE, task.getEstimateHours() == null ? null
                 : task.getEstimateHours().stripTrailingZeros().toPlainString());
+        fields.put("Tags", task.getTags() == null || task.getTags().isEmpty() ? null
+                : task.getTags().stream().sorted().collect(Collectors.joining(", ")));
         return fields;
     }
 
@@ -130,6 +132,8 @@ public class AuditRecorder {
         fields.put("Description", issue.getDescription());
         fields.put("Severity", label(issue.getSeverity()));
         fields.put("Resolution notes", issue.getResolutionNotes());
+        fields.put("Tags", issue.getTags() == null || issue.getTags().isEmpty() ? null
+                : issue.getTags().stream().sorted().collect(Collectors.joining(", ")));
         fields.put("Entry date", Objects.toString(issue.getEntryDate(), null));
         return fields;
     }

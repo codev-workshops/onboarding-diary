@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { TagMatchMode } from './tagsApi';
 import type { PageResponse } from './types';
 
 export type TaskStatus = 'DRAFT' | 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED';
@@ -32,6 +33,7 @@ export interface TaskItem {
   timeSpentMinutes: number;
   /** Past its due date and not completed; computed by the server. */
   overdue: boolean;
+  tags?: string[];
 }
 
 export interface TaskListParams {
@@ -44,6 +46,8 @@ export interface TaskListParams {
   department_id?: string;
   q?: string;
   overdue?: boolean;
+  tags?: string[];
+  tag_match?: TagMatchMode;
   page?: number;
   size?: number;
 }
@@ -59,6 +63,7 @@ export interface CreateTaskPayload {
   assigneeId?: string;
   dueDate?: string;
   estimateHours?: number;
+  tags?: string[];
 }
 
 /** A record on the other side of a task/issue link. */
@@ -88,6 +93,7 @@ export interface UpdateTaskPayload {
   estimateHours?: number;
   clearDueDate?: boolean;
   clearEstimate?: boolean;
+  tags?: string[];
   version: number;
 }
 
@@ -102,6 +108,10 @@ function buildTaskQueryParams(params: TaskListParams): Record<string, string | n
   if (params.department_id) query.department_id = params.department_id;
   if (params.q?.trim()) query.q = params.q.trim();
   if (params.overdue) query.overdue = 'true';
+  if (params.tags && params.tags.length > 0) {
+    query.tags = params.tags.join(',');
+    if (params.tag_match) query.tag_match = params.tag_match;
+  }
   if (params.page !== undefined) query.page = params.page;
   if (params.size !== undefined) query.size = params.size;
   return query;

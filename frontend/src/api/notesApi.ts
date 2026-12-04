@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { TagMatchMode } from './tagsApi';
 import type { PageResponse } from './types';
 
 export type NoteStatus = 'PRIVATE' | 'SHARED_WITH_MANAGER' | 'CLOSED';
@@ -27,6 +28,8 @@ export interface NoteListParams {
   size?: number;
   status?: NoteStatus[];
   tag?: string;
+  tags?: string[];
+  tagMatch?: TagMatchMode;
   from?: string;
   to?: string;
   recruitId?: string;
@@ -56,7 +59,12 @@ function buildQueryParams(params: NoteListParams, includePagination: boolean): R
     if (params.size !== undefined) query.size = params.size;
   }
   if (params.status && params.status.length > 0) query.status = params.status.join(',');
-  if (params.tag && params.tag.trim()) query.tag = params.tag.trim();
+  if (params.tags && params.tags.length > 0) {
+    query.tags = params.tags.join(',');
+    if (params.tagMatch) query.tag_match = params.tagMatch;
+  } else if (params.tag && params.tag.trim()) {
+    query.tag = params.tag.trim();
+  }
   if (params.from) query.from = params.from;
   if (params.to) query.to = params.to;
   if (params.recruitId) query.recruit_id = params.recruitId;
