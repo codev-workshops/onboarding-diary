@@ -126,8 +126,8 @@ export function ChecklistDetailPage() {
     if (detailQuery.data) {
       const d = detailQuery.data;
       setDepartmentId(d.departmentId);
-      setName(d.name);
-      setDescription(d.description);
+      setName(d.name ?? '');
+      setDescription(d.description ?? '');
       setCreationMode(d.creationMode);
       setEnabled(d.enabled);
       setVersion(d.version);
@@ -135,8 +135,8 @@ export function ChecklistDetailPage() {
       setRows(
         d.items.length > 0
           ? d.items.map((item) => ({
-              title: item.title,
-              description: item.description,
+              title: item.title ?? '',
+              description: item.description ?? '',
               categoryId: item.categoryId ?? '',
               priority: item.priority,
               dueInDays: item.dueInDays !== null ? String(item.dueInDays) : '',
@@ -149,15 +149,20 @@ export function ChecklistDetailPage() {
 
   const toItemPayloads = (): ChecklistItemPayload[] =>
     rows
-      .filter((r) => r.title.trim().length > 0 || r.description.trim().length > 0 || r.categoryId)
+      .filter(
+        (r) =>
+          (r.title ?? '').trim().length > 0 ||
+          (r.description ?? '').trim().length > 0 ||
+          r.categoryId,
+      )
       .map((r, index) => ({
         sortOrder: index,
-        title: r.title.trim(),
-        description: r.description.trim(),
+        title: (r.title ?? '').trim(),
+        description: (r.description ?? '').trim(),
         categoryId: r.categoryId || null,
         priority: r.priority,
-        dueInDays: r.dueInDays.trim() === '' ? null : Number(r.dueInDays),
-        estimateHours: r.estimateHours.trim() === '' ? null : Number(r.estimateHours),
+        dueInDays: (r.dueInDays ?? '').trim() === '' ? null : Number(r.dueInDays),
+        estimateHours: (r.estimateHours ?? '').trim() === '' ? null : Number(r.estimateHours),
       }));
 
   const saveMutation = useMutation({
