@@ -24,6 +24,8 @@ import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
@@ -55,6 +57,7 @@ public class ChecklistService {
     private final TaskCategoryRepository taskCategoryRepository;
     private final UserRepository userRepository;
     private final ChecklistPermissionPolicy permissionPolicy;
+    private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
     public List<ChecklistSummaryResponse> list(
@@ -193,6 +196,7 @@ public class ChecklistService {
         replaceItems(checklist, itemReqs, targetDepartment.getId(), request.enabled());
 
         try {
+            entityManager.lock(checklist, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
             Checklist saved = checklistRepository.saveAndFlush(checklist);
             return toDetailResponse(checklistRepository.findWithDetailsById(saved.getId()).orElse(saved));
         } catch (DataIntegrityViolationException e) {
