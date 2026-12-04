@@ -1,5 +1,8 @@
 package com.onboardingdiary.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import java.math.BigDecimal;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import jakarta.validation.constraints.NotBlank;
@@ -29,6 +32,12 @@ public record CreateTaskRequest(
         TaskStatus initialStatus,
 
         /** Manager-assigned task (US-58): the Manager's recruit. Recruits omit it. */
-        UUID assigneeId
+        UUID assigneeId,
+
+        LocalDate dueDate,
+
+        @DecimalMin(value = "0.25", message = "Estimate must be at least 0.25 hours.")
+        @DecimalMax(value = "9999.99", message = "Estimate must be at most 9999.99 hours.")
+        BigDecimal estimateHours
 ) {
 }

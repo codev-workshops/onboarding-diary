@@ -1,5 +1,8 @@
 package com.onboardingdiary.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import java.math.BigDecimal;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +26,18 @@ public record UpdateTaskRequest(
         TaskStatus status,
 
         @NotNull(message = "Record version is required for optimistic locking.")
-        Long version
+        Long version,
+
+        LocalDate dueDate,
+
+        @DecimalMin(value = "0.25", message = "Estimate must be at least 0.25 hours.")
+        @DecimalMax(value = "9999.99", message = "Estimate must be at most 9999.99 hours.")
+        BigDecimal estimateHours,
+
+        /** Removes the due date ({@code dueDate} is ignored). */
+        Boolean clearDueDate,
+
+        /** Removes the estimate ({@code estimateHours} is ignored). */
+        Boolean clearEstimate
 ) {
 }

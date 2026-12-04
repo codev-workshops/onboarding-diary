@@ -1,5 +1,6 @@
 package com.onboardingdiary.dto;
 
+import java.math.BigDecimal;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import java.time.Instant;
@@ -28,6 +29,11 @@ public record TaskResponse(
         Instant createdAt,
         Instant updatedAt,
         /** Whether the task ever had a comment, withdrawn ones included; only filled on single-task responses. */
-        Boolean everCommented
+        Boolean everCommented,
+        LocalDate dueDate,
+        BigDecimal estimateHours,
+        long timeSpentMinutes,
+        /** Past its due date ("today" in the business time zone) and not completed; computed, never stored. */
+        boolean overdue
 ) {
 }
