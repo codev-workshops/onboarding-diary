@@ -225,6 +225,8 @@ export function TrendChartsSection({
 
   const velocityPoints = velocity.data?.taskCompletion ?? [];
   const issuePoints = issueTrend.data?.issueTrend ?? [];
+  const hasVelocityData = velocityPoints.some((p) => p.completedCount > 0);
+  const hasIssueData = issuePoints.some((p) => p.openedCount > 0 || p.resolvedCount > 0);
 
   return (
     <Stack spacing={2}>
@@ -342,7 +344,7 @@ export function TrendChartsSection({
               </Box>
             ) : velocity.error ? (
               <Alert severity="info">{velocity.error}</Alert>
-            ) : velocityPoints.length === 0 ? (
+            ) : !hasVelocityData ? (
               <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
                 No completed tasks in range.
               </Typography>
@@ -371,13 +373,14 @@ export function TrendChartsSection({
               <Box sx={{ width: '100%', overflowX: 'auto' }}>
                 <BarChart
                   height={240}
-                  margin={{ left: 36, right: 16, top: 16, bottom: 36 }}
+                  margin={{ left: 44, right: 16, top: 16, bottom: 40 }}
                   xAxis={[
                     {
                       scaleType: 'band',
                       data: velocityPoints.map((p) => periodAxisLabel(p.label, p.partial)),
                     },
                   ]}
+                  yAxis={[{ tickMinStep: 1 }]}
                   series={[
                     {
                       data: velocityPoints.map((p) => p.completedCount),
@@ -463,7 +466,7 @@ export function TrendChartsSection({
               </Box>
             ) : issueTrend.error ? (
               <Alert severity="info">{issueTrend.error}</Alert>
-            ) : issuePoints.length === 0 ? (
+            ) : !hasIssueData ? (
               <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
                 No issues in range.
               </Typography>
@@ -494,13 +497,14 @@ export function TrendChartsSection({
               <Box sx={{ width: '100%', overflowX: 'auto' }}>
                 <LineChart
                   height={240}
-                  margin={{ left: 36, right: 16, top: 24, bottom: 36 }}
+                  margin={{ left: 44, right: 16, top: 24, bottom: 40 }}
                   xAxis={[
                     {
                       scaleType: 'point',
                       data: issuePoints.map((p) => periodAxisLabel(p.label, p.partial)),
                     },
                   ]}
+                  yAxis={[{ tickMinStep: 1 }]}
                   series={[
                     {
                       data: issuePoints.map((p) => p.openedCount),

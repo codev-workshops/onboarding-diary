@@ -196,4 +196,32 @@ describe('Dashboard Analytics Charts (Epic 22)', () => {
       department_id: 'dept-1',
     });
   });
+
+  it('TrendChartsSection shows empty states and renders no charts when all buckets are zero', async () => {
+    vi.mocked(dashboardApi.getDashboardTrends).mockResolvedValue({
+      granularity: 'WEEK',
+      range: 'LAST_12_MONTHS',
+      dateFrom: '2025-12-05',
+      dateTo: '2026-12-04',
+      taskCompletion: [
+        { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, completedCount: 0 },
+        { periodStart: '2026-11-30', periodEnd: '2026-12-06', label: 'Week of 30 Nov', partial: true, completedCount: 0 },
+      ],
+      issueTrend: [
+        { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, openedCount: 0, resolvedCount: 0 },
+        { periodStart: '2026-11-30', periodEnd: '2026-12-06', label: 'Week of 30 Nov', partial: true, openedCount: 0, resolvedCount: 0 },
+      ],
+      averageDaysToResolve: null,
+      resolvedIssuesInRange: 0,
+    });
+
+    const { container } = render(<TrendChartsSection userId="user-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/no completed tasks in range\./i)).toBeInTheDocument();
+      expect(screen.getByText(/no issues in range\./i)).toBeInTheDocument();
+    });
+
+    expect(container.querySelector('.MuiChartsSurface-root')).toBeNull();
+  });
 });

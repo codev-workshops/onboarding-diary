@@ -50,6 +50,12 @@ Open http://localhost:5173 and sign in with the bootstrap Admin:
 
 The bootstrap Admin is created only when no active Admin exists. New sign-ups receive the `PENDING` role until an Admin assigns a role, department, and (for Recruits) a manager under **Manage Users**.
 
+To populate a local or demo environment with sample departments, Admins, Managers, Recruits, checklists, tasks, issues, feedback, and notes (idempotent — safe to re-run):
+
+```bash
+python3 scripts/seed-demo-data.py
+```
+
 To reset local data, stop the backend and delete `backend/data/`.
 
 ### Useful URLs (Backend Running)
