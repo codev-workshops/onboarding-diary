@@ -31,7 +31,7 @@ Core principles:
 | **ADR-04** | **UUID primary keys across all entities** | Avoids auto-increment dialect quirks, prevents ID enumeration in REST URLs, and simplifies future data merges. Because UUIDs are non-sequential, the least-reports Manager auto-assignment tie-breaker selects whichever tied Manager the query returns first. |
 | **ADR-05** | **JWT + DB-backed `account_status` & `tokens_valid_after` validation** | Every authenticated request validates the JWT signature/expiry **and** loads the user's `account_status`, `role`, and `tokens_valid_after` from the DB. This gives immediate session revocation on Admin disablement, password change, logout, or user-triggered "Sign out all sessions" — with zero Redis/session-store overhead. |
 | **ADR-06** | **Strict Entity ↔ DTO separation & service-layer state machines** | Prevents over-posting (`role`, `owner_id`, `manager_id` cannot be tampered with) and guarantees consistent `409 Conflict` / `400 Bad Request` enforcement regardless of client. |
-| **ADR-07** | **CSV-only exports via Apache Commons CSV (no PDF for tabular reports)** | The original brief requests *"Download as PDF or CSV"*. CSV fits tabular onboarding logs natively and includes CSV formula-injection neutralization. **Policy:** No PDF reports will be built until a specific future report genuinely requires formatting/layout that CSV cannot support (tabular PDFs add layout overhead without adding value over CSV). |
+| **ADR-07** | **CSV-only exports via Apache Commons CSV (no PDF for tabular reports)** | The original brief requests *"Download as PDF or CSV"*. CSV fits tabular onboarding logs natively and includes CSV formula-injection neutralization. **Policy:** No PDF reports will be built until a specific future report genuinely requires formatting/layout that CSV cannot support (tabular PDFs add layout overhead without adding value over CSV). *V3: amended by ADR-36 — the Recruit Progress Summary PDF uses browser print (Section 23).* |
 | **ADR-08** | **Single-call transactional REST API (no client-side orchestration)** | Every state-changing REST endpoint executes inside one `@Transactional` service method; every atomic user action (e.g., manager disable + handover, role activation + auto-assignment/auto-claim, issue update + resolve) is exposed as a single endpoint so partial failures roll back completely. |
 | **ADR-09** | **Optimistic locking via JPA `@Version` + client-sent `version` on `PATCH`** | All mutable domain entities (`users`, `tasks`, `issues`, `feedback`, `additional_notes`) inherit a `BIGINT version` column (`@Version`). Response DTOs include `version`, and `PATCH` requests must send the loaded `version` — preventing both concurrent DB lost updates and stale browser-tab overwrites (`409 OPTIMISTIC_LOCK_CONFLICT`). |
 | **ADR-10** | **In-process Spring Boot caching only (no Redis / external cache)** | Uses Spring Boot's built-in `@EnableCaching` strictly where it improves performance without risking stale data (e.g., read-only reference data `departments` and `task_categories`, with `@CacheEvict` ready for V2 Admin CRUD). Security/revocation state (`account_status`, `tokens_valid_after`, `role`) and mutable diary records are never cached without guaranteed eviction. |
@@ -539,7 +539,7 @@ Every error response uses one consistent JSON shape:
 - **CSV Writer (Apache Commons CSV):** UTF-8 with standard quoting, consistent headers (with `entry_type` column for `COMBINED`), and **CSV formula-injection neutralization** — any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with a single quote (`'`) before serialization.
 - **UI-to-CSV Column Parity & Full Content:** When exporting CSV from a client list/table screen (`/tasks`, `/issues`, `/feedback`, `/notes`), the exported CSV includes the **same columns shown in that UI table** (with full untruncated content for text columns such as `Description`, `Resolution Notes`, `Details`, and `Content`, while the UI table displays compact truncated previews with full-text hover tooltips and full content on the Detail Page) and exports **all matching rows across all pages** (ignoring UI pagination).
 - Sets `Content-Type: text/csv; charset=UTF-8` and `Content-Disposition: attachment; filename="onboarding-<type>-<from>-to-<to>.csv"`.
-- *(No PDF writer is planned until a future report requires formatting/layout that CSV cannot support; if that need arises, a writer can plug into the same presentation-layer Export Engine without touching Domain Services.)*
+- *(No server-side PDF writer. V3's only PDF, the Recruit Progress Summary, is produced by browser print of the page — ADR-36, Section 23.9. A server writer can still plug into this Export Engine later without touching Domain Services.)*
 
 ---
 
@@ -587,7 +587,7 @@ Automated tests (unit, slice, and integration on backend; component, form, guard
 | **V2: Allowed Signup Email Domains** | Configuration property validated in `AuthService.signup()` — see Section 15. |
 | **V2: TOTP 2FA (Per-Role Policy, Single Device + Recovery Codes)** | Add `user_totp`, `user_recovery_codes`, and `mfa_challenges` tables + pre-auth MFA step in `AuthService` without changing the JWT filter contract — see Section 15. |
 | **V2: Per-Department Task Categories** | `task_categories.department_id` already exists (nullable = global in V1); Admin CRUD, deactivation, and selectable-category rules are specified in Section 19. |
-| **V2: Dashboard Tag Cloud & Multi-Tag Filtering** | Normalized `note_tags(note_id, tag)` with index on `tag` directly supports `GROUP BY tag` frequency queries scoped by `AccessScopeResolver`. |
+| **V3: Dashboard Tag Cloud & Multi-Tag Filtering** | Normalized `note_tags(note_id, tag)` with index on `tag` directly supports `GROUP BY tag` frequency queries scoped by `AccessScopeResolver`; V3 adds `task_tags` / `issue_tags` the same way (Section 23). |
 | **V2: Comments, Audit Log & Additional Reports** | Modular `report/` writer registry and UUID PKs allow adding new report types, `comments`, and `audit_events` tables cleanly. |
 | **Not in scope (possible future): Voluntary Recruit/Manager Department Transfers** | Record-level `department_id` and `manager_id` stamping on all published/shared records is already in place from V1, keeping historical ownership and reporting intact. |
 
@@ -1234,3 +1234,113 @@ No change to `task_issue_links`. Portable types only (ADR-03).
 3. `createTaskAndLink` rolls back the task when the link fails.
 4. A login during an Admin edit does not raise `409 OPTIMISTIC_LOCK_CONFLICT`.
 5. Detail DTO contains no secret or hash fields (JSON snapshot test); `no-store` headers present.
+
+---
+
+## 23. V3 Architecture — Checklists, Search & Tags, Analytics, Management Reports
+
+Implements `doc/REQUIREMENTS.md` Section 12 (US-67 – US-82) and the V3 UX (`doc/UX.md` Section 6). V1/V2 rules stand unless stated: package-by-layer, one `@Transactional` service call per request (ADR-08), `@Version` + client `version` on mutations (ADR-09), scoping only through `AccessScopeResolver`, portable Liquibase YAML (ADR-03), injected `Clock` + `app.business-time-zone` (ADR-26), single instance (ADR-25). No new scheduled job is added; the V2 inventory (Section 21.2) stays at two jobs.
+
+### 23.1 Architecture Decisions (V3)
+
+| ID | Decision | Rationale |
+|---|---|---|
+| **ADR-32** | **Checklist generation runs inside the triggering transaction; a unique `(checklist_id, recruit_id)` constraint is the duplicate guard** | One `ChecklistGenerationService.generate(checklist, recruit, mode, actor)` serves AUTO (called from `AdminUserService` assignment) and MANUAL. All tasks + the run commit or roll back together, so an AUTO failure rolls back the assignment as required. The constraint (not a pre-check) closes the concurrent-request race; the run row is flushed **before** tasks so a clash fails fast and maps to `409 CHECKLIST_ALREADY_RUN`. |
+| **ADR-33** | **Lock order `users` row → checklists by `id`** | AUTO already holds the recruit's row (Admin update). MANUAL takes `PESSIMISTIC_WRITE` on the recruit first, then the checklist. Same order on both paths, so the FK share-lock that the run insert takes on `users` cannot deadlock against an Admin assignment. Checklist edits/disable take the checklist row lock via `@Version` update, so generation never reads a half-edited template. |
+| **ADR-34** | **Per-entity tag tables (`task_tags`, `issue_tags`) mirroring `note_tags`** | Keeps real FKs with `ON DELETE CASCADE` (no ADR-27 polymorphic cleanup), the same composite PK + `(tag)` index, and one shared `TagNormalizer` (trim, lowercase, ≤30, ≤20, dedupe) extracted from the Note code. Tag cloud = three scoped `GROUP BY tag` queries merged in memory (top 30). |
+| **ADR-35** | **Search = portable `LOWER(col) LIKE :pattern ESCAPE '\'` over the existing scoped Specifications; no full-text engine** | Works unchanged on H2 / PostgreSQL / MariaDB and reuses the list pages' scope and privacy predicates, so search can never show more than the lists. Contains-matching cannot use B-tree indexes; it scans only rows already narrowed by scope (recruit / manager / department), which is acceptable at onboarding-diary volumes. `SearchService` hides the query behind one interface so a trigram/external index can replace it later. |
+| **ADR-36** | **PDF via browser print (amends ADR-07)** | The Recruit Progress Summary page is printed with a print stylesheet; no server PDF library, no second layout, no `format=PDF` API. Differences between browsers are accepted (Section 12.4). |
+| **ADR-37** | **Stored event timestamps, bucketed in Java** | `tasks.completed_at`, `issues.published_at`, `issues.resolved_at` are set by the state machines in the same transaction as the status change. Trend endpoints load only the timestamp column for the scoped range and bucket it in Java with `ZoneId` = business zone (Day / ISO week, Monday start / calendar month). This avoids dialect-specific `date_trunc` / `DATE_FORMAT` SQL. Range limits (92 days / 104 weeks / 60 months) bound the work. |
+| **ADR-38** | **Report figures from one `ProgressAggregator`, shared by dashboard, preview and CSV** | Scoped `COUNT` / `SUM` / `GROUP BY` queries (no entity lists in memory), so the Progress Summary page, its CSV, the Team Rollup and dashboard cards always show the same numbers. CSV writers stay presentation-layer (Section 10.2). |
+| **ADR-39** | **`users.recruit_since` is system-set and separate from the user-editable `start_date`** | `start_date` (V1) is self-declared and editable; cohorts need a value users cannot change. `recruit_since` is set once, when an Admin first gives the user the `RECRUIT` role, and never changed by profile edits. |
+
+### 23.2 Data Model (Liquibase `020`–`024`)
+
+| Changeset | Change |
+|---|---|
+| `020-checklists` | `checklists(id, department_id FK, name varchar(100), name_key varchar(100), description varchar(1000), creation_mode varchar(10) AUTO/MANUAL, enabled boolean, created_by FK users, version, created_at, updated_at)`, unique `(department_id, name_key)` (`name_key` = lowercased name, same pattern as Section 19). `checklist_items(id, checklist_id FK ON DELETE CASCADE, sort_order int, title varchar(150), description varchar(4000), category_id FK NULL, priority, due_in_days int NULL CHECK ≥0, estimate_hours decimal(6,2) NULL)`, index `(checklist_id, sort_order)`. Items are replaced as a set on `PUT` (the checklist's `version` guards the whole document). |
+| `021-checklist-runs` | `checklist_runs(id, checklist_id FK, recruit_id FK users, mode, generated_by FK users NULL = System, generated_at)`, **unique `(checklist_id, recruit_id)`**, index `(recruit_id)`. `tasks.checklist_run_id` FK NULL + index `(checklist_run_id, status)`. Runs are never deleted; checklist delete is allowed only with no runs (FK would also block it). |
+| `022-task-issue-tags` | `task_tags(task_id, tag varchar(30))`, `issue_tags(issue_id, tag varchar(30))`: composite PK, index `(tag)`, FK `ON DELETE CASCADE`. |
+| `023-event-timestamps` | Add `tasks.completed_at`, `issues.published_at`, `issues.resolved_at` (timestamp, NULL) + indexes `(manager_id, completed_at)`, `(manager_id, published_at)`, `(manager_id, resolved_at)`. Backfill with portable `update … valueComputed` sub-selects on `audit_events` (`field = 'Status'`): `completed_at` = latest row with `new_value = 'Completed'`; `published_at` = earliest row with `old_value = 'Draft'`; `resolved_at` = latest `new_value = 'Resolved'` for issues currently resolved. Records with no matching history stay `NULL` (excluded from trends only). |
+| `024-recruit-since` | `users.recruit_since date NULL`; backfill for current `RECRUIT` users = `start_date` if set, else `CAST(created_at AS DATE)` — there is no role-change history to read (Admin actions are only logged, Section 21.4). |
+
+All types are portable; the backfill sub-selects reference only `audit_events`, so MariaDB's "can't update a table used in the sub-query" rule does not apply. Each changeset is tested on H2, PostgreSQL and MariaDB.
+
+### 23.3 Components (Package-by-Layer)
+
+| Layer | New / changed |
+|---|---|
+| `controller` | `ChecklistController` (`/api/checklists/**`, runs, duplicate), `RecruitChecklistController` (`/api/recruits/{id}/checklist-progress`), `SearchController` (`/api/search`), `TagController` (`/api/tags/suggest`), `DashboardController` (+ `/tags`, `/trends`, `/categories`, `/overdue-buckets`), `ReportController` (+ `recruit-progress/{id}`, `team-rollup`, `open-risks`, `feedback-themes`, new export types). |
+| `service` | `ChecklistService` (CRUD, enable validation, duplicate), `ChecklistPermissionPolicy` (Admin: all; Manager: own department; Recruit: none), `ChecklistGenerationService` (ADR-32/33), `ChecklistProgressService`; `TagNormalizer`, `TagService` (replace-set on save, suggestions, cloud); `SearchService`; `DashboardAnalyticsService` + `PeriodBucketer` (pure, `Clock`-driven); `ProgressAggregator`, `ReportService` (+ four report builders). `TaskStatusMachine` / `IssueStatusMachine` set and clear the event timestamps. `AdminUserService.updateUser` / `enableUser` call `ChecklistGenerationService.runAutoChecklists(recruit)` and set `recruit_since`. |
+| `repository` | `ChecklistRepository`, `ChecklistItemRepository`, `ChecklistRunRepository`, `TaskTagRepository`, `IssueTagRepository`; aggregate/projection queries on `TaskRepository` / `IssueRepository` / `FeedbackRepository`. |
+| `export` | `RecruitProgressCsvExporter`, `TeamRollupCsvExporter`, `OpenRisksCsvExporter`, `FeedbackThemesCsvExporter` (same formula-injection guard); Task / Issue CSVs gain `Tags`, Task CSV gains `Checklist`. |
+| `frontend` | `features/checklists` (list, detail/editor, Duplicate and Generate dialogs, runs tab), `features/search` (`/search`), dashboard `ChecklistProgressCards`, `TagCloudCard`, `TrendCharts`, `CategoryBreakdownPage` (`/dashboard/categories`), shared `TagEditor` / `TagFilter` (Any/All), `features/reports/progress` (`/reports/progress/:recruitId`) + `PrintLayout`. Charts use the existing `@mui/x-charts`. |
+
+### 23.4 Checklists — Transactions & Rules
+
+- **AUTO trigger:** inside `AdminUserService` after the user is saved, if the user is `RECRUIT`, active, and the change gives them a department **and** a Manager where before they lacked either, run every **enabled AUTO** checklist of that department not yet run for them, in `id` order. A Manager-only change does not trigger (before already had both). Enabling an AUTO checklist never backfills.
+- **MANUAL:** `POST /api/checklists/{id}/runs {recruit_id, version}` — Manager: recruit must be theirs and in the checklist's department; Admin: any active Recruit in it. Checklist must be enabled and `MANUAL`.
+- **Generation validation:** every row must still be valid (title present, category active and Global or in the department). If not, `409 CHECKLIST_INVALID` with the row numbers; for AUTO this rolls back the Admin's assignment (approved behavior), so the error message names the checklist to fix or disable. To keep this rare, `TaskCategoryAdminService` **blocks deactivating (and deleting) a category used by a row of an enabled checklist** with `409 REFERENCE_DATA_IN_USE` (decision: block, not fail later); a disabled checklist does not block it.
+- **Generated task:** built through the same `TaskService` factory as Manager-assigned tasks (US-58), so stamping, permissions, audit (`CREATED` event with *"Generated from checklist …"*) and category rules are not duplicated. `due_date = today(business zone) + due_in_days`.
+- **Duplicate:** one transaction creates the checklist (disabled, `name` + *(copy)* on clash), copies rows, maps categories (Global kept; department category → active same-name category in target; else create when `create_missing_categories`, code `<source>_<target dept code>`, else `NULL`). A code clash is `409 DUPLICATE_CODE` and nothing is saved.
+- **Progress:** one grouped query per run set: `COUNT(*)`, `COUNT(status = COMPLETED)`, `SUM(estimate_hours)`, `SUM(estimate_hours) FILTER completed` (as `CASE`), overdue count (Section 21.3 predicate), plus `SUM(time_entries.minutes)` for logged hours. Draft tasks cannot exist in runs (generated tasks start in `TODO`).
+
+### 23.5 Tags & Search
+
+- **Tags** are saved as a replace-set with the parent (`DELETE` + `INSERT` in the same transaction); tag changes add one audit row (`Tags`, old/new joined). Edit rights reuse `TaskPermissionPolicy` detail-edit (creator) and Issue owner rules.
+- **Multi-tag filter:** `ANY` = `EXISTS (… tag IN :tags)`; `ALL` = `(SELECT COUNT(DISTINCT tag) … tag IN :tags) = :n`. Both are plain JPQL sub-queries, added to the existing list Specifications.
+- **Search:** `q` is trimmed, `< 2` characters → `400 SEARCH_QUERY_TOO_SHORT`; split on whitespace (max 5 words), each word escaped (`\`, `%`, `_`) and every word must match one of the type's fields or tags. Per request: four `COUNT` queries (type counts) + one page query for the selected type (or top 5 per type for *All*). Fields: Task title/description/tags; Issue title/description/resolution notes/tags; Feedback subject/details; Note title/content/tags. Comments are not searched.
+- **Scope:** each type reuses its list Specification from `AccessScopeResolver` — Recruit: own records incl. drafts/private; Manager: published/shared stamped to them; Admin: all published/shared.
+- **Suggestions:** `GET /api/tags/suggest?prefix=` — distinct tags (prefix match, limit 10) on records the caller can edit.
+
+### 23.6 Dashboard Analytics
+
+- **Trends** (`/api/dashboard/trends`): resolve the range (dashboard dates, else the default for the granularity), validate the limits (`400 TREND_RANGE_TOO_LARGE`), query scoped timestamps in `[start, end)`, bucket with `PeriodBucketer` (empty buckets = 0, `partial` flag on the first/last bucket). Average days to resolve = mean of `resolved_at − published_at` for issues resolved in range.
+- **Categories:** `GROUP BY category, status` over published tasks; `limit=10` folds the rest into *Other*.
+- **Overdue buckets:** load `due_date` for overdue tasks (Section 21.3 predicate, same Specification as the Overdue counter) and bucket days overdue into 1…14, 15–30, 31+ in Java; a test asserts the sum equals the counter.
+- Responses are not cached (ADR-10: no stale counts after a change).
+
+### 23.7 Management Reports
+
+- `ProgressAggregator.forRecruit(recruitId, range)` returns tiles, category/priority breakdowns, issue severity×status, average days to resolve, feedback by type and checklist progress; used by `/api/reports/recruit-progress/{id}` (page) and `type=RECRUIT_PROGRESS` CSV (sectioned: one block per figure group, `section` column first).
+- **Team Rollup:** one grouped query per figure, keyed by recruit, merged in memory (no N+1). Last activity = max of the recruit's record `updated_at`, comment and time-entry timestamps visible in scope.
+- **Open Risks:** open (`OPEN`/`IN_PROGRESS`) issues with severity `HIGH`/`CRITICAL` **or** an existing link to a non-completed task; sort `severity DESC, published_at ASC`.
+- **Feedback Themes:** `GROUP BY` cohort month (from `recruit_since`, bucketed in Java), department, type, open/closed.
+- **Scope:** Manager → recruits currently assigned; Admin → all, with `department_id` / `manager_id` filters; Recruit → own Progress Summary only (`403` for other types or recruits). Drafts and private notes are excluded by the shared Specifications.
+
+### 23.8 Security & Authorization
+
+- Checklist endpoints: `ChecklistPermissionPolicy` checks department ownership on every read and write (Manager of another department gets `404`, matching existing record-hiding behavior); Recruits get `403` on `/api/checklists/**`.
+- Run progress: Recruit — own runs only; Manager — runs of their recruits; Admin — any.
+- Search / tag cloud / suggestions / reports only use `AccessScopeResolver` Specifications; no new scoping code path. Search input is bound as a parameter (never concatenated); `LIKE` wildcards are escaped.
+- No new secrets, no new public endpoints, no new configuration.
+
+### 23.9 Print Layout (Export PDF)
+
+- **Export PDF** calls `window.print()`. `PrintLayout` wraps the report in a `<table>` whose `<thead>` holds the report header, so browsers repeat it on each printed page.
+- `@media print`: hide `AppBar`, nav `Drawer`, filters, buttons, banners and snackbars (MUI `displayPrint="none"` / a `no-print` class); remove page padding; cards use `break-inside: avoid`; charts render with `skipAnimation` so the printed SVG is complete.
+- `@page { size: A4 portrait; margin: 12mm }`; Letter falls back to the browser's page size.
+
+### 23.10 Implementation Order & Dependencies
+
+| Phase | Scope | Depends on | Why this order |
+|---|---|---|---|
+| 8 | Event timestamps + backfill, `recruit_since` (`023`, `024`); state-machine updates | — | Charts and reports read them; backfill must run before new data accumulates. |
+| 9 | Tags on tasks/issues, multi-tag filters, suggestions (`022`) | — | Search and tag cloud depend on the tag tables. |
+| 10 | Global search + dashboard search bar + tag cloud | 9 | Reuses tag sub-queries. |
+| 11 | Checklists: CRUD, duplicate, AUTO/MANUAL generation, progress, filters (`020`, `021`) | — | Independent of 8–10; largest feature. |
+| 12 | Dashboard analytics charts + category page | 8 | Needs timestamps. |
+| 13 | Management reports, Progress Summary page, print layout | 8, 11 | Reports include checklist progress and cohorts. |
+
+Phases 9–10 and 11 can run in parallel with 8 and 12. Changeset numbers are assigned in merge order (Section 21.5 rule).
+
+### 23.11 Testing Focus (Extends Section 12.2)
+
+1. **Migrations** `020`–`024` on H2 / PostgreSQL / MariaDB, including the audit-based backfill (tasks completed before V2 history stay `NULL`).
+2. **Checklist generation:** AUTO trigger matrix (first department+Manager, Manager-only change, disabled/MANUAL checklist, already run), rollback of the assignment on `CHECKLIST_INVALID`, concurrent MANUAL runs → one `409`, concurrent Admin assignment + MANUAL run (no deadlock), due-date boundary in a non-UTC business zone, creator = Manager at generation time.
+3. **Checklist permissions:** Manager of another department, Recruit, Admin; delete with runs blocked; edits do not change existing tasks; duplicate category mapping and code clash.
+4. **Tags:** normalization, replace-set, creator-only editing on Manager tasks, `ANY`/`ALL` on all four lists and the board, CSV columns.
+5. **Search:** role × type × draft/private matrix equals the list pages; wildcard escaping (`%`, `_`, `\`); multi-word AND; min length; CLOB fields on all three databases.
+6. **Analytics:** `PeriodBucketer` unit tests (DST change, ISO week across a year end, partial periods, empty buckets, limits); overdue buckets sum = Overdue counter; category top 10 + Other.
+7. **Reports:** figures identical across page, CSV and dashboard cards; scope per role; Open Risks inclusion rule and sort; cohort grouping by `recruit_since`.
+8. **Print:** Playwright `page.pdf()` / print-media screenshot shows no app bar, nav or buttons and a repeated header on page 2.
