@@ -22,6 +22,7 @@ export function OverdueBucketsCard({ data }: { data: DashboardOverdueBucketsResp
   const theme = useTheme();
   const buckets = data?.buckets ?? [];
   const totalOverdue = data?.totalOverdue ?? 0;
+  const hasOverdueData = totalOverdue > 0 && buckets.some((b) => b.count > 0);
 
   return (
     <Card variant="outlined" sx={{ flex: '1 1 420px', minWidth: 0 }}>
@@ -47,7 +48,7 @@ export function OverdueBucketsCard({ data }: { data: DashboardOverdueBucketsResp
           </Button>
         </Stack>
 
-        {totalOverdue === 0 ? (
+        {!hasOverdueData ? (
           <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
             No overdue tasks
           </Typography>
@@ -73,8 +74,8 @@ export function OverdueBucketsCard({ data }: { data: DashboardOverdueBucketsResp
         ) : (
           <Box sx={{ width: '100%', overflowX: 'auto' }}>
             <BarChart
-              height={240}
-              margin={{ left: 36, right: 16, top: 16, bottom: 36 }}
+              height={260}
+              margin={{ left: 44, right: 16, top: 16, bottom: 52 }}
               xAxis={[
                 {
                   scaleType: 'band',
@@ -82,6 +83,7 @@ export function OverdueBucketsCard({ data }: { data: DashboardOverdueBucketsResp
                   label: 'Days overdue',
                 },
               ]}
+              yAxis={[{ tickMinStep: 1 }]}
               series={[
                 {
                   data: buckets.map((b) => b.count),

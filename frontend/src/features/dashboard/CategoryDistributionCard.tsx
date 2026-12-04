@@ -31,6 +31,7 @@ export function CategoryDistributionCard({
   const [asTable, setAsTable] = useState(false);
   const theme = useTheme();
   const items = data?.items ?? [];
+  const hasCategoryData = items.some((r) => r.total > 0);
 
   const nameCounts = new Map<string, number>();
   for (const r of items) {
@@ -78,7 +79,7 @@ export function CategoryDistributionCard({
           </Stack>
         </Stack>
 
-        {items.length === 0 ? (
+        {!hasCategoryData ? (
           <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
             No published tasks yet.
           </Typography>
@@ -113,6 +114,7 @@ export function CategoryDistributionCard({
               layout="horizontal"
               height={Math.max(180, items.length * 32 + 40)}
               margin={{ left: 130, right: 24, top: 10, bottom: 28 }}
+              xAxis={[{ tickMinStep: 1 }]}
               yAxis={[
                 {
                   scaleType: 'band',
