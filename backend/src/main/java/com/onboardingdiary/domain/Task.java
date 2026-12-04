@@ -8,6 +8,8 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -44,4 +46,10 @@ public class Task extends ScopedDiaryEntry {
     @Enumerated(EnumType.STRING)
     @Column(name = "priority", length = 32, nullable = false)
     private TaskPriority priority = TaskPriority.MEDIUM;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate;
+
+    @Column(name = "estimate_hours", precision = 6, scale = 2)
+    private BigDecimal estimateHours;
 }
