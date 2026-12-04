@@ -32,9 +32,12 @@ public class TagService {
         String pattern = TagNormalizer.escapeLike(normalizedPrefix) + "%";
 
         Set<String> merged = new TreeSet<>();
+        String taskWhere = currentUser.role() == UserRole.MANAGER
+                ? "e.manager.id = :uid and e.creator.id <> e.assignee.id"
+                : "e.creator.id = :uid and e.assignee.id = :uid";
         merged.addAll(entityManager.createQuery(
                         "select distinct t from Task e join e.tags t"
-                                + " where e.creator.id = :uid and t like :pattern escape '\\'"
+                                + " where " + taskWhere + " and t like :pattern escape '\\'"
                                 + " order by t asc",
                         String.class)
                 .setParameter("uid", currentUser.id())
