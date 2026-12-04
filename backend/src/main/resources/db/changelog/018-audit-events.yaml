@@ -42,6 +42,11 @@ databaseChangeLog:
                     foreignKeyName: fk_audit_events_actor
                     references: users(id)
               - column:
+                  name: actor_role
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
                   name: occurred_at
                   type: timestamp(6)
                   constraints:

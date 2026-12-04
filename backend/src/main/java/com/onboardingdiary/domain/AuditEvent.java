@@ -44,6 +44,10 @@ public class AuditEvent {
     @JoinColumn(name = "actor_id", nullable = false, updatable = false)
     private User actor;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "actor_role", nullable = false, updatable = false, length = 32)
+    private UserRole actorRole;
+
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 

@@ -37,6 +37,6 @@ public class HistoryService {
 
     private static HistoryEntryResponse toResponse(AuditEvent e) {
         return new HistoryEntryResponse(e.getId(), e.getActor().getId(), e.getActor().getName(),
-                e.getActor().getRole(), e.getOccurredAt(), e.getField(), e.getOldValue(), e.getNewValue());
+                e.getActorRole(), e.getOccurredAt(), e.getField(), e.getOldValue(), e.getNewValue());
     }
 }

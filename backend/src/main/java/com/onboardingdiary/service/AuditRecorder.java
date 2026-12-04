@@ -6,6 +6,8 @@ import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Feedback;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.Task;
+import com.onboardingdiary.domain.TaskCategory;
+import com.onboardingdiary.domain.User;
 import com.onboardingdiary.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -81,7 +83,10 @@ public class AuditRecorder {
         event.setId(UUID.randomUUID());
         event.setEntityType(type);
         event.setEntityId(entityId);
-        event.setActor(userRepository.getReferenceById(actorId));
+        User actor = userRepository.getReferenceById(actorId);
+        event.setActor(actor);
+        // The role at the time of the action: a later role change must not re-attribute history.
+        event.setActorRole(actor.getRole());
         event.setOccurredAt(at);
         event.setField(field);
         event.setOldValue(oldValue);
@@ -97,10 +102,19 @@ public class AuditRecorder {
         fields.put(STATUS, label(task.getStatus()));
         fields.put("Title", task.getTitle());
         fields.put("Description", task.getDescription());
-        fields.put("Category", task.getCategory() == null ? null : task.getCategory().getName());
+        fields.put("Category", categoryLabel(task.getCategory()));
         fields.put("Priority", label(task.getPriority()));
         fields.put("Entry date", Objects.toString(task.getEntryDate(), null));
         return fields;
+    }
+
+    /** A department category is named with its department, so it differs from a same-named global one. */
+    private static String categoryLabel(TaskCategory category) {
+        if (category == null) {
+            return null;
+        }
+        return category.getDepartment() == null ? category.getName()
+                : category.getName() + " (" + category.getDepartment().getName() + ")";
     }
 
     public static Map<String, String> snapshot(Issue issue) {
