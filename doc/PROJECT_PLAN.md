@@ -1,7 +1,7 @@
-# Onboarding Diary Application — Project Plan (V1 & V2 Epics & User Stories)
+# Onboarding Diary Application — Project Plan (V1, V2 & V3 Epics & User Stories)
 
 **Status:** Approved (Finalized for Development)  
-**Scope:** Part A — V1 Release (delivered). Part B — approved V2 scope (Sections 6–10).  
+**Scope:** Part A — V1 Release (delivered). Part B — V2 scope (Sections 6–10). Part C — approved V3 scope (Sections 11–15).  
 **Baselines:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md) · [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md) · [`doc/UX.md`](./UX.md) · [`doc/ux-prototype.html`](./ux-prototype.html)  
 **Branching Strategy:** `feature/rakhitha/<epic-slug>` → PR into `rakhitha/main` *(repository `main` is never modified)*
 
@@ -215,7 +215,7 @@ flowchart LR
     M9 --> M10
 ```
 
-**Not in V2 (V3, approved in REQUIREMENTS Section 12; not yet planned):** onboarding checklists, global search / tags, dashboard analytics charts, and additional reports with the Recruit Progress Summary PDF. Department transfers, per-record manager transfer, and Manager department moves are not in scope (REQUIREMENTS Section 9); the self-signup toggle / Admin user creation (A.1) and task hierarchies (C.11) are dropped.
+**Not in V2 (V3, approved in REQUIREMENTS Section 12; planned in Part C):** onboarding checklists, global search / tags, dashboard analytics charts, and additional reports with the Recruit Progress Summary PDF. Department transfers, per-record manager transfer, and Manager department moves are not in scope (REQUIREMENTS Section 9); the self-signup toggle / Admin user creation (A.1) and task hierarchies (C.11) are dropped.
 
 M8 has no dependency on M6/M7 and can run in parallel. Epic 14 lands alone (intentional compile break, Section 20.1) before any Epic 15 story starts.
 
@@ -345,3 +345,131 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 3. In parallel with 1–2: `feature/rakhitha/v2-reference-data` (Epic 13) → `feature/rakhitha/v2-task-assignee` (Epic 14, alone)
 4. `feature/rakhitha/v2-work-management` (Epic 15; may split into links, Manager tasks, time, comments/history, board PRs)
 5. `feature/rakhitha/v2-dashboard` (Epic 16) → `feature/rakhitha/v2-release` (Epic 17)
+
+---
+
+# Part C — V3 Project Plan (Approved Scope)
+
+**Status:** Approved scope; development starts only when triggered from the main session  
+**Baselines:** [`doc/REQUIREMENTS.md`](./REQUIREMENTS.md) Section 12 · [`doc/ARCHITECTURE.md`](./ARCHITECTURE.md) Section 23 (ADR-32–39) · [`doc/UX.md`](./UX.md) Section 6 · [`doc/ux-v3-prototype.html`](./ux-v3-prototype.html)  
+**Branching:** `feature/rakhitha/<epic-slug>` → PR into `rakhitha/main`; Liquibase changesets `020`+ numbered in merge order.
+
+## 11. V3 Summary & Milestones
+
+V3 is **7 Epics** (**22 stories**, **83 points**) in the six phases of ARCHITECTURE Section 23.10. Each milestone leaves `rakhitha/main` releasable.
+
+| Milestone | Epics | Stories | Points | Exit Criteria |
+|---|---|---:|---:|---|
+| **M11 — Data Foundations & Tags** | Epic 18, Epic 19 | 4 | 13 | Event timestamps and `recruit_since` backfilled on all three databases; tags and Any/All filters on Tasks, Board, Issues, Notes |
+| **M12 — Search & Tag Cloud** | Epic 20 | 2 | 8 | Dashboard search bar, Search results page, Tags card |
+| **M13 — Onboarding Checklists** | Epic 21 | 5 | 24 | Checklist CRUD, Duplicate, AUTO and MANUAL generation, progress cards, Checklist filter |
+| **M14 — Analytics & Management Reports** | Epic 22, Epic 23 | 9 | 31 | Four dashboard charts + All categories page; four reports with preview/CSV; Progress Summary page with print-to-PDF |
+| **M15 — V3 Release** | Epic 24 | 2 | 7 | V3 E2E and database matrix green; docs and release notes |
+| **Total (V3)** | **7 Epics** | **22** | **83** | **V3 on `rakhitha/main`** |
+
+```mermaid
+flowchart LR
+    M11["M11: Data & Tags\n(Epic 18, 19)"] --> M12["M12: Search & Tag Cloud\n(Epic 20)"]
+    M11 --> M14["M14: Analytics & Reports\n(Epic 22, 23)"]
+    M13["M13: Checklists\n(Epic 21)"] --> M14
+    M12 --> M15["M15: V3 Release\n(Epic 24)"]
+    M14 --> M15
+```
+
+M13 has no dependency on M11/M12 and can run in parallel. Epic 23 needs Epic 18 (timestamps, cohorts) and Epic 21 (checklist progress).
+
+## 12. V3 Definition of Done (in addition to Sections 2 and 7)
+
+1. **Scope:** search, tag cloud, charts and reports use only `AccessScopeResolver` Specifications; role × draft/private matrix tests match the list pages.
+2. **Portability:** no dialect-specific SQL (no full-text, `date_trunc`, `DATE_FORMAT`); `LIKE` wildcards escaped; changesets verified on H2, PostgreSQL and MariaDB.
+3. **Same numbers everywhere:** dashboard cards, report pages and CSVs read `ProgressAggregator`; overdue buckets sum to the Overdue counter.
+4. **Transactions:** checklist generation is all-or-nothing in the caller's transaction; lock order `users` → checklists by `id` (ADR-33).
+5. **Accessibility:** every chart has View as table; tag cloud sizes are not the only signal (tooltip shows the count).
+6. **UX parity:** screens match `doc/ux-v3-prototype.html`; print output shows only report content.
+
+## 13. V3 Epic & User Story Breakdown
+
+Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V3DATA`, `V3CL`, `V3RPT` and `V3QA` are delivery stories without a requirements ID.
+
+### Epic 18 — Event Timestamps & Recruit Since (5 pts)
+*Branch:* `feature/rakhitha/v3-data` · *Phase:* 8 · *Architecture:* Section 23.2 (ADR-37, ADR-39)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **V3DATA-01** | **Event Timestamps:** As a developer, tasks record `completed_at` and issues `published_at` / `resolved_at`, backfilled from history. | 3 | — | **BE:** `023-event-timestamps` with audit-based backfill; status machines set/clear values. **Test:** backfill on H2/PostgreSQL/MariaDB; pre-history records stay `NULL`. |
+| **V3DATA-02** | **Recruit Since:** As a Manager, cohorts use the date a user first became a Recruit. | 2 | — | **BE:** `024-recruit-since` (backfill `start_date`, else signup date); set once in `AdminUserService`. **Test:** not changed by profile edits or later role changes. |
+
+### Epic 19 — Tags on Tasks & Issues (8 pts)
+*Branch:* `feature/rakhitha/v3-tags` · *Phase:* 9 · *Architecture:* Sections 23.2, 23.5 (ADR-34)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-71** | **Tags on Tasks & Issues:** As a Recruit (or the creator of a Manager/checklist task), I tag tasks and issues with suggestions. | 5 | — | **BE:** `022-task-issue-tags`, shared `TagNormalizer`, replace-set save, audit row, `GET /api/tags/suggest`; Tags in Task/Issue CSV. **FE:** `TagEditor` on Task/Issue detail and create; Tags column. **Test:** normalization, creator-only edit on Manager tasks. |
+| **US-72** | **Multi-Tag Filter:** As any user, I filter Tasks, Board, Issues and Notes by several tags with Any or All. | 3 | US-71 | **BE:** `tags=&tag_match=` Specifications (EXISTS / COUNT DISTINCT); Notes `tag=` alias. **FE:** `TagFilter` + Any/All pills. **Test:** Any/All on all four lists and the board. |
+
+### Epic 20 — Global Search & Tag Cloud (8 pts)
+*Branch:* `feature/rakhitha/v3-search` · *Phase:* 10 · *Architecture:* Section 23.5 (ADR-35)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-73** | **Global Search:** As any user, I search tasks, issues, feedback and notes from the dashboard and see grouped results. | 5 | US-71 | **BE:** `SearchService` (`LOWER … LIKE … ESCAPE`, all words, min 2 chars), `GET /api/search` with type counts. **FE:** dashboard search bar, `/search` page with search bar, Type pills, Recruit/Department filters, paging. **Test:** role × type × draft/private matrix; wildcard escaping; CLOB fields on three databases. |
+| **US-74** | **Tag Cloud:** As any user, I see the top 30 tags on my dashboard and click one to search by it. | 3 | US-71, US-73 | **BE:** `GET /api/dashboard/tags` (three scoped `GROUP BY` merged). **FE:** `TagCloudCard` (five sizes, tooltip count) → `/search?tags=`. **Test:** follows dashboard filters and privacy. |
+
+### Epic 21 — Onboarding Checklists (24 pts)
+*Branch:* `feature/rakhitha/v3-checklists` · *Phase:* 11 · *Architecture:* Sections 23.2–23.4 (ADR-32, ADR-33)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-67** | **Manage Checklists:** As a Manager (own department) or Admin, I maintain checklists of task templates. | 8 | — | **BE:** `020-checklists`, `ChecklistService`, `ChecklistPermissionPolicy`, enable validation, delete only without runs. **FE:** `/checklists` list, detail/editor with rows. **Test:** department permissions, case-insensitive unique name, edits affect future runs only. |
+| **V3CL-01** | **Duplicate Checklist:** As an Admin, I duplicate a checklist to another department from its detail page, optionally creating missing categories. | 3 | US-67 | **BE:** `POST /api/checklists/{id}/duplicate` with category mapping and `create_missing_categories`, one transaction. **FE:** Duplicate dialog with Categories table + checkbox. **Test:** Global kept, same-name match, created, cleared; code clash rolls back. |
+| **US-68** | **Automatic Generation:** As an Admin, assigning a recruit their first department and Manager runs that department's enabled AUTO checklists. | 5 | US-67 | **BE:** `021-checklist-runs`, `ChecklistGenerationService`, hook in `AdminUserService`; unique run constraint. **FE:** AUTO banner on User Account Detail. **Test:** trigger matrix, assignment rollback on `CHECKLIST_INVALID`, creator = Manager, due dates in business zone. |
+| **US-69** | **Manual Generation:** As a Manager or Admin, I generate an enabled MANUAL checklist for a recruit from its detail page. | 3 | US-68 | **BE:** `POST /api/checklists/{id}/runs`, lock order, `409 CHECKLIST_ALREADY_RUN`. **FE:** Generate dialog (already-run recruits disabled). **Test:** concurrent runs → one `409`; concurrent Admin assignment + run, no deadlock. |
+| **US-70** | **Checklist Progress:** As a Recruit, Manager or Admin, I track progress per checklist and filter tasks by checklist. | 5 | US-68 | **BE:** `ChecklistProgressService`, `GET /api/recruits/{id}/checklist-progress`, `checklist_run_id` filter, Checklist column in Task CSV. **FE:** dashboard progress cards, Runs tab, Checklist filter on Tasks/Board, *From checklist* on Task detail. **Test:** counts, estimated/logged hours, overdue, deleted task drops out. |
+
+### Epic 22 — Dashboard Analytics Charts (12 pts)
+*Branch:* `feature/rakhitha/v3-analytics` · *Phase:* 12 · *Architecture:* Section 23.6 (ADR-37)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-75** | **Trend Charts:** As any user, I see task completion velocity and issue opened/resolved trends by Day, Week or Month. | 5 | V3DATA-01 | **BE:** `PeriodBucketer`, `GET /api/dashboard/trends`, `400 TREND_RANGE_TOO_LARGE`. **FE:** two chart cards with Day/Week/Month selector, partial-period marker. **Test:** DST, ISO week over year end, empty buckets, limits. |
+| **US-76** | **Category Distribution:** As any user, I see tasks by category (top 10 + Other) and open the full breakdown. | 3 | — | **BE:** `GET /api/dashboard/categories?limit=`. **FE:** bar card + `/dashboard/categories` page carrying dashboard filters. **Test:** Other fold, status counts. |
+| **US-77** | **Overdue by Days:** As any user, I see overdue tasks bucketed by days overdue. | 2 | — | **BE:** `GET /api/dashboard/overdue-buckets`. **FE:** bar card. **Test:** bucket sum equals the Overdue counter; boundary days. |
+| **US-78** | **Chart Accessibility:** As any user, I can view every chart as a table. | 2 | US-75–77 | **FE:** View as table toggle on each card. **Test:** table values equal chart data; keyboard access. |
+
+### Epic 23 — Management Reports & Progress Summary (19 pts)
+*Branch:* `feature/rakhitha/v3-reports` · *Phase:* 13 · *Architecture:* Sections 23.7, 23.9 (ADR-36, ADR-38)
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **US-79** | **Recruit Progress Summary:** As a Recruit (self), Manager or Admin, I open a graphical progress page for a recruit and download it as CSV. | 8 | US-70, V3DATA-02 | **BE:** `ProgressAggregator`, `GET /api/reports/recruit-progress/{id}`, sectioned `RECRUIT_PROGRESS` CSV. **FE:** `/reports/progress/:recruitId` tiles, charts, checklist table. **Test:** figures equal dashboard cards; Recruit limited to self. |
+| **V3RPT-01** | **Export PDF (Browser Print):** As a user, Export PDF prints only the report content with a repeated header. | 2 | US-79 | **FE:** `PrintLayout` (`thead` header), `@media print` hides app bar, nav, filters, buttons, banners; charts `skipAnimation`. **Test:** Playwright print-media check. |
+| **US-80** | **Team / Manager Rollup:** As a Manager or Admin, I compare my recruits one row each. | 3 | US-79 | **BE:** grouped queries merged by recruit, preview + `TEAM_ROLLUP` CSV. **FE:** preview table; recruit links to Progress Summary. **Test:** no N+1; scope per role. |
+| **US-81** | **Open Blockers & High-Severity Issues:** As a Manager or Admin, I see open High/Critical issues and any open issue blocking a task. | 3 | — | **BE:** preview + `OPEN_RISKS` CSV, sort severity then oldest. **FE:** preview table. **Test:** inclusion rule, blocked-task list. |
+| **US-82** | **Feedback Themes Summary:** As a Manager or Admin, I see feedback types by start-month cohort and department. | 3 | V3DATA-02 | **BE:** preview + `FEEDBACK_THEMES` CSV, cohort from `recruit_since`. **FE:** preview table. **Test:** percentages, open/closed, cohort boundaries in business zone. |
+
+### Epic 24 — V3 Integration, Verification & Release (7 pts)
+*Branch:* `feature/rakhitha/v3-release` · *Architecture:* Section 23.11
+
+| ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
+|---|---|---:|---|---|
+| **V3QA-01** | **Cross-Feature E2E & Regression:** checklist AUTO run → tasks → tags → search → charts → Progress Summary print; database matrix. | 5 | All V3 epics | **Test:** Playwright E2E per role, Liquibase `020`–`024` on H2/PostgreSQL/MariaDB, V1/V2 regression suite. |
+| **V3QA-02** | **V3 Docs & Release Notes:** README, user guide updates, `RELEASE_NOTES_V3.md`. | 2 | V3QA-01 | **Docs:** `doc/` updates. |
+
+## 14. V3 Risk Register
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| **Contains-search slows on large data** (no index use) | Low | Medium | Scope narrows rows first; max 5 words; `SearchService` interface allows a trigram/external index later (ADR-35). |
+| **AUTO checklist failure blocks recruit assignment** | Medium | Medium | Enable validation; error names the checklist to fix or disable; open decision on blocking category deactivation (ARCHITECTURE 23 PR). |
+| **Deadlock between Admin assignment and MANUAL run** | Low | High | One lock order `users` → checklists (ADR-33); concurrency test in US-69. |
+| **Backfill gaps** (records before V2 history) | High | Low | Accepted: excluded from trends only; documented in release notes. |
+| **Numbers differ between dashboard, report and CSV** | Medium | Medium | Single `ProgressAggregator` (ADR-38); equality tests in US-79. |
+| **Browser print differences** | Medium | Low | Accepted (Section 12.4); print-media test on Chromium. |
+
+## 15. V3 Execution & PR Cadence
+
+1. `feature/rakhitha/v3-data` (Epic 18) and `feature/rakhitha/v3-tags` (Epic 19)
+2. `feature/rakhitha/v3-search` (Epic 20)
+3. In parallel with 1–2: `feature/rakhitha/v3-checklists` (Epic 21; may split into CRUD/duplicate, generation, progress PRs)
+4. `feature/rakhitha/v3-analytics` (Epic 22) → `feature/rakhitha/v3-reports` (Epic 23)
+5. `feature/rakhitha/v3-release` (Epic 24)
