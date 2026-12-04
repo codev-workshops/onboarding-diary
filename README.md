@@ -1,6 +1,6 @@
 # Onboarding Diary
 
-A web application for new recruits to document their onboarding journey (tasks, issues, feedback, and notes), for managers to follow their recruits' progress, and for admins to manage users and export reports.
+A web application for new recruits to document their onboarding journey (tasks, issues, feedback, and notes), for managers to follow and assign their recruits' work, and for admins to manage users, reference data and reports. V2 adds email, two-factor sign-in, account recovery, task links, a Task Board and Dashboard system counters.
 
 | Layer | Stack |
 |---|---|
@@ -8,7 +8,7 @@ A web application for new recruits to document their onboarding journey (tasks, 
 | Frontend | React 18, TypeScript, Vite 6, MUI 6, React Query |
 | Database | H2 (file, `dev` profile) by default; PostgreSQL and MariaDB supported |
 
-Specs live in [`doc/`](doc): [Requirements](doc/REQUIREMENTS.md), [Architecture](doc/ARCHITECTURE.md), [UX](doc/UX.md) ([clickable prototype](doc/ux-prototype.html)), [Project Plan](doc/PROJECT_PLAN.md), [QA Report](doc/QA_REPORT.md), and the original [requirements PDF](doc/reference/Onboarding_Diary_App_Requirements.pdf).
+Specs live in [`doc/`](doc): [Requirements](doc/REQUIREMENTS.md), [Architecture](doc/ARCHITECTURE.md), [UX](doc/UX.md) (clickable prototypes: [V1](doc/ux-prototype.html), [V2](doc/ux-v2-prototype.html)), [Project Plan](doc/PROJECT_PLAN.md), [QA Report](doc/QA_REPORT.md), [Operations Runbook](doc/OPERATIONS.md), [V2 Release Notes](doc/RELEASE_NOTES_V2.md), and the original [requirements PDF](doc/reference/Onboarding_Diary_App_Requirements.pdf).
 
 ## Prerequisites
 
