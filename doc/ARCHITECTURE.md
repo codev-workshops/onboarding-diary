@@ -1295,14 +1295,15 @@ All types are portable; the backfill sub-selects reference only `audit_events`, 
 
 ### 23.6 Dashboard Analytics
 
-- **Trends** (`/api/dashboard/trends`): resolve the range from the time-series date filter (`date_from` / `date_to`, or `range=LAST_12_MONTHS|ALL_TIME`; default rolling last 12 months), validate the limits (`400 TREND_RANGE_TOO_LARGE`), query scoped timestamps in `[start, end)`, bucket with `PeriodBucketer` (empty buckets = 0, `partial` flag on the first/last bucket). Average days to resolve = mean of `resolved_at − published_at` for issues resolved in range. The date filter applies only to `/api/dashboard/trends` (not counters, pie charts, tag cloud, categories, or overdue buckets).
+- **Dashboard summary** (`/api/dashboard`): returns KPIs plus `tasks.byPriority`, `tasks.blockedByPriority`, and `issues.openBySeverity` breakdowns for the three Dashboard pie charts.
+- **Trends** (`/api/dashboard/trends`): resolve the range from the time-series date filter (`date_from` / `date_to`, or `range=LAST_12_MONTHS|ALL_TIME`; default rolling last 12 months), validate the limits (`400 TREND_RANGE_TOO_LARGE`), query scoped timestamps in `[start, end)` (`Task.createdAt` & `Task.completedAt` for the dual-series **Task Trend**, `Issue.publishedAt` & `Issue.resolvedAt` for **Issue Trend**), bucket with `PeriodBucketer` (empty buckets = 0, `partial` flag on the first/last bucket). Average days to resolve = mean of `resolved_at − published_at` for issues resolved in range. The date filter applies only to `/api/dashboard/trends` (not counters, pie charts, tag cloud, categories, or overdue buckets).
 - **Categories:** `GROUP BY category, status` over published tasks; `limit=10` folds the rest into *Other*.
 - **Overdue buckets:** load `due_date` for overdue tasks (Section 21.3 predicate, same Specification as the Overdue counter) and bucket days overdue into 1…14, 15–30, 31+ in Java; a test asserts the sum equals the counter.
 - Responses are not cached (ADR-10: no stale counts after a change).
 
 ### 23.7 Management Reports
 
-- `ProgressAggregator.forRecruit(recruitId, range)` returns tiles, category/priority breakdowns, issue severity×status, average days to resolve, feedback by type and checklist progress; used by `/api/reports/recruit-progress/{id}` (page) and `type=RECRUIT_PROGRESS` CSV (sectioned: one block per figure group, `section` column first).
+- `ProgressAggregator.forRecruit(recruitId, range)` returns tiles, category/priority breakdowns, open issues by severity, issues by status, resolved issues by resolution-time buckets (`UNDER_1_DAY`, `DAYS_1_3`, `DAYS_4_7`, `DAYS_8_PLUS` using `< 1.0`, `< 4.0`, `< 8.0`, `>= 8.0` days), average days to resolve, feedback by type, and checklist progress; used by `/api/reports/recruit-progress/{id}` (page, with the last four pies in a 2×2 grid) and `type=RECRUIT_PROGRESS` CSV (sectioned: one block per figure group, `section` column first).
 - **Team Rollup:** one grouped query per figure, keyed by recruit, merged in memory (no N+1). Last activity = max of the recruit's record `updated_at`, comment and time-entry timestamps visible in scope.
 - **Open Risks:** open (`OPEN`/`IN_PROGRESS`) issues with severity `HIGH`/`CRITICAL` **or** an existing link to a non-completed task; sort `severity DESC, published_at ASC`.
 - **Feedback Themes:** `GROUP BY` cohort month (from `recruit_since`, bucketed in Java), department, type, open/closed.
