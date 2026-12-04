@@ -317,6 +317,24 @@ class TagsIntegrationTest {
                 .andExpect(jsonPath("$.content[0].title").value("N1"));
     }
 
+    @Test
+    void accentedTagPairsSaveAsDistinctTagsAcrossDatabases() throws Exception {
+        createTask("Accented Task", List.of("resume", "résumé"));
+        createIssue("Accented Issue", List.of("resume", "résumé"));
+
+        mockMvc.perform(get("/api/tasks").param("tags", "resume,résumé").param("tag_match", "ALL")
+                        .header("Authorization", "Bearer " + recruitToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].tags.length()").value(2));
+
+        mockMvc.perform(get("/api/issues").param("tags", "resume,résumé").param("tag_match", "ALL")
+                        .header("Authorization", "Bearer " + recruitToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].tags.length()").value(2));
+    }
+
     private void createTask(String title, List<String> tags) throws Exception {
         mockMvc.perform(post("/api/tasks")
                         .header("Authorization", "Bearer " + recruitToken)

@@ -54,3 +54,8 @@ databaseChangeLog:
             indexName: idx_issue_tags_tag
             columns:
               - column: { name: tag }
+      modifySql:
+        - dbms: mariadb
+          regExpReplace:
+            replace: "(?i)(`?tag`?\\s+VARCHAR\\(30\\))(\\s+NOT NULL)"
+            with: "$1 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin$2"
