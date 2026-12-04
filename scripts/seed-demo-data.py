@@ -18,10 +18,16 @@ Usage:
 import argparse
 from datetime import date, timedelta
 import json
+import os
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+def _is_loopback_url(url: str) -> bool:
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "::1")
 
 
 class ApiClient:
@@ -47,7 +53,11 @@ class ApiClient:
     def login(self, email: str, password: str) -> str:
         _, data = self.request("POST", "/auth/login", {"email": email, "password": password})
         if "token" not in data:
-            raise RuntimeError(f"Login for {email} did not return a token: {data}")
+            status = data.get("status", "UNKNOWN")
+            raise RuntimeError(
+                f"Login for {email} did not return a session token (status={status}). "
+                "Demo seeding requires accounts without interactive 2FA challenges."
+            )
         return data["token"]
 
 
@@ -83,12 +93,24 @@ def ensure_user(
     manager_id: str | None = None,
 ) -> dict:
     user = find_user(api, admin_tok, email)
+    created = False
     if user is None:
         api.request("POST", "/auth/signup", {"name": name, "email": email, "password": password})
         user = find_user(api, admin_tok, email)
         if user is None:
             raise RuntimeError(f"Failed to locate newly signed-up user {email}")
+        created = True
+    if role and user.get("accountStatus") == "EMAIL_VERIFICATION":
+        raise RuntimeError(
+            f"Demo account {email} is awaiting email verification. "
+            "Demo seeding requires an environment with email verification disabled."
+        )
     if role and user["role"] == "PENDING":
+        if not created:
+            raise RuntimeError(
+                f"Refusing to promote pre-existing PENDING account {email} to {role}; "
+                "remove or review the existing signup first."
+            )
         payload = {"role": role, "version": user["version"]}
         if department_id:
             payload["departmentId"] = department_id
@@ -151,9 +173,17 @@ def ensure_note(api: ApiClient, token: str, title: str, payload: dict) -> dict:
     return created
 
 
-def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str):
+def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str, demo_domain: str):
     api = ApiClient(api_url)
     admin_tok = api.login(admin_email, admin_password)
+
+    priya_email = f"priya.admin@{demo_domain}"
+    maya_email = f"maya.manager@{demo_domain}"
+    liam_email = f"liam.manager@{demo_domain}"
+    alex_email = f"alex.recruit@{demo_domain}"
+    samira_email = f"samira.recruit@{demo_domain}"
+    noah_email = f"noah.recruit@{demo_domain}"
+    jordan_email = f"jordan.pending@{demo_domain}"
 
     # 1. Departments
     eng = ensure_department(api, admin_tok, "ENGINEERING", "Engineering")
@@ -169,13 +199,13 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
     prod_cats = active_categories(prod["id"])
 
     # 2. Additional Admin & Managers
-    ensure_user(api, admin_tok, "Priya Nair (Admin)", "priya.admin@demo.local", demo_password, role="ADMIN")
+    ensure_user(api, admin_tok, "Priya Nair (Admin)", priya_email, demo_password, role="ADMIN")
     maya = ensure_user(
-        api, admin_tok, "Maya Chen (Eng Manager)", "maya.manager@demo.local",
+        api, admin_tok, "Maya Chen (Eng Manager)", maya_email,
         demo_password, role="MANAGER", department_id=eng["id"]
     )
     liam = ensure_user(
-        api, admin_tok, "Liam Patel (Product Manager)", "liam.manager@demo.local",
+        api, admin_tok, "Liam Patel (Product Manager)", liam_email,
         demo_password, role="MANAGER", department_id=prod["id"]
     )
 
@@ -275,26 +305,26 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
 
     # 4. Recruits (3 active + 1 pending)
     alex = ensure_user(
-        api, admin_tok, "Alex Rivera", "alex.recruit@demo.local",
+        api, admin_tok, "Alex Rivera", alex_email,
         demo_password, role="RECRUIT", department_id=eng["id"], manager_id=maya["id"]
     )
     ensure_user(
-        api, admin_tok, "Samira Khan", "samira.recruit@demo.local",
+        api, admin_tok, "Samira Khan", samira_email,
         demo_password, role="RECRUIT", department_id=eng["id"], manager_id=maya["id"]
     )
     ensure_user(
-        api, admin_tok, "Noah Silva", "noah.recruit@demo.local",
+        api, admin_tok, "Noah Silva", noah_email,
         demo_password, role="RECRUIT", department_id=prod["id"], manager_id=liam["id"]
     )
     ensure_user(
-        api, admin_tok, "Jordan Perera (Pending)", "jordan.pending@demo.local", demo_password
+        api, admin_tok, "Jordan Perera (Pending)", jordan_email, demo_password
     )
 
-    maya_tok = api.login("maya.manager@demo.local", demo_password)
-    liam_tok = api.login("liam.manager@demo.local", demo_password)
-    alex_tok = api.login("alex.recruit@demo.local", demo_password)
-    samira_tok = api.login("samira.recruit@demo.local", demo_password)
-    noah_tok = api.login("noah.recruit@demo.local", demo_password)
+    maya_tok = api.login(maya_email, demo_password)
+    liam_tok = api.login(liam_email, demo_password)
+    alex_tok = api.login(alex_email, demo_password)
+    samira_tok = api.login(samira_email, demo_password)
+    noah_tok = api.login(noah_email, demo_password)
 
     # Trigger manual checklist for Alex if not already run
     _, runs = api.request("GET", f"/checklists/{eng_manual_cl['id']}/runs", token=admin_tok)
@@ -305,14 +335,14 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
     td = str(today)
 
     # 5. Alex's activity (Engineering)
-    _, alex_tasks = api.request("GET", "/tasks?size=20", token=alex_tok)
-    at = alex_tasks["content"]
-    for idx, tags, mins, note, day_off in [
-        (0, ["setup", "backend", "week-1"], 105, "Installed JDK 17 and verified tests", 2),
-        (1, ["architecture", "onboarding"], 90, "Reviewed architecture and RBAC", 1),
+    _, alex_tasks = api.request("GET", "/tasks?size=50", token=alex_tok)
+    alex_by_title = {t["title"]: t for t in alex_tasks["content"]}
+    for title, tags, mins, note, day_off in [
+        ("Set up local JDK 17, Node 20 & IDE", ["setup", "backend", "week-1"], 105, "Installed JDK 17 and verified tests", 2),
+        ("Read Architecture & Security Guidelines", ["architecture", "onboarding"], 90, "Reviewed architecture and RBAC", 1),
     ]:
-        if idx < len(at):
-            t = at[idx]
+        t = alex_by_title.get(title)
+        if t:
             if not t.get("tags"):
                 _, t = api.request("PATCH", f"/tasks/{t['id']}", {"tags": tags, "version": t["version"]}, token=maya_tok)
             _, entries = api.request("GET", f"/tasks/{t['id']}/time-entries", token=alex_tok)
@@ -325,8 +355,8 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
             if t["status"] == "IN_PROGRESS":
                 api.request("PATCH", f"/tasks/{t['id']}", {"status": "COMPLETED", "version": t["version"]}, token=alex_tok)
 
-    if len(at) > 2:
-        t2 = at[2]
+    t2 = alex_by_title.get("Ship First Bugfix PR")
+    if t2:
         if not t2.get("tags"):
             _, t2 = api.request("PATCH", f"/tasks/{t2['id']}", {"tags": ["git", "pr-review"], "version": t2["version"]}, token=maya_tok)
         if t2["status"] == "TODO":
@@ -430,9 +460,10 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
     })
 
     # 6. Samira's activity (Engineering)
-    _, sam_tasks = api.request("GET", "/tasks?size=20", token=samira_tok)
-    if sam_tasks["content"]:
-        st0 = sam_tasks["content"][0]
+    _, sam_tasks = api.request("GET", "/tasks?size=50", token=samira_tok)
+    sam_by_title = {t["title"]: t for t in sam_tasks["content"]}
+    st0 = sam_by_title.get("Set up local JDK 17, Node 20 & IDE")
+    if st0:
         if not st0.get("tags"):
             _, st0 = api.request("PATCH", f"/tasks/{st0['id']}", {"tags": ["setup", "week-1"], "version": st0["version"]}, token=maya_tok)
         _, entries = api.request("GET", f"/tasks/{st0['id']}/time-entries", token=samira_tok)
@@ -474,9 +505,10 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
         api.request("POST", f"/notes/{n2['id']}/share", {"version": n2["version"]}, token=samira_tok)
 
     # 7. Noah's activity (Product)
-    _, noah_tasks = api.request("GET", "/tasks?size=20", token=noah_tok)
-    if noah_tasks["content"]:
-        nt0 = noah_tasks["content"][0]
+    _, noah_tasks = api.request("GET", "/tasks?size=50", token=noah_tok)
+    noah_by_title = {t["title"]: t for t in noah_tasks["content"]}
+    nt0 = noah_by_title.get("Review Q1-Q4 Product Roadmap")
+    if nt0:
         if not nt0.get("tags"):
             _, nt0 = api.request("PATCH", f"/tasks/{nt0['id']}", {"tags": ["roadmap", "product"], "version": nt0["version"]}, token=liam_tok)
         _, entries = api.request("GET", f"/tasks/{nt0['id']}/time-entries", token=noah_tok)
@@ -507,22 +539,31 @@ def seed(api_url: str, admin_email: str, admin_password: str, demo_password: str
     if n3["status"] == "PRIVATE":
         api.request("POST", f"/notes/{n3['id']}/share", {"version": n3["version"]}, token=noah_tok)
 
-    print("Demo data seeded successfully.")
-    print(f"Demo account password: {demo_password}")
-    print("  Admin:    priya.admin@demo.local")
-    print("  Managers: maya.manager@demo.local (Engineering), liam.manager@demo.local (Product)")
-    print("  Recruits: alex.recruit@demo.local, samira.recruit@demo.local, noah.recruit@demo.local")
-    print("  Pending:  jordan.pending@demo.local")
+    print("Demo data seeded successfully (using the configured demo password).")
+    print(f"  Admin:    {priya_email}")
+    print(f"  Managers: {maya_email} (Engineering), {liam_email} (Product)")
+    print(f"  Recruits: {alex_email}, {samira_email}, {noah_email}")
+    print(f"  Pending:  {jordan_email}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Seed Onboarding Diary demo data via REST API.")
     parser.add_argument("--api", default="http://localhost:8080/api", help="Backend API base URL")
     parser.add_argument("--admin-email", default="admin@onboardingdiary.local", help="Existing Admin email")
-    parser.add_argument("--admin-password", default="Admin123!", help="Existing Admin password")
-    parser.add_argument("--demo-password", default="DemoPass1!", help="Password for created demo accounts")
+    parser.add_argument("--admin-password", default=os.environ.get("ADMIN_PASSWORD", "Admin123!"), help="Existing Admin password (or ADMIN_PASSWORD env var)")
+    parser.add_argument(
+        "--demo-password",
+        default=os.environ.get("DEMO_PASSWORD"),
+        help="Password for created demo accounts (or DEMO_PASSWORD env var; required for non-localhost targets, defaults to DemoPass1! on localhost)",
+    )
+    parser.add_argument("--demo-domain", default="demo.local", help="Email domain for created demo accounts (must be allowed by signup domain allowlist)")
     args = parser.parse_args()
-    seed(args.api, args.admin_email, args.admin_password, args.demo_password)
+    demo_password = args.demo_password
+    if not demo_password:
+        if not _is_loopback_url(args.api):
+            parser.error("--demo-password (or DEMO_PASSWORD) is required when targeting a non-localhost API.")
+        demo_password = "DemoPass1!"
+    seed(args.api, args.admin_email, args.admin_password, demo_password, args.demo_domain)
     return 0
 
 
