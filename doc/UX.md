@@ -180,7 +180,7 @@ Use the **Role Switcher** in the prototype's top bar (`Pending`, `Recruit`, `Man
 
 ---
 
-## 6. V3 UX Changes *(proposed — pending UX approval; specs in REQUIREMENTS Section 12)*
+## 6. V3 UX Changes *(approved; specs in REQUIREMENTS Section 12)*
 
 Clickable mockups: [`doc/ux-v3-prototype.html`](./ux-v3-prototype.html). Layout, components and pie-chart styling follow the V2 prototype.
 
@@ -196,7 +196,7 @@ Clickable mockups: [`doc/ux-v3-prototype.html`](./ux-v3-prototype.html). Layout,
 | Tag tasks and issues | Recruit; creator for Manager/checklist tasks | Tag chip editor with suggestions on Task and Issue detail. Tags column plus multi-tag filter with **Any / All** on Tasks, Board, Issues and Notes. |
 | Search | All | Search bar at the top of every dashboard → **Search results** page (`/search?q=`) with its own search bar, Type pills with counts, Recruit filter (Manager/Admin), Department filter (Admin), and results grouped by type with paging. |
 | Tag cloud | All | **Tags** card on every dashboard (top 30, five font sizes, alphabetical); clicking a tag opens Search results filtered by it. |
-| Analytics charts | All | Below the pie charts: Task completion velocity and Issue trend (Day / Week / Month selector in the card header), Tasks by category (top 10 + Other, **View all categories**), Overdue by days. Every card has **View as table**; partial periods are marked `*`. |
+| Analytics charts | All | Below the pie charts: **Tasks by category** (top 10 + Other, **View all categories**) and **Overdue by days** sit above the date filter (unaffected by it). Directly below them sits the **date-range filter** (default **Last 12 months**, plus **All time** and custom From/To), governing only the two time-series charts below it: **Task completion velocity** and **Issue trend** (Day / Week / Month selector in the card header). Every card has **View as table**; partial periods are marked `*`. |
 | Full category breakdown | All | Decision: its **own page** (`/dashboard/categories`), a sortable table carrying the dashboard filters, with Back to dashboard. A page (not a dialog) can scroll, sort and be bookmarked. |
 | Management reports | Manager, Admin; Recruit own summary | Reports page type picker gains the four reports; Team rollup, Open risks and Feedback themes show a preview table above **Download CSV**. Clicking a recruit in the rollup opens their Progress summary. |
 | Recruit progress summary | All | Graphical page (`/reports/progress/:recruitId`) with tiles, charts and checklist table; **Download CSV** and **Export PDF** (browser print). |
