@@ -32,6 +32,25 @@ export function CategoryDistributionCard({
   const theme = useTheme();
   const items = data?.items ?? [];
 
+  const nameCounts = new Map<string, number>();
+  for (const r of items) {
+    nameCounts.set(r.categoryName, (nameCounts.get(r.categoryName) ?? 0) + 1);
+  }
+  const keyToLabel = new Map<string, string>();
+  const rowKeys = items.map((r, i) => {
+    const key = r.categoryId ?? `other-${i}`;
+    const isDuplicate = (nameCounts.get(r.categoryName) ?? 0) > 1;
+    const label = r.other
+      ? isDuplicate
+        ? 'Other (grouped)'
+        : 'Other'
+      : isDuplicate
+        ? `${r.categoryName} (${r.scope})`
+        : r.categoryName;
+    keyToLabel.set(key, label);
+    return key;
+  });
+
   const params = new URLSearchParams();
   if (recruitId) params.set('recruit_id', recruitId);
   if (departmentId) params.set('department_id', departmentId);
@@ -97,7 +116,8 @@ export function CategoryDistributionCard({
               yAxis={[
                 {
                   scaleType: 'band',
-                  data: items.map((r) => r.categoryName),
+                  data: rowKeys,
+                  valueFormatter: (value: string) => keyToLabel.get(value) ?? value,
                 },
               ]}
               series={[
