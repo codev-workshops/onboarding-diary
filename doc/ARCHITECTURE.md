@@ -1295,7 +1295,7 @@ All types are portable; the backfill sub-selects reference only `audit_events`, 
 
 ### 23.6 Dashboard Analytics
 
-- **Trends** (`/api/dashboard/trends`): resolve the range (dashboard dates, else the default for the granularity), validate the limits (`400 TREND_RANGE_TOO_LARGE`), query scoped timestamps in `[start, end)`, bucket with `PeriodBucketer` (empty buckets = 0, `partial` flag on the first/last bucket). Average days to resolve = mean of `resolved_at − published_at` for issues resolved in range.
+- **Trends** (`/api/dashboard/trends`): resolve the range from the time-series date filter (`date_from` / `date_to`, or `range=LAST_12_MONTHS|ALL_TIME`; default rolling last 12 months), validate the limits (`400 TREND_RANGE_TOO_LARGE`), query scoped timestamps in `[start, end)`, bucket with `PeriodBucketer` (empty buckets = 0, `partial` flag on the first/last bucket). Average days to resolve = mean of `resolved_at − published_at` for issues resolved in range. The date filter applies only to `/api/dashboard/trends` (not counters, pie charts, tag cloud, categories, or overdue buckets).
 - **Categories:** `GROUP BY category, status` over published tasks; `limit=10` folds the rest into *Other*.
 - **Overdue buckets:** load `due_date` for overdue tasks (Section 21.3 predicate, same Specification as the Overdue counter) and bucket days overdue into 1…14, 15–30, 31+ in Java; a test asserts the sum equals the counter.
 - Responses are not cached (ADR-10: no stale counts after a change).
@@ -1310,7 +1310,7 @@ All types are portable; the backfill sub-selects reference only `audit_events`, 
 
 ### 23.8 Security & Authorization
 
-- Checklist endpoints: `ChecklistPermissionPolicy` checks department ownership on every read and write (Manager of another department gets `404`, matching existing record-hiding behavior); Recruits get `403` on `/api/checklists/**`.
+- Checklist endpoints: `ChecklistPermissionPolicy` checks department ownership on every read and write (Manager of another department gets `404` on single-record ID reads/writes, matching existing record-hiding behavior, and `403 CHECKLIST_OUT_OF_SCOPE` when creating or filtering another department); Recruits get `403` on `/api/checklists/**`.
 - Run progress: Recruit — own runs only; Manager — runs of their recruits; Admin — any.
 - Search / tag cloud / suggestions / reports only use `AccessScopeResolver` Specifications; no new scoping code path. Search input is bound as a parameter (never concatenated); `LIKE` wildcards are escaped.
 - No new secrets, no new public endpoints, no new configuration.
@@ -1343,4 +1343,4 @@ Phases 9–10 and 11 can run in parallel with 8 and 12. Changeset numbers are as
 5. **Search:** role × type × draft/private matrix equals the list pages; wildcard escaping (`%`, `_`, `\`); multi-word AND; min length; CLOB fields on all three databases.
 6. **Analytics:** `PeriodBucketer` unit tests (DST change, ISO week across a year end, partial periods, empty buckets, limits); overdue buckets sum = Overdue counter; category top 10 + Other.
 7. **Reports:** figures identical across page, CSV and dashboard cards; scope per role; Open Risks inclusion rule and sort; cohort grouping by `recruit_since`.
-8. **Print:** Playwright `page.pdf()` / print-media screenshot shows no app bar, nav or buttons and a repeated header on page 2.
+8. **Print & E2E (Playwright suite):** permanent Playwright suite in the repo covers V3 E2E per role, `page.pdf()` / print-media layout (no app bar, nav or buttons; repeated header on page 2), and User Guide screenshot capture.
