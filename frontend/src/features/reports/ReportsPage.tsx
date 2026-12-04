@@ -207,7 +207,13 @@ export function ReportsPage() {
                 label="Report Type"
                 value={type}
                 onChange={(e) => {
-                  setType(e.target.value as ReportType);
+                  const nextType = e.target.value as ReportType;
+                  if (isManager && (nextType === 'RECRUIT_PROGRESS' || PREVIEW_TYPES.has(nextType))
+                      && !isProgressSummary && !isPreviewReport) {
+                    setRecruit(null);
+                    setRecruitInput('');
+                  }
+                  setType(nextType);
                   setError(null);
                   setSuccess(null);
                 }}
@@ -284,6 +290,7 @@ export function ReportsPage() {
                   <RecruitAutocomplete
                     value={recruit}
                     departmentId={isAdmin && isPreviewReport && departmentId ? departmentId : undefined}
+                    assignableOnly={isManager && (isProgressSummary || isPreviewReport)}
                     onChange={setRecruit}
                     onInputChange={setRecruitInput}
                     minWidth={320}
