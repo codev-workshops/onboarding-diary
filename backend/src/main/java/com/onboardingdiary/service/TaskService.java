@@ -145,13 +145,14 @@ public class TaskService {
             UUID departmentId,
             String query,
             Boolean overdue,
-            int limit
+            int limit,
+            int page
     ) {
         validateDateRange(from, to);
         Specification<Task> filters = buildSpec(
                 currentUser, null, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
         );
-        Pageable firstPage = PageRequest.of(0, Math.max(1, Math.min(limit, MAX_BOARD_COLUMN_SIZE)));
+        Pageable columnPage = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(limit, MAX_BOARD_COLUMN_SIZE)));
         List<TaskBoardResponse.Column> columns = new ArrayList<>();
         for (TaskStatus status : TaskStatus.values()) {
             if ((status == TaskStatus.DRAFT && currentUser.role() != UserRole.RECRUIT)
@@ -161,10 +162,10 @@ public class TaskService {
             Specification<Task> spec = filters
                     .and((root, cq, cb) -> cb.equal(root.get("status"), status))
                     .and(BOARD_ORDER);
-            Page<Task> page = taskRepository.findAll(spec, firstPage);
-            Map<UUID, Long> minutes = totalMinutes(page.getContent());
-            columns.add(new TaskBoardResponse.Column(status, page.getTotalElements(),
-                    page.getContent().stream().map(task -> toResponse(task, null, minutes)).toList()));
+            Page<Task> result = taskRepository.findAll(spec, columnPage);
+            Map<UUID, Long> minutes = totalMinutes(result.getContent());
+            columns.add(new TaskBoardResponse.Column(status, result.getTotalElements(),
+                    result.getContent().stream().map(task -> toResponse(task, null, minutes)).toList()));
         }
         return new TaskBoardResponse(columns);
     }

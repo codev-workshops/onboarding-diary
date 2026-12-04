@@ -27,6 +27,7 @@ const recruit: UserProfile = {
 };
 
 const manager: UserProfile = { ...recruit, id: 'u-mgr', name: 'Jordan Manager', role: 'MANAGER', managerId: null };
+const admin: UserProfile = { ...manager, id: 'u-admin', name: 'Ada Admin', role: 'ADMIN' };
 
 function task(id: string, title: string, status: TaskStatus, extra: Partial<TaskItem> = {}): TaskItem {
   return {
@@ -82,6 +83,9 @@ const recruitTasks = [
 const server = setupServer(
   http.get('/api/task-categories', () => HttpResponse.json([{ id: 'cat-1', code: 'TRAINING', name: 'Training' }])),
   http.get('/api/recruits', () => HttpResponse.json([])),
+  http.get('/api/departments', () =>
+    HttpResponse.json([{ id: 'dept-ops', code: 'OPS', name: 'Operations', active: true }]),
+  ),
   http.get('/api/tasks', () =>
     HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true }),
   ),
@@ -224,31 +228,42 @@ describe('Task Board (US-64)', () => {
     expect(patches).toHaveLength(0);
   });
 
-  it('is read-only for Managers and loads more cards per column', async () => {
+  it('is read-only for Managers and loads the next page of a column', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 3 }, (_, i) => task(`m-${i}`, `Task ${i}`, 'TODO', { assigneeName: 'Riley' }));
+    const many = Array.from({ length: 51 }, (_, i) => task(`m-${i}`, `Task ${i}`, 'TODO', { assigneeName: 'Riley' }));
     server.use(
       http.get('/api/tasks/board', ({ request }) => {
         const params = new URL(request.url).searchParams;
         boardRequests.push(params);
-        if (params.get('status') === 'TODO') {
-          return HttpResponse.json(boardOf(many, ['TODO']));
-        }
-        return HttpResponse.json(
-          boardOf(many.slice(0, 2), ['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED'], { TODO: 3 }),
-        );
+        const page = Number(params.get('page') ?? 0);
+        const statuses = params.get('status')
+          ? (params.get('status')!.split(',') as TaskStatus[])
+          : (['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED'] as TaskStatus[]);
+        return HttpResponse.json(boardOf(many.slice(page * 50, page * 50 + 50), statuses, { TODO: 51 }));
       }),
     );
     renderAt('/tasks/board', manager);
 
     const todo = await screen.findByRole('region', { name: 'To Do' });
     expect(screen.queryByRole('region', { name: 'Drafts' })).not.toBeInTheDocument();
-    expect(within(todo).getAllByText('Riley')).toHaveLength(2);
+    expect(within(todo).getAllByText('Riley')).toHaveLength(50);
     expect(screen.queryByRole('button', { name: /Task 0/ })).not.toBeInTheDocument();
 
     await user.click(within(todo).getByRole('button', { name: 'Load more (1)' }));
-    expect(await within(todo).findByText('Task 2')).toBeInTheDocument();
-    expect(lastBoardRequest()?.get('limit')).toBe('100');
+    expect(await within(todo).findByText('Task 50')).toBeInTheDocument();
+    expect(within(todo).getAllByText('Riley')).toHaveLength(51);
+    expect(within(todo).queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
+    expect(lastBoardRequest()?.get('page')).toBe('1');
+    expect(lastBoardRequest()?.get('limit')).toBe('50');
     expect(lastBoardRequest()?.get('status')).toBe('TODO');
+  });
+
+  it('lets Admins narrow the board to one department', async () => {
+    const user = userEvent.setup();
+    renderAt('/tasks/board', admin);
+    await screen.findByRole('region', { name: 'To Do' });
+    await user.click(screen.getByLabelText('Department'));
+    await user.click(await screen.findByRole('option', { name: /Operations/ }));
+    await waitFor(() => expect(lastBoardRequest()?.get('department_id')).toBe('dept-ops'));
   });
 });

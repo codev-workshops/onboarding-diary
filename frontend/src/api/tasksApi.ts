@@ -121,7 +121,7 @@ export interface TaskBoardColumn {
 }
 
 export async function getTaskBoard(
-  params: Omit<TaskListParams, 'page' | 'size'> & { limit?: number },
+  params: Omit<TaskListParams, 'size'> & { limit?: number },
 ): Promise<TaskBoardColumn[]> {
   const { limit, ...filters } = params;
   const { data } = await apiClient.get<{ columns: TaskBoardColumn[] }>('/api/tasks/board', {

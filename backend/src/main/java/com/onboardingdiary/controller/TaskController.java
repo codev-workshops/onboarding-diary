@@ -78,10 +78,11 @@ public class TaskController {
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "overdue", required = false) Boolean overdue,
-            @RequestParam(name = "limit", defaultValue = "50") int limit
+            @RequestParam(name = "limit", defaultValue = "50") int limit,
+            @RequestParam(name = "page", defaultValue = "0") int page
     ) {
         return taskService.board(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, limit
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, limit, page
         );
     }
 

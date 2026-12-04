@@ -74,7 +74,6 @@ interface TaskBoardPageProps {
 /** Task Board (US-64): Task Log filters grouped by status; Recruits drag, Managers and Admins read only. */
 export function TaskBoardPage({ filters, canDrag, showAssignee }: TaskBoardPageProps) {
   const [columns, setColumns] = useState<TaskBoardColumn[]>([]);
-  const [limits, setLimits] = useState<Partial<Record<TaskStatus, number>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -93,7 +92,6 @@ export function TaskBoardPage({ filters, canDrag, showAssignee }: TaskBoardPageP
     setLoading(true);
     try {
       setColumns(await getTaskBoard({ ...filters, limit: BOARD_PAGE_SIZE }));
-      setLimits({});
       setError(null);
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load the task board.'));
@@ -107,13 +105,22 @@ export function TaskBoardPage({ filters, canDrag, showAssignee }: TaskBoardPageP
     void load();
   }, [load]);
 
-  const loadMore = async (status: TaskStatus) => {
-    const limit = (limits[status] ?? BOARD_PAGE_SIZE) + BOARD_PAGE_SIZE;
+  const loadMore = async (column: TaskBoardColumn) => {
     try {
-      const [column] = await getTaskBoard({ ...filters, status: [status], limit });
-      if (column) {
-        setColumns((current) => current.map((c) => (c.status === status ? column : c)));
-        setLimits((current) => ({ ...current, [status]: limit }));
+      const [next] = await getTaskBoard({
+        ...filters,
+        status: [column.status],
+        limit: BOARD_PAGE_SIZE,
+        page: Math.floor(column.tasks.length / BOARD_PAGE_SIZE),
+      });
+      if (next) {
+        setColumns((current) =>
+          current.map((c) => {
+            if (c.status !== column.status) return c;
+            const seen = new Set(c.tasks.map((t) => t.id));
+            return { ...c, total: next.total, tasks: [...c.tasks, ...next.tasks.filter((t) => !seen.has(t.id))] };
+          }),
+        );
       }
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load more tasks.'));
@@ -199,7 +206,7 @@ export function TaskBoardPage({ filters, canDrag, showAssignee }: TaskBoardPageP
           column={column}
           canDrag={canDrag}
           showAssignee={showAssignee}
-          onLoadMore={() => void loadMore(column.status)}
+          onLoadMore={() => void loadMore(column)}
         />
       ))}
     </Box>
