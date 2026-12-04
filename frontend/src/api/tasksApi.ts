@@ -27,6 +27,11 @@ export interface TaskItem {
   updatedAt: string;
   /** Any comment ever, withdrawn ones included (detail responses only). */
   everCommented?: boolean | null;
+  dueDate: string | null;
+  estimateHours: number | null;
+  timeSpentMinutes: number;
+  /** Past its due date and not completed; computed by the server. */
+  overdue: boolean;
 }
 
 export interface TaskListParams {
@@ -38,6 +43,7 @@ export interface TaskListParams {
   assignee_id?: string;
   department_id?: string;
   q?: string;
+  overdue?: boolean;
   page?: number;
   size?: number;
 }
@@ -51,6 +57,8 @@ export interface CreateTaskPayload {
   initialStatus?: 'DRAFT' | 'TODO';
   /** Manager-assigned task: one of the Manager's recruits. */
   assigneeId?: string;
+  dueDate?: string;
+  estimateHours?: number;
 }
 
 /** A record on the other side of a task/issue link. */
@@ -76,6 +84,10 @@ export interface UpdateTaskPayload {
   categoryId?: string;
   priority?: TaskPriority;
   status?: TaskStatus;
+  dueDate?: string;
+  estimateHours?: number;
+  clearDueDate?: boolean;
+  clearEstimate?: boolean;
   version: number;
 }
 
@@ -89,6 +101,7 @@ function buildTaskQueryParams(params: TaskListParams): Record<string, string | n
   if (params.assignee_id) query.assignee_id = params.assignee_id;
   if (params.department_id) query.department_id = params.department_id;
   if (params.q?.trim()) query.q = params.q.trim();
+  if (params.overdue) query.overdue = 'true';
   if (params.page !== undefined) query.page = params.page;
   if (params.size !== undefined) query.size = params.size;
   return query;
