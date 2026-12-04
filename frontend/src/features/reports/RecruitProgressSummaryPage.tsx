@@ -338,8 +338,15 @@ export function RecruitProgressSummaryPage() {
             />
           </Stack>
 
-          {/* 3. Issues by Severity, Status & Resolution Time */}
-          <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} className="print-avoid-break">
+          {/* 3. Issues & Feedback Pie Charts (2x2 grid) */}
+          <Box
+            className="print-avoid-break"
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+              gap: 2,
+            }}
+          >
             <BreakdownPieChart
               title="Open Issues by Severity"
               slices={severitySlices}
@@ -359,10 +366,6 @@ export function RecruitProgressSummaryPage() {
               emptyText="No resolved issues."
               skipAnimation
             />
-          </Stack>
-
-          {/* 4. Feedback by Type */}
-          <Box className="print-avoid-break">
             <BreakdownPieChart
               title="Feedback by Type"
               slices={feedbackTypeSlices}
