@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert,
   AlertTitle,
   Box,
+  Button,
   Card,
   CardActionArea,
   CardContent,
   CircularProgress,
+  InputAdornment,
   LinearProgress,
   Link,
   MenuItem,
@@ -23,21 +25,25 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
 import { darken } from '@mui/material/styles';
 import { useAuth } from '../../auth/AuthContext';
 import { listDepartments, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
 import { ReferenceOption } from '../../components/ReferenceOption';
 import {
   getDashboard,
+  getDashboardTags,
   type DashboardRecentEntry,
   type DashboardSummary,
   type DashboardSystemCounters,
+  type TagCount,
 } from '../../api/dashboardApi';
 import { extractErrorMessage } from '../../api/client';
 import { displayLabel } from '../../api/types';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
 import { StatusChip } from '../../components/StatusChip';
 import { BreakdownPieChart, type BreakdownSlice } from './BreakdownPieChart';
+import { TagCloudCard } from './TagCloudCard';
 
 const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -169,7 +175,11 @@ export function DashboardPage() {
   const isViewer = user?.role === 'MANAGER' || isAdmin;
   const levelColors = useLevelColors();
 
+  const navigate = useNavigate();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [tagCloud, setTagCloud] = useState<TagCount[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchHint, setSearchHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
@@ -208,13 +218,18 @@ export function DashboardPage() {
       setLoading(true);
       setError(null);
     }
-    getDashboard({
+    const filterParams = {
       recruit_id: selectedRecruit?.id,
       department_id: isAdmin && departmentId ? departmentId : undefined,
-    })
-      .then((res) => {
+    };
+    Promise.all([
+      getDashboard(filterParams),
+      getDashboardTags(filterParams).catch(() => [] as TagCount[]),
+    ])
+      .then(([res, tags]) => {
         if (active) {
           setSummary(res);
+          setTagCloud(tags);
           setError(null);
           loadedFiltersRef.current = filtersKey;
         }
@@ -230,11 +245,54 @@ export function DashboardPage() {
     };
   }, [selectedRecruit, departmentId, isAdmin, location.key, refreshTick]);
 
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchHint('Enter at least 2 characters to search.');
+      return;
+    }
+    setSearchHint(null);
+    const params = new URLSearchParams();
+    params.set('q', trimmed);
+    if (selectedRecruit?.id) params.set('recruit_id', selectedRecruit.id);
+    if (isAdmin && departmentId) params.set('department_id', departmentId);
+    navigate(`/search?${params.toString()}`);
+  };
+
   return (
     <Box>
       <Typography variant="h5" component="h1" fontWeight={700} gutterBottom>
         Dashboard
       </Typography>
+
+      <Box component="form" onSubmit={handleSearchSubmit} sx={{ mb: 2 }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <TextField
+            size="small"
+            fullWidth
+            label="Search diary"
+            placeholder="Search tasks, issues, feedback, and notes..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              if (searchHint) setSearchHint(null);
+            }}
+            error={Boolean(searchHint)}
+            helperText={searchHint ?? undefined}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <Button type="submit" variant="contained" sx={{ whiteSpace: 'nowrap', alignSelf: 'flex-start' }}>
+            Search
+          </Button>
+        </Stack>
+      </Box>
 
       {isAdmin && summary?.system && <SystemCountersRow system={summary.system} />}
 
@@ -343,6 +401,12 @@ export function DashboardPage() {
                 emptyText="No open issues"
               />
             </Stack>
+
+            <TagCloudCard
+              tags={tagCloud}
+              recruitId={selectedRecruit?.id}
+              departmentId={isAdmin && departmentId ? departmentId : undefined}
+            />
 
             <Paper variant="outlined">
               <Typography variant="subtitle1" fontWeight={700} sx={{ px: 2, pt: 2 }}>

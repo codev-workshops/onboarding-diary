@@ -21,6 +21,7 @@ import com.onboardingdiary.dto.DashboardResponse.RecentEntry;
 import com.onboardingdiary.dto.DashboardResponse.SmtpWarning;
 import com.onboardingdiary.dto.DashboardResponse.SystemCounters;
 import com.onboardingdiary.dto.DashboardResponse.TaskSummary;
+import com.onboardingdiary.dto.TagCountDto;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
@@ -31,11 +32,13 @@ import com.onboardingdiary.security.AuthenticatedUser;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +56,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
     static final int RECENT_ENTRIES_LIMIT = 10;
+    static final int TAG_CLOUD_LIMIT = 30;
 
     private static final PageRequest RECENT_PAGE = PageRequest.of(
             0, RECENT_ENTRIES_LIMIT, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("createdAt"))
@@ -151,6 +155,57 @@ public class DashboardService {
         return new DashboardResponse(tasks, issues, feedback, notes, recentEntries, system);
     }
 
+    @Transactional(readOnly = true)
+    public List<TagCountDto> getTagCloud(AuthenticatedUser currentUser, UUID recruitId, UUID departmentId) {
+        UserRole role = currentUser.role();
+        if (role == UserRole.RECRUIT) {
+            recruitId = null;
+            departmentId = null;
+        } else if (role == UserRole.MANAGER) {
+            departmentId = null;
+            recruitLookupService.assertRecruitInScope(
+                    currentUser, recruitId, "You can only view the dashboard for recruits you manage."
+            );
+        } else if (role != UserRole.ADMIN) {
+            throw new ForbiddenException("FORBIDDEN", "You do not have access to the dashboard.");
+        }
+
+        Specification<Task> taskScope = scope(currentUser, recruitId, departmentId, TaskStatus.DRAFT, "assignee");
+        Specification<Issue> issueScope = scope(currentUser, recruitId, departmentId, IssueStatus.DRAFT, "owner");
+        Specification<AdditionalNote> noteScope = scope(currentUser, recruitId, departmentId, NoteStatus.PRIVATE, "owner");
+
+        Map<String, Long> totals = new HashMap<>();
+        accumulateTagCounts(Task.class, taskScope, totals);
+        accumulateTagCounts(Issue.class, issueScope, totals);
+        accumulateTagCounts(AdditionalNote.class, noteScope, totals);
+
+        return totals.entrySet().stream()
+                .sorted(Comparator.<Map.Entry<String, Long>>comparingLong(Map.Entry::getValue)
+                        .reversed()
+                        .thenComparing(Map.Entry::getKey))
+                .limit(TAG_CLOUD_LIMIT)
+                .map(e -> new TagCountDto(e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    private <T> void accumulateTagCounts(Class<T> entityClass, Specification<T> spec, Map<String, Long> totals) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
+        Root<T> root = cq.from(entityClass);
+        Join<T, String> tagJoin = root.join("tags");
+        Predicate predicate = spec.toPredicate(root, cq, cb);
+        cq.multiselect(tagJoin, cb.count(root));
+        if (predicate != null) {
+            cq.where(predicate);
+        }
+        cq.groupBy(tagJoin);
+        for (Object[] row : entityManager.createQuery(cq).getResultList()) {
+            String tag = (String) row[0];
+            long count = ((Number) row[1]).longValue();
+            totals.merge(tag, count, Long::sum);
+        }
+    }
+
     private SystemCounters systemCounters() {
         SmtpStatus smtp = smtpHealthMonitor.currentStatus();
         SmtpWarning warning = smtp != null && smtp.failed() ? new SmtpWarning(smtp.lastCheckedAt(), smtp.message()) : null;
@@ -173,7 +228,7 @@ public class DashboardService {
      * @param recruitAttribute the record's Recruit: {@code assignee} for tasks, {@code owner} otherwise.
      *                         Task drafts are private to their creator.
      */
-    private <T extends ScopedDiaryEntry> Specification<T> scope(
+    static <T extends ScopedDiaryEntry> Specification<T> scope(
             AuthenticatedUser currentUser,
             UUID recruitId,
             UUID departmentId,

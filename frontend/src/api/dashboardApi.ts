@@ -44,10 +44,23 @@ export interface DashboardSystemCounters {
   smtpWarning: { lastCheckedAt: string | null; reason: string | null } | null;
 }
 
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
 export async function getDashboard(params?: {
   recruit_id?: string;
   department_id?: string;
 }): Promise<DashboardSummary> {
   const res = await apiClient.get<DashboardSummary>('/api/dashboard', { params });
+  return res.data;
+}
+
+export async function getDashboardTags(params?: {
+  recruit_id?: string;
+  department_id?: string;
+}): Promise<TagCount[]> {
+  const res = await apiClient.get<TagCount[]>('/api/dashboard/tags', { params });
   return res.data;
 }
