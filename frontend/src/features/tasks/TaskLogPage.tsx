@@ -35,6 +35,7 @@ import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import { useAuth } from '../../auth/AuthContext';
 import {
   listDepartments,
+  listRecruits,
   listTaskCategories,
   type RecruitOption,
   type ReferenceItem,
@@ -173,6 +174,9 @@ export function TaskLogPage() {
   const [checklistOptions, setChecklistOptions] = useState<ChecklistRef[]>([]);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [urlAssigneeId, setUrlAssigneeId] = useState(
+    () => new URLSearchParams(location.search).get('assignee_id') ?? '',
+  );
   const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
   const [departmentId, setDepartmentId] = useState('');
   const [departments, setDepartments] = useState<ReferenceItem[]>([]);
@@ -219,6 +223,21 @@ export function TaskLogPage() {
     if (isAdmin) listDepartments(true).then(setDepartments).catch(() => setDepartments([]));
   }, [isAdmin]);
 
+  useEffect(() => {
+    if (!showRecruitColumn || !urlAssigneeId) return;
+    listRecruits()
+      .then((opts) => {
+        const match = opts.find((o) => o.id === urlAssigneeId);
+        if (match) setSelectedRecruit(match);
+      })
+      .catch(() => {
+        // Keep urlAssigneeId fallback
+      });
+  }, [showRecruitColumn, urlAssigneeId]);
+
+  const effectiveAssigneeId =
+    selectedRecruit?.id ?? (showRecruitColumn && urlAssigneeId ? urlAssigneeId : undefined);
+
   const loadTasks = useCallback(async () => {
     setLoading(true);
     setPageError(null);
@@ -231,7 +250,7 @@ export function TaskLogPage() {
         checklist_id: checklistId || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
-        assignee_id: selectedRecruit?.id,
+        assignee_id: effectiveAssigneeId,
         department_id: departmentId || undefined,
         overdue: due.length > 0 || undefined,
         tags: filterTags.length > 0 ? filterTags : undefined,
@@ -247,7 +266,7 @@ export function TaskLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, statuses, priorities, categoryId, checklistId, fromDate, toDate, selectedRecruit, departmentId, due, filterTags, tagMatch, page, size]);
+  }, [query, statuses, priorities, categoryId, checklistId, fromDate, toDate, effectiveAssigneeId, departmentId, due, filterTags, tagMatch, page, size]);
 
   useEffect(() => {
     if (!isBoard) void loadTasks();
@@ -261,7 +280,7 @@ export function TaskLogPage() {
     checklist_id: checklistId || undefined,
     from: fromDate || undefined,
     to: toDate || undefined,
-    assignee_id: selectedRecruit?.id,
+    assignee_id: effectiveAssigneeId,
     department_id: departmentId || undefined,
     overdue: due.length > 0 || undefined,
     tags: filterTags.length > 0 ? filterTags : undefined,
@@ -280,7 +299,7 @@ export function TaskLogPage() {
         checklist_id: checklistId || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
-        assignee_id: selectedRecruit?.id,
+        assignee_id: effectiveAssigneeId,
         department_id: departmentId || undefined,
         overdue: due.length > 0 || undefined,
         tags: filterTags.length > 0 ? filterTags : undefined,
@@ -454,6 +473,7 @@ export function TaskLogPage() {
               departmentId={departmentId || undefined}
               onChange={(val) => {
                 setSelectedRecruit(val);
+                setUrlAssigneeId('');
                 setPage(0);
               }}
             />
@@ -467,6 +487,7 @@ export function TaskLogPage() {
               onChange={(e) => {
                 setDepartmentId(e.target.value);
                 setSelectedRecruit(null);
+                setUrlAssigneeId('');
                 setPage(0);
               }}
               sx={{ width: 190 }}
