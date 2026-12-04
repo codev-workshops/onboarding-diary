@@ -394,7 +394,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
     - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
     - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
-14. **Global Search, Multi-Tag Filtering & Dashboard Tag Cloud:** Cross-entity keyword search, multi-tag filtering, and an interactive tag cloud on the Dashboard (sized by usage frequency, clicking a tag jumps straight to matching notes within the user's scope).
+14. **Global Search, Multi-Tag Filtering & Dashboard Tag Cloud:** Cross-entity keyword search, multi-tag filtering, and an interactive tag cloud on the Dashboard (sized by usage frequency, clicking a tag jumps straight to matching notes within the user's scope). *(Refined for V3 in Section 12.2.)*
 15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking. *(Refined for V3 in Section 12.1.)*
 16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution). *(Priority/severity pie charts refined in Section 11.18; trend charts remain backlog.)*
 
@@ -402,7 +402,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
 
-**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud, onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution).
+**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution).
 
 **V3 organizational provisions:**
 
@@ -439,7 +439,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
 - **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
-- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud, onboarding checklists (refined in Section 12.1), and dashboard trend charts (Section 8.D, now listed in Section 9).
+- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (Section 8.D, now listed in Section 9).
 - **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
@@ -1026,3 +1026,51 @@ Progress is computed per run from its current tasks:
 #### 12.1.11 Out of Scope
 
 Template versioning, checklist-level due dates, dependencies between rows, notifications on generation, re-running or backfilling checklists, and Recruit department moves.
+
+### 12.2 Global Search, Multi-Tag Filtering & Dashboard Tag Cloud (Refines Backlog D.14)
+
+#### 12.2.1 Tags on Tasks and Issues
+
+- Tasks and Issues gain `tags` with the Note rules (Section 3.6): up to 20 tags; each trimmed, non-empty, lowercase, max 30 characters, deduplicated. Feedback has no tags.
+- Tags are edited with the record's other details and follow its edit rules (Sections 3.3, 3.4, 11.20.2): on a Manager-assigned or checklist task, the creator (Manager) edits tags; the assignee does not. Tag changes are recorded in History (Section 11.20.5).
+- **Suggestions:** while typing a tag on a Task, Issue, or Note, the field suggests tags the user has already used on records they can edit (prefix match, up to 10). New tags can still be typed.
+- Task and Issue CSV exports add a `Tags` column (semicolon-separated), as Notes already do.
+
+#### 12.2.2 Multi-Tag Filtering
+
+- The Task Log, Board, Issue Log, and Notes list accept several tags in the **Tags** filter, with a **Match: Any / All** toggle (default **Any**). The V1 single `tag` filter on Notes becomes a one-tag case of this filter.
+- Tag filters combine with the page's other filters (AND).
+
+#### 12.2.3 Global Search
+
+- **Entry point:** a search bar on every Dashboard (Recruit, Manager, Admin). Submitting it opens **Search results** (`/search?q=`), which has its own search bar for refining or starting a new search.
+- **Coverage:** Task `title`, `description`, `tags`; Issue `title`, `description`, `resolution_notes`, `tags`; Feedback `subject`, `details`; Note `title`, `content`, `tags`. Comments are not searched.
+- **Matching:** at least 2 characters after trimming; case-insensitive *contains* match on each field; whitespace-separated words must all match somewhere in the record. Implemented with portable SQL (`LOWER(...) LIKE`), with no search engine or database-specific full-text index, so it works on H2, PostgreSQL, and MariaDB.
+- **Scope (Privacy Invariant, Section 2):** same as the list pages. Recruits find their own records, including drafts and private notes; Managers find published/shared records stamped with their `manager_id`; Admins find all published/shared records.
+- **Results page:** results grouped by type (Tasks, Issues, Feedback, Notes) with a count per type, a **Type** filter, and paging (20 per page per type, newest `date` first). Each row shows the title or subject, status, date, the Recruit (Managers/Admins), and its tags; clicking opens the record's detail page. Manager/Admin results also offer the Recruit filter (and Admin the Department filter).
+- **Empty / short query:** fewer than 2 characters shows a hint and runs no search; no matches shows *No results*.
+
+#### 12.2.4 Dashboard Tag Cloud
+
+- A **Tags** card on all three dashboards shows the **30 most used tags** across Tasks, Issues, and Notes visible to that dashboard, following the dashboard's filters (Recruit, Department, dates) and the Privacy Invariant.
+- Tag size reflects usage in **5 steps** (linear between the least and most used shown); ties break alphabetically. Each tag shows its count on hover and in its accessible label. No tags shows *No tags yet*.
+- **Clicking a tag** opens Search results filtered by that tag (all types, within the user's scope), where the Type filter narrows to Tasks, Issues, or Notes.
+
+#### 12.2.5 User Stories & Acceptance Criteria
+
+- **US-71 (Tags on Tasks & Issues):** As a Recruit, I tag my tasks and issues like notes. *AC:* Note tag rules; edit rights follow the record's detail edit rules; history and CSV include tags; suggestions from my existing tags.
+- **US-72 (Multi-Tag Filter):** I filter Tasks, Board, Issues, and Notes by several tags. *AC:* Any/All toggle (default Any); combines with other filters.
+- **US-73 (Global Search):** I search all my visible records from the Dashboard. *AC:* Minimum 2 characters; grouped, paged results with Type filter; results page has its own search bar; never returns records outside my scope (drafts/private only to their author).
+- **US-74 (Tag Cloud):** I see my most used tags on the Dashboard. *AC:* Top 30, 5 size steps, follows dashboard filters and scope; clicking a tag opens tag-filtered search results.
+
+#### 12.2.6 Logical REST API Additions
+
+- Task and Issue create/update DTOs gain `tags`; `GET /api/tags/suggest?prefix=` returns the caller's own tags.
+- `GET /api/tasks`, `/api/tasks/board`, `/api/issues`, `/api/notes` accept `tags=a,b&tag_match=ANY|ALL` (Notes keep `tag=` as an alias for one tag).
+- `GET /api/search?q=&type=&tags=&recruit_id=&department_id=&page=&size=` returns per-type counts and the requested page.
+- `GET /api/dashboard/tags?` (same filters as the dashboard) returns `[{tag, count}]`, top 30.
+- `400 SEARCH_QUERY_TOO_SHORT` when `q` is set but shorter than 2 characters after trimming.
+
+#### 12.2.7 Out of Scope
+
+Renaming or merging tags, an Admin tag catalog, saved searches, match highlighting inside text, searching comments, relevance ranking, and tags on Feedback.
