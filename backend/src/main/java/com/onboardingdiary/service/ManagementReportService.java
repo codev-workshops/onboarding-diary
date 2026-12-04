@@ -162,8 +162,8 @@ public class ManagementReportService {
         if (managerScopeId != null) {
             tePreds.add(cb.equal(teTask.get("manager").get("id"), managerScopeId));
         }
-        if (from != null) tePreds.add(cb.greaterThanOrEqualTo(teTask.get("entryDate"), from));
-        if (to != null) tePreds.add(cb.lessThanOrEqualTo(teTask.get("entryDate"), to));
+        if (from != null) tePreds.add(cb.greaterThanOrEqualTo(teRoot.get("entryDate"), from));
+        if (to != null) tePreds.add(cb.lessThanOrEqualTo(teRoot.get("entryDate"), to));
         timeQ.multiselect(teTask.get("assignee").get("id"), cb.coalesce(cb.sumAsLong(teRoot.get("minutes")), 0L))
                 .where(tePreds.toArray(Predicate[]::new))
                 .groupBy(teTask.get("assignee").get("id"));

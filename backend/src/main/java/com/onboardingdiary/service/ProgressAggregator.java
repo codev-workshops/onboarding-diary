@@ -247,10 +247,10 @@ public class ProgressAggregator {
             preds.add(cb.equal(task.get("manager").get("id"), managerScopeId));
         }
         if (from != null) {
-            preds.add(cb.greaterThanOrEqualTo(task.get("entryDate"), from));
+            preds.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));
         }
         if (to != null) {
-            preds.add(cb.lessThanOrEqualTo(task.get("entryDate"), to));
+            preds.add(cb.lessThanOrEqualTo(root.get("entryDate"), to));
         }
         cq.select(cb.coalesce(cb.sumAsLong(root.get("minutes")), 0L)).where(preds.toArray(Predicate[]::new));
         Long minutes = entityManager.createQuery(cq).getSingleResult();
