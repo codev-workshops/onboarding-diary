@@ -374,6 +374,8 @@ class AccountRecoveryIntegrationTest {
 
     @Test
     void smtpFailureRollsBackSignupAndNotifiesAdmins() throws Exception {
+        String admin = activeAs(email("smtpadmin"), UserRole.ADMIN);
+        assertThat(json(getAs("/api/dashboard", admin)).get("system").get("smtpWarning").isNull()).isTrue();
         GREEN_MAIL.stop();
         String email = email("nomail");
         postJson("/api/auth/signup", null, Map.of("name", "No Mail", "email", email, "password", PASSWORD))
@@ -387,8 +389,6 @@ class AccountRecoveryIntegrationTest {
                     assertThat(n.getDescription()).doesNotContain("mail-secret").doesNotContain(PASSWORD);
                 });
 
-        String admin = activeAs(email("smtpadmin"), UserRole.ADMIN);
-        assertThat(json(getAs("/api/dashboard", admin)).get("system").get("smtpWarning").isNull()).isTrue();
         healthMonitor.check();
         JsonNode warning = json(getAs("/api/dashboard", admin)).get("system").get("smtpWarning");
         assertThat(warning.hasNonNull("lastCheckedAt")).isTrue();
