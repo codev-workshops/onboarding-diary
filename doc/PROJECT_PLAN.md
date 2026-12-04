@@ -356,7 +356,7 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V2PLAT`, `DASH2` and `V2QA` are 
 
 ## 11. V3 Summary & Milestones
 
-V3 is **7 Epics** (**22 stories**, **83 points**) in the six phases of ARCHITECTURE Section 23.10. Each milestone leaves `rakhitha/main` releasable.
+V3 is **7 Epics** (**24 stories**, **88 points**) in the six phases of ARCHITECTURE Section 23.10. Each milestone leaves `rakhitha/main` releasable.
 
 | Milestone | Epics | Stories | Points | Exit Criteria |
 |---|---|---:|---:|---|
@@ -364,8 +364,8 @@ V3 is **7 Epics** (**22 stories**, **83 points**) in the six phases of ARCHITECT
 | **M12 — Search & Tag Cloud** | Epic 20 | 2 | 8 | Dashboard search bar, Search results page, Tags card |
 | **M13 — Onboarding Checklists** | Epic 21 | 5 | 24 | Checklist CRUD, Duplicate, AUTO and MANUAL generation, progress cards, Checklist filter |
 | **M14 — Analytics & Management Reports** | Epic 22, Epic 23 | 9 | 31 | Four dashboard charts + All categories page; four reports with preview/CSV; Progress Summary page with print-to-PDF |
-| **M15 — V3 Release** | Epic 24 | 2 | 7 | V3 E2E and database matrix green; docs and release notes |
-| **Total (V3)** | **7 Epics** | **22** | **83** | **V3 on `rakhitha/main`** |
+| **M15 — V3 Release** | Epic 24 | 4 | 12 | V3 E2E and database matrix green; new README with document guide, role-based User Guide, release notes |
+| **Total (V3)** | **7 Epics** | **24** | **88** | **V3 on `rakhitha/main`** |
 
 ```mermaid
 flowchart LR
@@ -447,13 +447,15 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V3DATA`, `V3CL`, `V3RPT` and `V3
 | **US-81** | **Open Blockers & High-Severity Issues:** As a Manager or Admin, I see open High/Critical issues and any open issue blocking a task. | 3 | — | **BE:** preview + `OPEN_RISKS` CSV, sort severity then oldest. **FE:** preview table. **Test:** inclusion rule, blocked-task list. |
 | **US-82** | **Feedback Themes Summary:** As a Manager or Admin, I see feedback types by start-month cohort and department. | 3 | V3DATA-02 | **BE:** preview + `FEEDBACK_THEMES` CSV, cohort from `recruit_since`. **FE:** preview table. **Test:** percentages, open/closed, cohort boundaries in business zone. |
 
-### Epic 24 — V3 Integration, Verification & Release (7 pts)
+### Epic 24 — V3 Integration, Verification, Docs & Release (12 pts)
 *Branch:* `feature/rakhitha/v3-release` · *Architecture:* Section 23.11
 
 | ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
 |---|---|---:|---|---|
 | **V3QA-01** | **Cross-Feature E2E & Regression:** checklist AUTO run → tasks → tags → search → charts → Progress Summary print; database matrix. | 5 | All V3 epics | **Test:** Playwright E2E per role, Liquibase `020`–`024` on H2/PostgreSQL/MariaDB, V1/V2 regression suite. |
-| **V3QA-02** | **V3 Docs & Release Notes:** README, user guide updates, `RELEASE_NOTES_V3.md`. | 2 | V3QA-01 | **Docs:** `doc/` updates. |
+| **V3QA-02** | **README & Document Guide:** As a new reader, the README (retitled *Onboarding Diary — Recruit Onboarding Tracker*) explains what the app does, separates features from the original brief (PDF) from the V2/V3 extensions, shows how to run and deploy it, and maps where to find every document. | 3 | V3QA-01 | **Docs:** `README.md` sections: overview; features — *Original brief* vs *Extensions (V2, V3)* tables; quick start (H2), configuration (env vars), PostgreSQL/MariaDB deployment, build/test commands, edge-proxy note; **Document guide** table linking REQUIREMENTS, ARCHITECTURE, UX + prototypes, PROJECT_PLAN, OPERATIONS, QA_REPORT, release notes, USER_GUIDE. |
+| **V3QA-03** | **User Guide:** As a Recruit, Manager or Admin, I have a guide for my role. | 3 | V3QA-01 | **Docs:** `doc/USER_GUIDE.md` with getting started (sign up, verify email, two-factor, password reset) then separate **Recruit**, **Manager** and **Admin** chapters covering every screen and journey in V1–V3 (tasks, board, checklists, search, dashboard charts, reports and PDF, user and reference-data admin); screenshots from the running app. |
+| **V3QA-04** | **V3 Release Notes:** As an operator, I know what changed and any upgrade notes. | 1 | V3QA-01 | **Docs:** `doc/RELEASE_NOTES_V3.md` (features, migrations `020`–`024`, backfill gaps, accepted browser-print differences). |
 
 ## 14. V3 Risk Register
 
