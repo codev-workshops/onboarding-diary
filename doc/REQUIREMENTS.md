@@ -388,7 +388,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
 ### D. Discovery, Analytics & Additional Reports *(Moved to V3 — not in V2 scope, except the priority/severity pie charts delivered in Section 11.18; see Section 9)*
-13. **Additional Management Reports (CSV; PDF only if layout requires it):**
+13. **Additional Management Reports (CSV; PDF only if layout requires it):** *(Refined for V3 in Section 12.4.)*
     - *(No PDF reports until a specific report requires formatting/layout that CSV cannot support)*
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
     - *Team / Manager Rollup* (one-row-per-recruit comparison across a manager's team)
@@ -402,7 +402,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
 
-**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution; refined in Section 12.3).
+**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07; both refined in Section 12.4), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution; refined in Section 12.3).
 
 **V3 organizational provisions:**
 
@@ -439,7 +439,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
 - **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
-- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (refined in Section 12.3) (Section 8.D, now listed in Section 9).
+- **V3 (beyond V2):** Additional management reports and PDF report output (refined in Section 12.4), global search / multi-tag filtering / tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (refined in Section 12.3) (Section 8.D, now listed in Section 9).
 - **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
@@ -1131,3 +1131,69 @@ Adds trend and distribution charts to all three dashboards, below the priority/s
 #### 12.3.9 Out of Scope
 
 Hours trends (estimated vs logged), overdue trends over time, burndown, drill-down from a chart to its records, custom charts, and chart CSV export.
+
+### 12.4 Additional Management Reports (Refines Backlog D.13)
+
+#### 12.4.1 Common Rules
+
+- **Reports page:** the Report Type picker (Section 5) gains four reports: **Recruit Progress Summary**, **Team / Manager Rollup**, **Open Blockers & High-Severity Issues**, and **Feedback Themes Summary**. Each shows an on-screen table preview and downloads as CSV (V1 CSV rules, US-28). The Recruit Progress Summary also has a graphical page with PDF export (Section 12.4.2).
+- **Who:** Managers report on their assigned recruits; Admins on any recruit, with Department and Manager filters. Recruits get only the Recruit Progress Summary, for themselves.
+- **Date range:** records whose `date` falls in the range; the default is all time. *Current-state* figures (open, blocked, overdue) are as of now.
+- **Privacy Invariant (Section 2):** drafts and private notes are never included, including in a Recruit's own reports.
+- **ADR-07:** the Recruit Progress Summary is the first report whose layout CSV cannot carry, so it is the only PDF report. All other reports stay CSV-only.
+
+#### 12.4.2 Recruit Progress Summary
+
+- **One recruit per report** (Recruit: self; Manager/Admin: pick a recruit).
+- **Graphical page** (`/reports/recruit-progress/:recruitId?date_from=&date_to=`), opened from the Reports page or a recruit's name on the Team Rollup:
+  1. **Header:** recruit, department, Manager, start date (when they became a Recruit), date range, and generated-at time.
+  2. **Summary tiles:** task completion % (`COMPLETED` / published), Blocked, Overdue, estimated hours, logged hours.
+  3. **Tasks by category** (bars) and **Tasks by priority** (pie, Section 11.18 styling).
+  4. **Issues by severity** (pie) and **by status**, plus **average days to resolve**.
+  5. **Feedback by type** (Positive / Suggestion / Concern).
+  6. **Checklist progress** (Section 12.1.7), one row per connected checklist.
+- **Export PDF** produces the same layout and content as the page (A4 portrait, page breaks between sections, header repeated on each page, charts as vector graphics with their numbers printed beside them). File name: `progress-<recruit-name>-<yyyy-mm-dd>.pdf`.
+- **CSV** contains the same figures as labelled sections in one file (`section`, `label`, `value` columns).
+
+#### 12.4.3 Team / Manager Rollup
+
+- One row per recruit in scope: Recruit, Department, Manager, Start date, Tasks (published, completed, completion %, blocked, overdue), Estimated h, Logged h, Open High/Critical issues, Feedback (Positive / Suggestion / Concern), and Last activity date (latest `date` across the recruit's visible records).
+- Sorted by Manager, then recruit name. Clicking a recruit in the preview opens their Progress Summary page.
+
+#### 12.4.4 Open Blockers & High-Severity Issues
+
+- One row per **open** (`OPEN` / `IN_PROGRESS`) issue that is `HIGH` or `CRITICAL`, **or** is linked to a `BLOCKED` task: Recruit, Manager, Issue title, Severity, Status, Days open (today − publish date, business time zone), and Blocked tasks (count and titles).
+- Sorted by severity (Critical first), then days open (oldest first). The date range filters by issue `date`; the default all time keeps every open issue.
+
+#### 12.4.5 Feedback Themes Summary
+
+- **Cohort** = recruits grouped by **start month** (the month, in the business time zone, they became a Recruit), split by department.
+- One row per cohort and department: Cohort, Department, Recruits, Positive / Suggestion / Concern counts and % of the row total, Open (`SUBMITTED`) and Closed (`CLOSED`).
+
+#### 12.4.6 Data
+
+- Users gain `recruit_since` (set when an Admin first gives the user the `RECRUIT` role; backfilled from the activation history where available, otherwise the account's signup date). It drives *Start date* and cohorts.
+
+#### 12.4.7 User Stories & Acceptance Criteria
+
+- **US-79 (Recruit Progress Summary):** As a Recruit, Manager, or Admin, I view one recruit's progress on a graphical page and export it as PDF or CSV. *AC:* Sections as listed; PDF matches the page layout and content; CSV has the same figures; scope and Privacy Invariant enforced.
+- **US-80 (Team / Manager Rollup):** As a Manager or Admin, I compare my recruits in one table. *AC:* One row per recruit; CSV download; opens the recruit's Progress Summary.
+- **US-81 (Open Blockers & High-Severity Issues):** As a Manager or Admin, I see open risks across my recruits. *AC:* Open High/Critical or blocking issues only; sorted by severity then age; blocked tasks listed.
+- **US-82 (Feedback Themes Summary):** As a Manager or Admin, I see feedback themes by cohort. *AC:* Start-month cohorts by department; counts and percentages; open vs closed.
+
+#### 12.4.8 Logical REST API Additions
+
+- `GET /api/reports/recruit-progress/{recruitId}?date_from=&date_to=` returns the page's data; `GET /api/reports/export?type=RECRUIT_PROGRESS|TEAM_ROLLUP|OPEN_RISKS|FEEDBACK_THEMES&format=CSV&...` extends the V1 export endpoint (`format=PDF` only for `RECRUIT_PROGRESS`).
+- `GET /api/reports/{team-rollup|open-risks|feedback-themes}?` returns preview rows with the same filters (`recruit_id`, `manager_id`, `department_id`, dates).
+
+#### 12.4.9 Open Decision — PDF Generation
+
+| Option | How | Trade-off |
+|---|---|---|
+| **A. Browser print (proposed)** | The page has a print stylesheet; **Export PDF** opens the browser's print dialog with *Save as PDF* preselected where supported. | Identical layout with no extra server code or libraries; the user completes the save in the print dialog, and output varies slightly by browser. |
+| **B. Client-side PDF library** | The page's sections are rendered to a PDF file in the browser (for example `@react-pdf/renderer`). | One-click download; a second layout must be maintained to match the page. |
+| **C. Server-side PDF** | The backend renders an HTML template to PDF (for example OpenHTMLtoPDF) with server-drawn charts. | Consistent files and usable by future scheduled reports; most code, and charts are drawn twice. |
+
+#### 12.4.10 Out of Scope
+
+PDF for the other three reports, scheduled or emailed reports, custom report builders, and charts inside CSV output.
