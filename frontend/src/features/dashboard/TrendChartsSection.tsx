@@ -17,6 +17,7 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
+  Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
@@ -56,6 +57,51 @@ function saveGranularity(key: string, value: PeriodGranularity) {
 
 function periodAxisLabel(label: string, partial: boolean) {
   return partial ? `${label}*` : label;
+}
+
+const MAX_BUCKETS: Record<PeriodGranularity, { limit: number; unit: string }> = {
+  DAY: { limit: 92, unit: 'days' },
+  WEEK: { limit: 104, unit: 'weeks' },
+  MONTH: { limit: 60, unit: 'months' },
+};
+
+function getDisabledGranularities(
+  range: TrendRangeMode,
+  dateFrom: string,
+  dateTo: string,
+): Partial<Record<PeriodGranularity, string>> {
+  const disabled: Partial<Record<PeriodGranularity, string>> = {};
+  if (range === 'LAST_12_MONTHS') {
+    disabled.DAY = 'Day view requires 92 days or fewer — narrow the date range.';
+    return disabled;
+  }
+  if (range === 'CUSTOM' && dateFrom && dateTo && dateFrom <= dateTo) {
+    const start = new Date(`${dateFrom}T00:00:00Z`);
+    const end = new Date(`${dateTo}T00:00:00Z`);
+    const days = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    if (days > MAX_BUCKETS.DAY.limit) {
+      disabled.DAY = 'Day view requires 92 days or fewer — narrow the date range.';
+    }
+    const weeks = Math.ceil(days / 7) + 1;
+    if (weeks > MAX_BUCKETS.WEEK.limit) {
+      disabled.WEEK = 'Week view requires 104 weeks or fewer — narrow the date range.';
+    }
+    const months =
+      (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + (end.getUTCMonth() - start.getUTCMonth()) + 1;
+    if (months > MAX_BUCKETS.MONTH.limit) {
+      disabled.MONTH = 'Month view requires 60 months or fewer — narrow the date range.';
+    }
+  }
+  return disabled;
+}
+
+function resolveAvailableGranularity(
+  preferred: PeriodGranularity,
+  disabled: Partial<Record<PeriodGranularity, string>>,
+): PeriodGranularity {
+  if (!disabled[preferred]) return preferred;
+  const fallbackOrder: PeriodGranularity[] = ['WEEK', 'MONTH', 'DAY'];
+  return fallbackOrder.find((g) => !disabled[g]) ?? preferred;
 }
 
 function useTrendData({
@@ -155,8 +201,12 @@ export function TrendChartsSection({
     setIssueGranularity(readSavedGranularity(issueStorageKey));
   }, [velocityStorageKey, issueStorageKey]);
 
+  const disabledGranularities = getDisabledGranularities(range, dateFrom, dateTo);
+  const effectiveVelocityGranularity = resolveAvailableGranularity(velocityGranularity, disabledGranularities);
+  const effectiveIssueGranularity = resolveAvailableGranularity(issueGranularity, disabledGranularities);
+
   const velocity = useTrendData({
-    granularity: velocityGranularity,
+    granularity: effectiveVelocityGranularity,
     range,
     dateFrom,
     dateTo,
@@ -165,7 +215,7 @@ export function TrendChartsSection({
   });
 
   const issueTrend = useTrendData({
-    granularity: issueGranularity,
+    granularity: effectiveIssueGranularity,
     range,
     dateFrom,
     dateTo,
@@ -253,20 +303,27 @@ export function TrendChartsSection({
                 <ToggleButtonGroup
                   size="small"
                   exclusive
-                  value={velocityGranularity}
+                  value={effectiveVelocityGranularity}
                   onChange={(_, next: PeriodGranularity | null) => {
-                    if (next) {
+                    if (next && !disabledGranularities[next]) {
                       setVelocityGranularity(next);
                       saveGranularity(velocityStorageKey, next);
                     }
                   }}
                   aria-label="Task completion velocity granularity"
                 >
-                  {GRANULARITY_LABELS.map((g) => (
-                    <ToggleButton key={g.value} value={g.value}>
-                      {g.label}
-                    </ToggleButton>
-                  ))}
+                  {GRANULARITY_LABELS.map((g) => {
+                    const hint = disabledGranularities[g.value];
+                    return (
+                      <Tooltip key={g.value} title={hint ?? ''}>
+                        <span>
+                          <ToggleButton value={g.value} disabled={Boolean(hint)}>
+                            {g.label}
+                          </ToggleButton>
+                        </span>
+                      </Tooltip>
+                    );
+                  })}
                 </ToggleButtonGroup>
                 <Button
                   size="small"
@@ -367,20 +424,27 @@ export function TrendChartsSection({
                 <ToggleButtonGroup
                   size="small"
                   exclusive
-                  value={issueGranularity}
+                  value={effectiveIssueGranularity}
                   onChange={(_, next: PeriodGranularity | null) => {
-                    if (next) {
+                    if (next && !disabledGranularities[next]) {
                       setIssueGranularity(next);
                       saveGranularity(issueStorageKey, next);
                     }
                   }}
                   aria-label="Issue trend granularity"
                 >
-                  {GRANULARITY_LABELS.map((g) => (
-                    <ToggleButton key={g.value} value={g.value}>
-                      {g.label}
-                    </ToggleButton>
-                  ))}
+                  {GRANULARITY_LABELS.map((g) => {
+                    const hint = disabledGranularities[g.value];
+                    return (
+                      <Tooltip key={g.value} title={hint ?? ''}>
+                        <span>
+                          <ToggleButton value={g.value} disabled={Boolean(hint)}>
+                            {g.label}
+                          </ToggleButton>
+                        </span>
+                      </Tooltip>
+                    );
+                  })}
                 </ToggleButtonGroup>
                 <Button
                   size="small"
