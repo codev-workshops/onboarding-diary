@@ -6,12 +6,14 @@ import com.onboardingdiary.domain.ChecklistRun;
 import com.onboardingdiary.domain.Task;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.domain.TimeEntry;
+import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.ChecklistDtos.ChecklistProgressDto;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.repository.ChecklistRepository;
 import com.onboardingdiary.repository.ChecklistRunRepository;
+import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
@@ -39,7 +41,7 @@ public class ChecklistProgressService {
     private final ChecklistRepository checklistRepository;
     private final ChecklistRunRepository checklistRunRepository;
     private final ChecklistPermissionPolicy permissionPolicy;
-    private final RecruitLookupService recruitLookupService;
+    private final UserRepository userRepository;
     private final EntityManager entityManager;
     private final BusinessTime businessTime;
 
@@ -50,9 +52,17 @@ public class ChecklistProgressService {
                 throw new ForbiddenException("FORBIDDEN", "Recruits can only view their own checklist progress.");
             }
         } else if (currentUser.role() == UserRole.MANAGER) {
-            recruitLookupService.assertRecruitInScope(
-                    currentUser, recruitId, "You can only view checklist progress for recruits you manage."
-            );
+            User recruit = userRepository.findWithRelationsById(recruitId)
+                    .orElseThrow(() -> new ForbiddenException(
+                            "RECRUIT_NOT_IN_SCOPE", "You can only view checklist progress for recruits you manage."
+                    ));
+            if (recruit.getRole() != UserRole.RECRUIT
+                    || recruit.getManager() == null
+                    || !recruit.getManager().getId().equals(currentUser.id())) {
+                throw new ForbiddenException(
+                        "RECRUIT_NOT_IN_SCOPE", "You can only view checklist progress for recruits you manage."
+                );
+            }
         } else if (currentUser.role() != UserRole.ADMIN) {
             throw new ForbiddenException("FORBIDDEN", "You do not have access to checklist progress.");
         }
@@ -68,6 +78,12 @@ public class ChecklistProgressService {
         permissionPolicy.assertCanAccessChecklist(currentUser, checklist);
 
         List<ChecklistRun> runs = checklistRunRepository.findByChecklistIdOrderByGeneratedAtDesc(checklistId);
+        if (currentUser.role() == UserRole.MANAGER) {
+            runs = runs.stream()
+                    .filter(r -> r.getRecruit().getManager() != null
+                            && r.getRecruit().getManager().getId().equals(currentUser.id()))
+                    .toList();
+        }
         return computeProgressForRuns(runs);
     }
 
