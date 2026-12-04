@@ -3,7 +3,8 @@
 **Status:** Approved (Finalized for Architecture & UX)  
 **Source Brief:** [`doc/reference/Onboarding_Diary_App_Requirements.pdf`](./reference/Onboarding_Diary_App_Requirements.pdf)  
 **Scope Precedence:** Where any elaboration conflicts with the original PDF brief, **the PDF brief takes precedence**. V1 stays tightly aligned to the PDF brief, adding only essential operational controls (such as draft privacy, password change, and safe role activation). Broader enhancements are captured in the **V2 / Step 3 Extension Backlog**.  
-**V2 Refinement:** Section 11 holds the approved V2 specifications; unplanned items are deferred to V3 (Section 9).
+**V2 Refinement:** Section 11 holds the approved V2 specifications.  
+**V3 Refinement:** Section 12 holds the approved V3 specifications (not yet scheduled for development). Everything else not refined and approved is **not in scope** (Section 9).
 
 ---
 
@@ -45,10 +46,10 @@ The **Onboarding Diary Application** is a responsive web application enabling ne
   - When disabling a Manager who has active recruits or non-closed records, the Admin selects an **active replacement Manager** in the same department; the system atomically reassigns all active recruits and moves all non-closed published/shared Tasks, Issues, Feedback, and Notes to the replacement Manager, then disables the account.
   - Attempting to disable a Manager while active recruits or non-closed records remain without providing a valid active replacement Manager (or when no other active Manager exists in that department) is rejected with `409 Conflict`.
   - Already closed/completed records (`COMPLETED` Tasks, `RESOLVED` Issues, `CLOSED` Feedback, `CLOSED` Notes) and disabled recruits' historical records remain anchored to the disabled Manager for audit history.
-- **Record-Level Department & Manager Stamping (V3 / Future Design Provision):**
+- **Record-Level Department & Manager Stamping (Future Design Provision):**
   - While a Task, Issue, or Feedback is in `DRAFT`, or an Additional Note is `PRIVATE`, its `manager_id` is `NULL` (and it is completely invisible outside the recruit).
   - The moment a Task, Issue, or Feedback leaves `DRAFT`, or an Additional Note transitions to `SHARED_WITH_MANAGER`, the system stamps the recruit's current `department_id` and `manager_id` onto that record.
-  - **Design justification:** In any real organization, recruits and managers eventually move across departments or teams. Although voluntary cross-department transfers and manager moves are **out of scope for V1 and V2 (V3 / Future)**, stamping `department_id` and `manager_id` on published/shared records now ensures that historical ownership and reporting stay intact (including during V1 manager disablement) and makes future transfer workflows straightforward rather than requiring a breaking redesign.
+  - **Design justification:** In any real organization, recruits and managers eventually move across departments or teams. Although voluntary cross-department transfers and manager moves are **not in scope (possible future, Section 9)**, stamping `department_id` and `manager_id` on published/shared records now ensures that historical ownership and reporting stay intact (including during V1 manager disablement) and makes future transfer workflows straightforward rather than requiring a breaking redesign.
 
 ### 2.4 Role-Permission Matrix (V1)
 
@@ -387,7 +388,7 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 11. ~~**Task Hierarchies:** Super-tasks / onboarding projects with nested sub-tasks.~~ *(Removed from V2 — Section 11.20.)*
 12. **Kanban / Jira-Style Task Board:** Drag-and-drop status board for Recruits (read-only board view for Managers).
 
-### D. Discovery, Analytics & Additional Reports *(Moved to V3 — not in V2 scope, except the priority/severity pie charts delivered in Section 11.18; see Section 9)*
+### D. Discovery, Analytics & Additional Reports *(V3 — refined and approved in Section 12; the priority/severity pie charts were delivered in V2, Section 11.18)*
 13. **Additional Management Reports (CSV; PDF only if layout requires it):** *(Refined for V3 in Section 12.4.)*
     - *(No PDF reports until a specific report requires formatting/layout that CSV cannot support)*
     - *Recruit Progress Summary* (per-recruit completion %, category/priority breakdown, issue & feedback metrics)
@@ -400,13 +401,13 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
 
 ---
 
-## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
+## 9. V3 Scope & Not-in-Scope (Possible Future) Items
 
-**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07; both refined in Section 12.4), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution; refined in Section 12.3).
+**V3 scope (moved from Section 8.D; approved in Section 12, not yet scheduled for development):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07; both refined in Section 12.4), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution; refined in Section 12.3).
 
-**V3 organizational provisions:**
+**Not in scope for now (possible future):**
 
-These organizational workflows are intentionally **not** in V1 or V2 scope, but V1's data model (record-level `department_id` & `manager_id` stamping on publish/share, and `task_categories.department_id`) is explicitly designed to support them cleanly when needed:
+These organizational workflows are not refined or approved and are **not in scope** for V1, V2, or V3. They may be considered in the future; V1's data model (record-level `department_id` & `manager_id` stamping on publish/share, and `task_categories.department_id`) is explicitly designed to support them cleanly when needed:
 
 - **Recruit Department Transfers:** Moving a recruit to a new department while keeping historical published/shared records anchored to their original department and manager.
 - **Per-Record "Transfer to New Manager":** Selective Admin action to transfer an individual published/shared record to a recruit's new manager when relevant.
@@ -436,12 +437,12 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 | 12 | **Record-level `department_id` & `manager_id` stamping on publish/share** | Not specified in PDF | Preserves accurate historical ownership during V1 manager disablement/reassignment and establishes a non-breaking data-model provision for V3 org transfers. |
 | 13 | **Recruit self-export on CSV Reports** | PDF specifies Reports + *"Managers can generate reports for recruits they oversee"* | Lets recruits export their own onboarding diary while keeping Managers scoped to assigned recruits and Admins scoped to all non-private data. |
 
-### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
+### 10.2 V2 Extensions, V3 Scope & Not-in-Scope Items
 
 - **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
-- **V3 (beyond V2):** Additional management reports and PDF report output (refined in Section 12.4), global search / multi-tag filtering / tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (refined in Section 12.3) (Section 8.D, now listed in Section 9).
+- **V3 (approved, Section 12):** Onboarding checklists (12.1), global search / multi-tag filtering / tag cloud (12.2), dashboard analytics charts (12.3), and additional management reports with the Recruit Progress Summary PDF (12.4).
 - **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
-- **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
+- **Not in scope for now (possible future, Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
 ---
 
@@ -928,7 +929,7 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 
 ## 12. V3 Refined Specifications
 
-**Status:** Refined, **not planned or approved for development**. These items refine Section 8.D / Section 9 backlog entries for a future V3; V2 behavior is unchanged.
+**Status:** **Approved V3 requirements**, not yet scheduled for development (development starts only when explicitly triggered). These items refine Section 8.D; V2 behavior is unchanged. Anything not specified here or in Section 11 is not in scope (Section 9).
 
 ### 12.1 Onboarding Checklists (Refines Backlog D.15)
 
