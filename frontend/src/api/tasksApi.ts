@@ -114,6 +114,22 @@ export async function listTasks(params: TaskListParams): Promise<PageResponse<Ta
   return data;
 }
 
+export interface TaskBoardColumn {
+  status: TaskStatus;
+  total: number;
+  tasks: TaskItem[];
+}
+
+export async function getTaskBoard(
+  params: Omit<TaskListParams, 'page' | 'size'> & { limit?: number },
+): Promise<TaskBoardColumn[]> {
+  const { limit, ...filters } = params;
+  const { data } = await apiClient.get<{ columns: TaskBoardColumn[] }>('/api/tasks/board', {
+    params: { ...buildTaskQueryParams(filters), ...(limit ? { limit } : {}) },
+  });
+  return data.columns;
+}
+
 export async function getTask(id: string): Promise<TaskItem> {
   const { data } = await apiClient.get<TaskItem>(`/api/tasks/${id}`);
   return data;

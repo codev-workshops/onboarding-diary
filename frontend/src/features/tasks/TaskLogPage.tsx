@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -23,11 +23,15 @@ import {
   TableHead,
   TableRow,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import AddIcon from '@mui/icons-material/Add';
+import ViewListIcon from '@mui/icons-material/ViewList';
+import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import { useAuth } from '../../auth/AuthContext';
 import {
   listTaskCategories,
@@ -48,6 +52,7 @@ import { MultiToggleFilter } from '../../components/MultiToggleFilter';
 import { formatMinutes } from '../../api/timeEntriesApi';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
+import { TaskBoardPage } from './board/TaskBoardPage';
 
 const ALL_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'DRAFT', label: 'Draft' },
@@ -130,6 +135,10 @@ export function TaskLogPage() {
   const isRecruit = user?.role === 'RECRUIT';
   const isManager = user?.role === 'MANAGER';
   const showRecruitColumn = !isRecruit;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isBoard = location.pathname.replace(/\/+$/, '').endsWith('/tasks/board');
+  const [boardRefresh, setBoardRefresh] = useState(0);
 
   const statusOptions = isRecruit
     ? ALL_STATUS_OPTIONS
@@ -213,8 +222,19 @@ export function TaskLogPage() {
   }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, due, page, size]);
 
   useEffect(() => {
-    void loadTasks();
-  }, [loadTasks]);
+    if (!isBoard) void loadTasks();
+  }, [loadTasks, isBoard]);
+
+  const filters = {
+    q: query,
+    status: statuses,
+    priority: priorities,
+    category_id: categoryId || undefined,
+    from: fromDate || undefined,
+    to: toDate || undefined,
+    assignee_id: selectedRecruit?.id,
+    overdue: due.length > 0 || undefined,
+  };
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -308,7 +328,11 @@ export function TaskLogPage() {
       });
       setCreateOpen(false);
       setPage(0);
-      await loadTasks();
+      if (isBoard) {
+        setBoardRefresh((n) => n + 1);
+      } else {
+        await loadTasks();
+      }
     } catch (err) {
       setCreateError(extractErrorMessage(err, 'Failed to create task.'));
     } finally {
@@ -327,7 +351,7 @@ export function TaskLogPage() {
       >
         <Box>
           <Typography variant="h5" fontWeight={700}>
-            Task Log
+            {isBoard ? 'Task Board' : 'Task Log'}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {isRecruit
@@ -336,6 +360,22 @@ export function TaskLogPage() {
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={isBoard ? 'board' : 'list'}
+            onChange={(_, next: 'list' | 'board' | null) => {
+              if (next) navigate(next === 'board' ? '/tasks/board' : '/tasks');
+            }}
+            aria-label="Task view"
+          >
+            <ToggleButton value="list" aria-label="List view">
+              <ViewListIcon fontSize="small" />
+            </ToggleButton>
+            <ToggleButton value="board" aria-label="Board view">
+              <ViewKanbanIcon fontSize="small" />
+            </ToggleButton>
+          </ToggleButtonGroup>
           <Button
             variant="outlined"
             startIcon={<DownloadIcon />}
@@ -453,105 +493,114 @@ export function TaskLogPage() {
         </Alert>
       )}
 
-      <Paper>
-        <TableContainer>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Date</TableCell>
-                {showRecruitColumn && <TableCell>Recruit</TableCell>}
-                <TableCell>Created by</TableCell>
-                <TableCell>Title</TableCell>
-                <TableCell>Category</TableCell>
-                <TableCell>Priority</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Due</TableCell>
-                <TableCell>Time</TableCell>
-                <TableCell>Description</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {loading && tasks.length === 0 ? (
+      {isBoard ? (
+        <TaskBoardPage
+          key={boardRefresh}
+          filters={filters}
+          canDrag={isRecruit}
+          showAssignee={showRecruitColumn}
+        />
+      ) : (
+        <Paper>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={showRecruitColumn ? 10 : 9} align="center" sx={{ py: 4 }}>
-                    Loading tasks...
-                  </TableCell>
+                  <TableCell>Date</TableCell>
+                  {showRecruitColumn && <TableCell>Recruit</TableCell>}
+                  <TableCell>Created by</TableCell>
+                  <TableCell>Title</TableCell>
+                  <TableCell>Category</TableCell>
+                  <TableCell>Priority</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Due</TableCell>
+                  <TableCell>Time</TableCell>
+                  <TableCell>Description</TableCell>
                 </TableRow>
-              ) : tasks.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={showRecruitColumn ? 10 : 9} align="center" sx={{ py: 4 }}>
-                    No tasks match the selected filters.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                tasks.map((task) => (
-                  <TableRow key={task.id} hover>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.entryDate}</TableCell>
-                    {showRecruitColumn && (
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.assigneeName}</TableCell>
-                    )}
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {task.creatorId !== task.assigneeId ? task.creatorName : ''}
-                    </TableCell>
-                    <TableCell>
-                      <Link
-                        component={RouterLink}
-                        to={`/tasks/${task.id}`}
-                        underline="hover"
-                        fontWeight={600}
-                      >
-                        {task.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.categoryName}</TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={formatTaskPriority(task.priority)}
-                        color={taskPriorityColor(task.priority)}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={formatTaskStatus(task.status)}
-                        color={taskStatusColor(task.status)}
-                      />
-                    </TableCell>
-                    <TableCell
-                      sx={{ whiteSpace: 'nowrap', color: task.overdue ? 'error.main' : undefined }}
-                      title={task.overdue ? 'Overdue' : undefined}
-                    >
-                      {task.dueDate ?? ''}
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {task.timeSpentMinutes > 0 ? formatMinutes(task.timeSpentMinutes) : ''}
-                    </TableCell>
-                    <TableCell sx={{ maxWidth: 280 }}>
-                      <Tooltip title={task.description} arrow placement="top-start">
-                        <Typography variant="body2" noWrap>
-                          {task.description}
-                        </Typography>
-                      </Tooltip>
+              </TableHead>
+              <TableBody>
+                {loading && tasks.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={showRecruitColumn ? 10 : 9} align="center" sx={{ py: 4 }}>
+                      Loading tasks...
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-        <TablePaginationBar
-          page={page}
-          size={size}
-          totalElements={totalElements}
-          totalPages={totalPages}
-          onPageChange={setPage}
-          onSizeChange={(nextSize) => {
-            setSize(nextSize);
-            setPage(0);
-          }}
-        />
-      </Paper>
+                ) : tasks.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={showRecruitColumn ? 10 : 9} align="center" sx={{ py: 4 }}>
+                      No tasks match the selected filters.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  tasks.map((task) => (
+                    <TableRow key={task.id} hover>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.entryDate}</TableCell>
+                      {showRecruitColumn && (
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.assigneeName}</TableCell>
+                      )}
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {task.creatorId !== task.assigneeId ? task.creatorName : ''}
+                      </TableCell>
+                      <TableCell>
+                        <Link
+                          component={RouterLink}
+                          to={`/tasks/${task.id}`}
+                          underline="hover"
+                          fontWeight={600}
+                        >
+                          {task.title}
+                        </Link>
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{task.categoryName}</TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={formatTaskPriority(task.priority)}
+                          color={taskPriorityColor(task.priority)}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={formatTaskStatus(task.status)}
+                          color={taskStatusColor(task.status)}
+                        />
+                      </TableCell>
+                      <TableCell
+                        sx={{ whiteSpace: 'nowrap', color: task.overdue ? 'error.main' : undefined }}
+                        title={task.overdue ? 'Overdue' : undefined}
+                      >
+                        {task.dueDate ?? ''}
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {task.timeSpentMinutes > 0 ? formatMinutes(task.timeSpentMinutes) : ''}
+                      </TableCell>
+                      <TableCell sx={{ maxWidth: 280 }}>
+                        <Tooltip title={task.description} arrow placement="top-start">
+                          <Typography variant="body2" noWrap>
+                            {task.description}
+                          </Typography>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <TablePaginationBar
+            page={page}
+            size={size}
+            totalElements={totalElements}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            onSizeChange={(nextSize) => {
+              setSize(nextSize);
+              setPage(0);
+            }}
+          />
+        </Paper>
+      )}
 
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>New Onboarding Task</DialogTitle>
