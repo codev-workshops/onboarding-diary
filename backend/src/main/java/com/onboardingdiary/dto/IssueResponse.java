@@ -4,6 +4,7 @@ import com.onboardingdiary.domain.IssueSeverity;
 import com.onboardingdiary.domain.IssueStatus;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record IssueResponse(
@@ -23,6 +24,7 @@ public record IssueResponse(
         String managerName,
         long version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<String> tags
 ) {
 }

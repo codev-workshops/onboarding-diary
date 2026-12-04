@@ -162,7 +162,7 @@ class ReportIntegrationTest {
                         Matchers.containsString("onboarding-tasks-2026-12-01-to-2026-12-05.csv")))
                 .andReturn();
         String tasksCsv = tasksRes.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(tasksCsv).startsWith("Date,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Description\r\n");
+        assertThat(tasksCsv).startsWith("Date,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Tags,Description\r\n");
         assertThat(tasksCsv).contains("'=SUM(A1:A2) Setup");
         assertThat(tasksCsv).doesNotContain("Draft task secret");
         assertThat(tasksCsv).doesNotContain("Sales onboarding");
@@ -241,7 +241,7 @@ class ReportIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
-        assertThat(adminTasks).startsWith("Date,Assignee,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Description\r\n");
+        assertThat(adminTasks).startsWith("Date,Assignee,Created By,Title,Category,Priority,Status,Due Date,Estimate (h),Time Spent (h),Tags,Description\r\n");
         assertThat(adminTasks).contains("Sara Recruit,,Sales onboarding");
         assertThat(adminTasks).doesNotContain("Rohan Recruit");
         assertThat(adminTasks).doesNotContain("secret");

@@ -1,0 +1,61 @@
+databaseChangeLog:
+  - changeSet:
+      id: 022-task-issue-tags
+      author: onboarding-diary
+      comment: Add task_tags and issue_tags tables mirroring note_tags (US-71, ADR-34).
+      changes:
+        - createTable:
+            tableName: task_tags
+            columns:
+              - column:
+                  name: task_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_task_tags_task
+                    references: tasks(id)
+                    deleteCascade: true
+              - column:
+                  name: tag
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: task_tags
+            columnNames: task_id, tag
+            constraintName: pk_task_tags
+        - createIndex:
+            tableName: task_tags
+            indexName: idx_task_tags_tag
+            columns:
+              - column: { name: tag }
+        - createTable:
+            tableName: issue_tags
+            columns:
+              - column:
+                  name: issue_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_issue_tags_issue
+                    references: issues(id)
+                    deleteCascade: true
+              - column:
+                  name: tag
+                  type: varchar(30)
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: issue_tags
+            columnNames: issue_id, tag
+            constraintName: pk_issue_tags
+        - createIndex:
+            tableName: issue_tags
+            indexName: idx_issue_tags_tag
+            columns:
+              - column: { name: tag }
+      modifySql:
+        - dbms: mariadb
+          regExpReplace:
+            replace: "(?i)(`?tag`?\\s+VARCHAR\\(30\\))(\\s+NOT NULL)"
+            with: "$1 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin$2"

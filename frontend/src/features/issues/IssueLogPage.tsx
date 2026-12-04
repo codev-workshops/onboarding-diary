@@ -45,6 +45,9 @@ import { ReferenceOption } from '../../components/ReferenceOption';
 import { MultiToggleFilter, type ToggleOption } from '../../components/MultiToggleFilter';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
+import { TagEditor } from '../../components/TagEditor';
+import { TagFilter } from '../../components/TagFilter';
+import type { TagMatchMode } from '../../api/tagsApi';
 
 const STATUS_OPTIONS_RECRUIT: ToggleOption<IssueStatus>[] = [
   { value: 'DRAFT', label: 'Draft' },
@@ -156,6 +159,10 @@ export function IssueLogPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newSeverity, setNewSeverity] = useState<IssueSeverity>('MEDIUM');
+  const [newTags, setNewTags] = useState<string[]>([]);
+  const [newTagsError, setNewTagsError] = useState<string | null>(null);
+  const [filterTags, setFilterTags] = useState<string[]>([]);
+  const [tagMatch, setTagMatch] = useState<TagMatchMode>('ANY');
   const [createError, setCreateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -181,6 +188,8 @@ export function IssueLogPage() {
         recruitId: selectedRecruit?.id,
         departmentId: departmentId || undefined,
         q: search,
+        tags: filterTags.length > 0 ? filterTags : undefined,
+        tagMatch: filterTags.length > 1 ? tagMatch : undefined,
       });
       setRows(res.content);
       setTotalElements(res.totalElements);
@@ -190,7 +199,7 @@ export function IssueLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, size, statuses, severities, fromDate, toDate, selectedRecruit, departmentId, search]);
+  }, [page, size, statuses, severities, fromDate, toDate, selectedRecruit, departmentId, search, filterTags, tagMatch]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -211,6 +220,8 @@ export function IssueLogPage() {
         recruitId: selectedRecruit?.id,
         departmentId: departmentId || undefined,
         q: search,
+        tags: filterTags.length > 0 ? filterTags : undefined,
+        tagMatch: filterTags.length > 1 ? tagMatch : undefined,
       });
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -224,6 +235,8 @@ export function IssueLogPage() {
     setNewTitle('');
     setNewDescription('');
     setNewSeverity('MEDIUM');
+    setNewTags([]);
+    setNewTagsError(null);
     setCreateError(null);
     setCreateOpen(true);
   };
@@ -242,6 +255,11 @@ export function IssueLogPage() {
       return;
     }
 
+    if (newTagsError) {
+      setCreateError(newTagsError);
+      return;
+    }
+
     setSaving(true);
     setCreateError(null);
     try {
@@ -251,6 +269,7 @@ export function IssueLogPage() {
         description: newDescription.trim(),
         severity: newSeverity,
         initialStatus,
+        ...(newTags.length > 0 ? { tags: newTags } : {}),
       });
       setCreateOpen(false);
       setPage(0);
@@ -393,6 +412,18 @@ export function IssueLogPage() {
                 setPage(0);
               }}
             />
+            <TagFilter
+              tags={filterTags}
+              matchMode={tagMatch}
+              onTagsChange={(next) => {
+                setFilterTags(next);
+                setPage(0);
+              }}
+              onMatchModeChange={(next) => {
+                setTagMatch(next);
+                setPage(0);
+              }}
+            />
           </Stack>
         </Stack>
       </Paper>
@@ -475,6 +506,13 @@ export function IssueLogPage() {
                           {issue.title}
                         </Link>
                       </Tooltip>
+                      {issue.tags && issue.tags.length > 0 && (
+                        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+                          {issue.tags.map((t) => (
+                            <Chip key={t} label={t} size="small" variant="outlined" />
+                          ))}
+                        </Stack>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Chip
@@ -549,6 +587,7 @@ export function IssueLogPage() {
               required
               fullWidth
             />
+            <TagEditor value={newTags} onChange={setNewTags} onErrorChange={setNewTagsError} />
             <TextField
               label="Description"
               value={newDescription}

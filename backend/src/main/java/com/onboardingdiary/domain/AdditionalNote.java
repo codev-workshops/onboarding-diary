@@ -14,6 +14,7 @@ import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "additional_notes")
@@ -35,5 +36,6 @@ public class AdditionalNote extends OwnedDiaryEntry {
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "note_tags", joinColumns = @JoinColumn(name = "note_id"))
     @Column(name = "tag", length = 30, nullable = false)
+    @BatchSize(size = 50)
     private Set<String> tags = new LinkedHashSet<>();
 }

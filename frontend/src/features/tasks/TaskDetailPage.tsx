@@ -32,6 +32,7 @@ import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { DetailTabs } from '../../components/DetailTabs';
 import { CommentsPanel } from '../../components/CommentsPanel';
 import { HistoryPanel } from '../../components/HistoryPanel';
+import { TagEditor } from '../../components/TagEditor';
 import { TimeEntriesPanel } from '../../components/TimeEntriesPanel';
 import { formatMinutes } from '../../api/timeEntriesApi';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
@@ -100,6 +101,8 @@ export function TaskDetailPage() {
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [dueDate, setDueDate] = useState('');
   const [estimate, setEstimate] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagsError, setTagsError] = useState<string | null>(null);
   const [spentMinutes, setSpentMinutes] = useState(0);
 
   const [linkedIssues, setLinkedIssues] = useState<LinkedRecord[]>([]);
@@ -117,6 +120,8 @@ export function TaskDetailPage() {
     setPriority(data.priority);
     setDueDate(data.dueDate ?? '');
     setEstimate(data.estimateHours == null ? '' : String(data.estimateHours));
+    setTags(data.tags ?? []);
+    setTagsError(null);
     setSpentMinutes(data.timeSpentMinutes ?? 0);
   };
 
@@ -254,6 +259,10 @@ export function TaskDetailPage() {
       setError('Estimate must be between 0.25 and 9999.99 hours.');
       return;
     }
+    if (canEdit && tagsError) {
+      setError(tagsError);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -264,6 +273,7 @@ export function TaskDetailPage() {
           ? {
               ...(dueDate ? { dueDate } : { clearDueDate: true }),
               ...(estimateHours !== null ? { estimateHours } : { clearEstimate: true }),
+              tags,
             }
           : {}),
         entryDate,
@@ -600,6 +610,7 @@ export function TaskDetailPage() {
                 fullWidth
               />
             </Stack>
+            <TagEditor value={tags} onChange={setTags} onErrorChange={setTagsError} />
             <TextField
               label="Description"
               value={description}
@@ -625,6 +636,18 @@ export function TaskDetailPage() {
                 <ReferenceOption name={task.categoryName} active={currentCategoryActive} />
               </Typography>
             </Stack>
+            {task.tags && task.tags.length > 0 && (
+              <Stack spacing={0.5}>
+                <Typography variant="caption" color="text.secondary">
+                  Tags
+                </Typography>
+                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                  {task.tags.map((t) => (
+                    <Chip key={t} label={t} size="small" variant="outlined" />
+                  ))}
+                </Stack>
+              </Stack>
+            )}
             <Stack spacing={0.5}>
               <Typography variant="caption" color="text.secondary">
                 Description

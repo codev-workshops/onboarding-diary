@@ -5,6 +5,7 @@ import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueSeverity;
 import com.onboardingdiary.domain.IssueStatus;
+import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.CreateIssueRequest;
@@ -70,12 +71,14 @@ public class IssueService {
             UUID recruitId,
             UUID departmentId,
             String query,
+            List<String> tags,
+            TagMatchMode tagMatch,
             Pageable pageable
     ) {
         validateDateRange(from, to);
         Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
         Specification<Issue> spec = buildSpec(
-                currentUser, statuses, severities, from, to, recruitId, departmentId, query
+                currentUser, statuses, severities, from, to, recruitId, departmentId, query, tags, tagMatch
         );
         Page<Issue> page = issueRepository.findAll(spec, sanitized);
         return PageResponse.from(page.map(this::toResponse));
@@ -90,11 +93,13 @@ public class IssueService {
             LocalDate to,
             UUID recruitId,
             UUID departmentId,
-            String query
+            String query,
+            List<String> tags,
+            TagMatchMode tagMatch
     ) {
         validateDateRange(from, to);
         Specification<Issue> spec = buildSpec(
-                currentUser, statuses, severities, from, to, recruitId, departmentId, query
+                currentUser, statuses, severities, from, to, recruitId, departmentId, query, tags, tagMatch
         );
         return issueRepository.findAll(spec, DEFAULT_SORT)
                 .stream()
@@ -111,9 +116,11 @@ public class IssueService {
             LocalDate to,
             UUID recruitId,
             UUID departmentId,
-            String query
+            String query,
+            List<String> tags,
+            TagMatchMode tagMatch
     ) {
-        List<IssueResponse> rows = listAllIssues(currentUser, statuses, severities, from, to, recruitId, departmentId, query);
+        List<IssueResponse> rows = listAllIssues(currentUser, statuses, severities, from, to, recruitId, departmentId, query, tags, tagMatch);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return issueCsvExporter.export(rows, includeRecruitColumn);
     }
@@ -150,6 +157,7 @@ public class IssueService {
         issue.setTitle(request.title().trim());
         issue.setDescription(request.description().trim());
         issue.setSeverity(request.severity());
+        issue.setTags(TagNormalizer.normalize(request.tags()));
         issue.setStatus(initialStatus);
 
         if (initialStatus.isPublished()) {
@@ -217,6 +225,9 @@ public class IssueService {
         if (request.resolutionNotes() != null) {
             String trimmed = request.resolutionNotes().trim();
             issue.setResolutionNotes(trimmed.isEmpty() ? null : trimmed);
+        }
+        if (request.tags() != null) {
+            issue.setTags(TagNormalizer.normalize(request.tags()));
         }
         if (request.status() != null && request.status() != issue.getStatus()) {
             IssueStatus currentStatus = issue.getStatus();
@@ -290,8 +301,11 @@ public class IssueService {
             LocalDate to,
             UUID recruitId,
             UUID departmentId,
-            String query
+            String query,
+            List<String> tags,
+            TagMatchMode tagMatch
     ) {
+        List<String> normalizedTags = TagNormalizer.normalizeFilter(tags);
         return (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -317,6 +331,9 @@ public class IssueService {
             }
             if (to != null) {
                 predicates.add(cb.lessThanOrEqualTo(root.get("entryDate"), to));
+            }
+            if (!normalizedTags.isEmpty()) {
+                predicates.add(TagSpecifications.hasTags(root, cq, cb, normalizedTags, tagMatch));
             }
             if (currentUser.role() != UserRole.RECRUIT) {
                 if (recruitId != null) {
@@ -399,7 +416,8 @@ public class IssueService {
                 issue.getManager() != null ? issue.getManager().getName() : null,
                 issue.getVersion(),
                 issue.getCreatedAt(),
-                issue.getUpdatedAt()
+                issue.getUpdatedAt(),
+                issue.getTags() != null ? issue.getTags().stream().sorted().toList() : List.of()
         );
     }
 }

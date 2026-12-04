@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { TagMatchMode } from './tagsApi';
 import type { CreateTaskPayload, LinkedRecord } from './tasksApi';
 import type { PageResponse } from './types';
 
@@ -23,6 +24,7 @@ export interface IssueItem {
   version: number;
   createdAt: string;
   updatedAt: string;
+  tags?: string[];
 }
 
 export interface IssueListParams {
@@ -35,6 +37,8 @@ export interface IssueListParams {
   recruitId?: string;
   departmentId?: string;
   q?: string;
+  tags?: string[];
+  tagMatch?: TagMatchMode;
 }
 
 export interface CreateIssuePayload {
@@ -43,6 +47,7 @@ export interface CreateIssuePayload {
   description: string;
   severity: IssueSeverity;
   initialStatus: 'DRAFT' | 'OPEN';
+  tags?: string[];
 }
 
 export interface UpdateIssuePayload {
@@ -52,6 +57,7 @@ export interface UpdateIssuePayload {
   severity?: IssueSeverity;
   status?: IssueStatus;
   resolutionNotes?: string;
+  tags?: string[];
   version: number;
 }
 
@@ -68,6 +74,10 @@ function buildQueryParams(params: IssueListParams, includePagination: boolean): 
   if (params.recruitId) query.recruit_id = params.recruitId;
   if (params.departmentId) query.department_id = params.departmentId;
   if (params.q && params.q.trim()) query.q = params.q.trim();
+  if (params.tags && params.tags.length > 0) {
+    query.tags = params.tags.join(',');
+    if (params.tagMatch) query.tag_match = params.tagMatch;
+  }
   return query;
 }
 

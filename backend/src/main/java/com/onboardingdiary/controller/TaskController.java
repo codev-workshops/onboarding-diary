@@ -1,5 +1,6 @@
 package com.onboardingdiary.controller;
 
+import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.dto.CreateTaskRequest;
@@ -59,10 +60,12 @@ public class TaskController {
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "overdue", required = false) Boolean overdue,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return taskService.listTasks(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, pageable
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, pageable
         );
     }
 
@@ -78,11 +81,13 @@ public class TaskController {
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "overdue", required = false) Boolean overdue,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
             @RequestParam(name = "limit", defaultValue = "50") int limit,
             @RequestParam(name = "page", defaultValue = "0") int page
     ) {
         return taskService.board(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, limit, page
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, limit, page
         );
     }
 
@@ -97,10 +102,12 @@ public class TaskController {
             @RequestParam(name = "assignee_id", required = false) UUID assigneeId,
             @RequestParam(name = "department_id", required = false) UUID departmentId,
             @RequestParam(name = "q", required = false) String query,
-            @RequestParam(name = "overdue", required = false) Boolean overdue
+            @RequestParam(name = "overdue", required = false) Boolean overdue,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch
     ) {
         byte[] csv = taskService.exportTasksCsv(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
         );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));

@@ -1,6 +1,7 @@
 package com.onboardingdiary.controller;
 
 import com.onboardingdiary.domain.NoteStatus;
+import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.dto.AcknowledgeRequest;
 import com.onboardingdiary.dto.AdditionalNoteResponse;
 import com.onboardingdiary.dto.CreateAdditionalNoteRequest;
@@ -47,6 +48,8 @@ public class AdditionalNoteController {
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @RequestParam(name = "status", required = false) List<NoteStatus> statuses,
             @RequestParam(name = "tag", required = false) String tag,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(name = "recruit_id", required = false) UUID recruitId,
@@ -55,7 +58,7 @@ public class AdditionalNoteController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return noteService.listNotes(
-                currentUser, statuses, tag, from, to, recruitId, departmentId, query, pageable
+                currentUser, statuses, tag, tags, tagMatch, from, to, recruitId, departmentId, query, pageable
         );
     }
 
@@ -64,6 +67,8 @@ public class AdditionalNoteController {
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             @RequestParam(name = "status", required = false) List<NoteStatus> statuses,
             @RequestParam(name = "tag", required = false) String tag,
+            @RequestParam(name = "tags", required = false) List<String> tags,
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(name = "recruit_id", required = false) UUID recruitId,
@@ -71,7 +76,7 @@ public class AdditionalNoteController {
             @RequestParam(name = "q", required = false) String query
     ) {
         byte[] csv = noteService.exportNotesCsv(
-                currentUser, statuses, tag, from, to, recruitId, departmentId, query
+                currentUser, statuses, tag, tags, tagMatch, from, to, recruitId, departmentId, query
         );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));

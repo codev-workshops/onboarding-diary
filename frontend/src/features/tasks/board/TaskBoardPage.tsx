@@ -328,6 +328,13 @@ function BoardCard({ task, canDrag, showAssignee }: { task: TaskItem; canDrag: b
           </Typography>
         )}
       </Stack>
+      {task.tags && task.tags.length > 0 && (
+        <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
+          {task.tags.map((t) => (
+            <Chip key={t} size="small" label={t} variant="outlined" />
+          ))}
+        </Stack>
+      )}
     </>
   );
   if (!canDrag) {
