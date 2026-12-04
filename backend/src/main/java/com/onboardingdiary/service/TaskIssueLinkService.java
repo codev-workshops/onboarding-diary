@@ -243,7 +243,7 @@ public class TaskIssueLinkService {
             throw new BadRequestException("ISSUE_DRAFT_NOT_LINKABLE", "A new linked issue is created Open.");
         }
         return new CreateIssueRequest(request.entryDate(), request.title(), request.description(),
-                request.severity(), IssueStatus.OPEN);
+                request.severity(), IssueStatus.OPEN, request.tags());
     }
 
     /** True when the existing-record id is given, false when the new-record payload is given. */
