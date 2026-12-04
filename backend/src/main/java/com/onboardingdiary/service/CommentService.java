@@ -81,9 +81,12 @@ public class CommentService {
         Comment comment = commentRepository.findActiveById(commentId).orElseThrow(CommentService::notFound);
         DiaryRecordResolver.Parent parent = requireModifiable(user, comment, request.version());
         String previous = comment.getBody();
-        comment.setBody(body(request.body()));
-        auditRecorder.record(parent.type(), parent.id(), user.id(), false, AuditRecorder.COMMENT, previous,
-                comment.getBody());
+        String body = body(request.body());
+        if (body.equals(previous)) {
+            return toResponse(user, parent, comment);
+        }
+        comment.setBody(body);
+        auditRecorder.record(parent.type(), parent.id(), user.id(), false, AuditRecorder.COMMENT, previous, body);
         Comment saved = commentRepository.saveAndFlush(comment);
         return toResponse(user, parent, saved);
     }
