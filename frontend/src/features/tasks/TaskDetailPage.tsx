@@ -246,13 +246,15 @@ export function TaskDetailPage() {
 
   const handleSave = async (nextStatus?: TaskStatus) => {
     if (!task) return;
-    if (!title.trim()) {
-      setError('Task title cannot be blank.');
-      return;
-    }
-    if (!description.trim()) {
-      setError('Task description cannot be blank.');
-      return;
+    if (canEdit) {
+      if (!title.trim()) {
+        setError('Task title cannot be blank.');
+        return;
+      }
+      if (!description.trim()) {
+        setError('Task description cannot be blank.');
+        return;
+      }
     }
     const estimateHours = estimate.trim() === '' ? null : Number(estimate);
     if (canEdit && estimateHours !== null && !(estimateHours >= 0.25 && estimateHours <= 9999.99)) {
@@ -271,16 +273,16 @@ export function TaskDetailPage() {
       const updated = await updateTask(task.id, {
         ...(canEdit
           ? {
+              entryDate,
+              title: title.trim(),
+              description: description.trim(),
+              categoryId,
+              priority,
               ...(dueDate ? { dueDate } : { clearDueDate: true }),
               ...(estimateHours !== null ? { estimateHours } : { clearEstimate: true }),
               tags,
             }
           : {}),
-        entryDate,
-        title: title.trim(),
-        description: description.trim(),
-        categoryId,
-        priority,
         status: nextStatus,
         version: task.version,
       });
