@@ -210,6 +210,7 @@ describe('Management Reports & Progress Summary (Epic 23)', () => {
       tasksByPriority: { HIGH: 2, MEDIUM: 1, LOW: 1 },
       issuesBySeverity: { CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 0 },
       issuesByStatus: { OPEN: 1, IN_PROGRESS: 0, RESOLVED: 1 },
+      issuesByResolutionTime: { UNDER_1_DAY: 0, DAYS_1_3: 1, DAYS_4_7: 0, DAYS_8_PLUS: 0 },
       averageDaysToResolve: 2.5,
       resolvedIssuesCount: 1,
       feedbackByType: { POSITIVE: 2, SUGGESTION: 1, CONCERN: 0 },
@@ -243,7 +244,10 @@ describe('Management Reports & Progress Summary (Epic 23)', () => {
 
     expect(await screen.findByText(/Recruit Progress Summary — Rohan Recruit/)).toBeInTheDocument();
     expect(screen.getByText('50%')).toBeInTheDocument();
-    expect(screen.getByText('2.5d (1 resolved)')).toBeInTheDocument();
+    expect(screen.getByText(/Avg\. days to resolve: 2\.5d \(1 resolved\)/)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Issues by Status/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Resolved Issues by Resolution Time/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Feedback by Type/i })).toBeInTheDocument();
     expect(screen.getByText('Engineering Basics')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }));

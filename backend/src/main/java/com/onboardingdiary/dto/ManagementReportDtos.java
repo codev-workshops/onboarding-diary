@@ -34,6 +34,7 @@ public final class ManagementReportDtos {
             Map<String, Long> tasksByPriority,
             Map<String, Long> issuesBySeverity,
             Map<String, Long> issuesByStatus,
+            Map<String, Long> issuesByResolutionTime,
             Double averageDaysToResolve,
             long resolvedIssuesCount,
             Map<String, Long> feedbackByType,

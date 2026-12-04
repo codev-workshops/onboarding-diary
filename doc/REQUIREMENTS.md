@@ -767,8 +767,8 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
 
 ### 11.18 Dashboard Breakdown Pie Charts (Partially Refines Backlog D.16)
 
-- **Scope:** Recruit, Manager, and Admin Dashboards. The **Tasks by Priority** and **Open Issues by Severity** breakdown cards become **pie charts**; the underlying counts, privacy rules, and Recruit/Department filters are unchanged (they sit below the filter bar, Section 11.17).
-- **Slices:** Tasks by Priority — `Low` / `Medium` / `High`; Open Issues by Severity — `Low` / `Medium` / `High` / `Critical`. Slice colors match the existing priority/severity chip colors.
+- **Scope:** Recruit, Manager, and Admin Dashboards. The **Tasks by Priority**, **Blocked Tasks by Priority**, and **Open Issues by Severity** breakdown cards render as **pie charts**; the underlying counts, privacy rules, and Recruit/Department filters are unchanged (they sit below the filter bar, Section 11.17).
+- **Slices:** Tasks by Priority and Blocked Tasks by Priority — `Low` / `Medium` / `High`; Open Issues by Severity — `Low` / `Medium` / `High` / `Critical`. Slice colors match the existing priority/severity chip colors.
 - **Legend with counts:** Each chart has a legend listing every category with its count (e.g. *High — 5*), including categories with `0` (no slice drawn). The legend is the accessible text alternative to the chart.
 - **Tooltip:** Hovering a slice shows the label, count, and percentage.
 - **Empty state:** When every count is `0`, the card shows *"No tasks"* / *"No open issues"* instead of an empty chart.
@@ -1083,13 +1083,13 @@ Renaming or merging tags, an Admin tag catalog, saved searches, match highlighti
 
 ### 12.3 Dashboard Analytics Charts (Refines Backlog D.16)
 
-Adds distribution and time-series charts to all three dashboards, below the priority/severity pie charts (Section 11.18). Every chart follows the dashboard's Recruit and Department filters and the Privacy Invariant (Section 2): drafts and private notes are never counted. A **date-range filter** sits directly above the two time-series charts (**Task completion velocity** and **Issue trend**) for all roles and affects **only** those two charts; everything above it (Admin System row, KPI counters, pie charts, checklist cards, tag cloud, Tasks by category, Overdue by days) is unaffected. Charts use the same library and styling as the existing pie charts, with the existing priority/severity colors where a series maps to them.
+Adds distribution and time-series charts to all three dashboards, below the priority/severity pie charts (Section 11.18). Every chart follows the dashboard's Recruit and Department filters and the Privacy Invariant (Section 2): drafts and private notes are never counted. A **date-range filter** sits directly above the two time-series charts (**Task trend** and **Issue trend**) for all roles and affects **only** those two charts; everything above it (Admin System row, KPI counters, pie charts, checklist cards, tag cloud, Tasks by category, Overdue by days) is unaffected. Charts use the same library and styling as the existing pie charts, with the existing priority/severity colors where a series maps to them.
 
 #### 12.3.1 Charts
 
 | Chart | Type | Data |
 |---|---|---|
-| **Task completion velocity** | Bars per period | Tasks that reached `COMPLETED` in each period (by `completed_at`). |
+| **Task trend** | Two lines per period | Published tasks created (by `created_at`) vs tasks that reached `COMPLETED` (by `completed_at`) per period. |
 | **Issue trend** | Two lines per period, plus a figure | Issues published (`OPEN`) vs `RESOLVED` per period; **Average days to resolve** for issues resolved in the range (`resolved_at` − publish date). |
 | **Tasks by category** | Horizontal bars | Published tasks per category: top 10 categories, the rest grouped as **Other**. A **View all categories** link opens the full breakdown (Section 12.3.4). |
 | **Overdue by days** | Bars | Tasks overdue now (Section 11.20.6), grouped by days overdue (Section 12.3.3). |
@@ -1155,8 +1155,8 @@ Hours trends (estimated vs logged), overdue trends over time, burndown, drill-do
   1. **Header:** recruit, department, Manager, start date (when they became a Recruit), date range, and generated-at time.
   2. **Summary tiles:** task completion % (`COMPLETED` / published), Blocked, Overdue, estimated hours, logged hours.
   3. **Tasks by category** (bars) and **Tasks by priority** (pie, Section 11.18 styling).
-  4. **Issues by severity** (pie) and **by status**, plus **average days to resolve**.
-  5. **Feedback by type** (Positive / Suggestion / Concern).
+  4. **Open issues by severity** (pie), **Issues by status** (pie), and **Resolved issues by resolution time** (pie with `< 1 day`, `1–3 days`, `4–7 days`, `8+ days` buckets and **average days to resolve** subtitle).
+  5. **Feedback by type** (pie: Positive / Suggestion / Concern).
   6. **Checklist progress** (Section 12.1.7), one row per connected checklist.
 - **Export PDF** produces the same layout and content as the page (via browser print, Section 12.4.9: A4 portrait, page breaks between sections, report header repeated on each page, charts as vector graphics with their numbers printed beside them). File name: `progress-<recruit-name>-<yyyy-mm-dd>.pdf`.
 - **CSV** contains the same figures as labelled sections in one file (`section`, `label`, `value` columns).

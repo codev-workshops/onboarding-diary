@@ -29,11 +29,13 @@ export function percentOf(count: number, total: number) {
 
 export function BreakdownPieChart({
   title,
+  subtitle,
   slices,
   emptyText,
   skipAnimation = false,
 }: {
   title: string;
+  subtitle?: string;
   slices: BreakdownSlice[];
   emptyText: string;
   skipAnimation?: boolean;
@@ -46,10 +48,17 @@ export function BreakdownPieChart({
   return (
     <Card variant="outlined" sx={{ flex: '1 1 320px', minWidth: 0 }} aria-label={summary} role="group">
       <CardContent>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-          <Typography variant="subtitle1" fontWeight={700}>
-            {title}
-          </Typography>
+        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1 }}>
+          <Box>
+            <Typography variant="subtitle1" fontWeight={700}>
+              {title}
+            </Typography>
+            {subtitle && (
+              <Typography variant="caption" color="text.secondary">
+                {subtitle}
+              </Typography>
+            )}
+          </Box>
           <Button
             className="no-print"
             size="small"

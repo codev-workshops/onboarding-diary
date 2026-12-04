@@ -22,6 +22,7 @@ export interface DashboardSummary {
     blocked: number;
     overdue: number;
     byPriority: Record<string, number>;
+    blockedByPriority: Record<string, number>;
   };
   issues: {
     total: number;
@@ -57,6 +58,7 @@ export interface TaskVelocityPoint {
   periodEnd: string;
   label: string;
   partial: boolean;
+  createdCount: number;
   completedCount: number;
 }
 

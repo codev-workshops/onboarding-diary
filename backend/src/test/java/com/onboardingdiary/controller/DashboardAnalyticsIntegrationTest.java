@@ -151,10 +151,13 @@ class DashboardAnalyticsIntegrationTest {
                 .andReturn();
 
         JsonNode body = objectMapper.readTree(res.getResponse().getContentAsString());
+        long totalCreated = 0;
         long totalCompleted = 0;
         for (JsonNode p : body.get("taskCompletion")) {
+            totalCreated += p.get("createdCount").asLong();
             totalCompleted += p.get("completedCount").asLong();
         }
+        assertThat(totalCreated).isGreaterThanOrEqualTo(1);
         assertThat(totalCompleted).isEqualTo(1);
         // Last day (today) is partial
         assertThat(body.get("taskCompletion").get(9).get("partial").asBoolean()).isTrue();

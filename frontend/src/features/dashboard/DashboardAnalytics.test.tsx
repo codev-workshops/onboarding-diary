@@ -111,8 +111,8 @@ describe('Dashboard Analytics Charts (Epic 22)', () => {
       dateFrom: '2025-12-05',
       dateTo: '2026-12-04',
       taskCompletion: [
-        { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, completedCount: 4 },
-        { periodStart: '2026-11-30', periodEnd: '2026-12-06', label: 'Week of 30 Nov', partial: true, completedCount: 2 },
+        { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, createdCount: 5, completedCount: 4 },
+        { periodStart: '2026-11-30', periodEnd: '2026-12-06', label: 'Week of 30 Nov', partial: true, createdCount: 3, completedCount: 2 },
       ],
       issueTrend: [
         { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, openedCount: 3, resolvedCount: 2 },
@@ -131,7 +131,9 @@ describe('Dashboard Analytics Charts (Epic 22)', () => {
     const tableButtons = screen.getAllByRole('button', { name: /view as table/i });
     expect(tableButtons).toHaveLength(2);
     await user.click(tableButtons[0]);
-    expect(screen.getByRole('table', { name: /task completion velocity table/i })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: /task trend table/i })).toBeInTheDocument();
+    expect(screen.getByText('Created')).toBeInTheDocument();
+    expect(screen.getByText('Completed')).toBeInTheDocument();
     expect(screen.getByText('Week of 30 Nov')).toBeInTheDocument();
     expect(screen.getByText('Partial')).toBeInTheDocument();
 
@@ -204,8 +206,8 @@ describe('Dashboard Analytics Charts (Epic 22)', () => {
       dateFrom: '2025-12-05',
       dateTo: '2026-12-04',
       taskCompletion: [
-        { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, completedCount: 0 },
-        { periodStart: '2026-11-30', periodEnd: '2026-12-06', label: 'Week of 30 Nov', partial: true, completedCount: 0 },
+        { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, createdCount: 0, completedCount: 0 },
+        { periodStart: '2026-11-30', periodEnd: '2026-12-06', label: 'Week of 30 Nov', partial: true, createdCount: 0, completedCount: 0 },
       ],
       issueTrend: [
         { periodStart: '2026-11-23', periodEnd: '2026-11-29', label: 'Week of 23 Nov', partial: false, openedCount: 0, resolvedCount: 0 },
@@ -218,7 +220,7 @@ describe('Dashboard Analytics Charts (Epic 22)', () => {
     const { container } = render(<TrendChartsSection userId="user-1" />);
 
     await waitFor(() => {
-      expect(screen.getByText(/no completed tasks in range\./i)).toBeInTheDocument();
+      expect(screen.getByText(/no tasks in range\./i)).toBeInTheDocument();
       expect(screen.getByText(/no issues in range\./i)).toBeInTheDocument();
     });
 

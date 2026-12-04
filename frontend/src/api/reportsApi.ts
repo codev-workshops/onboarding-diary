@@ -53,6 +53,7 @@ export interface RecruitProgressSummaryResponse {
   tasksByPriority: Record<string, number>;
   issuesBySeverity: Record<string, number>;
   issuesByStatus: Record<string, number>;
+  issuesByResolutionTime: Record<string, number>;
   averageDaysToResolve: number | null;
   resolvedIssuesCount: number;
   feedbackByType: Record<string, number>;

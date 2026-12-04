@@ -101,6 +101,12 @@ public class DashboardService {
         Map<TaskPriority, Long> priorities = countGrouped(
                 Task.class, taskScope.and(statusNot(TaskStatus.DRAFT)), "priority", TaskPriority.class
         );
+        Map<TaskPriority, Long> blockedPriorities = countGrouped(
+                Task.class,
+                taskScope.and((root, cq, cb) -> cb.equal(root.get("status"), TaskStatus.BLOCKED)),
+                "priority",
+                TaskPriority.class
+        );
         long overdueTasks = taskRepository.count(taskScope.and(statusNot(TaskStatus.DRAFT)).and((root, cq, cb) -> cb.and(
                 cb.notEqual(root.get("status"), TaskStatus.COMPLETED),
                 cb.lessThan(root.get("dueDate"), businessTime.today()))));
@@ -111,7 +117,8 @@ public class DashboardService {
                 taskDrafts,
                 taskStatuses.get(TaskStatus.BLOCKED),
                 overdueTasks,
-                toLabelMap(priorities)
+                toLabelMap(priorities),
+                toLabelMap(blockedPriorities)
         );
 
         Map<IssueStatus, Long> issueStatuses = countGrouped(Issue.class, issueScope, "status", IssueStatus.class);

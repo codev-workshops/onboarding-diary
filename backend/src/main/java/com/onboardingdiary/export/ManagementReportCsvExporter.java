@@ -60,6 +60,10 @@ public class ManagementReportCsvExporter {
             sb.append(row("Issues by Status", e.getKey(), String.valueOf(e.getValue())));
         }
 
+        for (Map.Entry<String, Long> e : r.issuesByResolutionTime().entrySet()) {
+            sb.append(row("Issues by Resolution Time", e.getKey(), String.valueOf(e.getValue())));
+        }
+
         sb.append(row(
                 "Issues",
                 "Average Days to Resolve",

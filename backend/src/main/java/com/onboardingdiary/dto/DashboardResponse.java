@@ -35,7 +35,8 @@ public record DashboardResponse(
             long drafts,
             long blocked,
             long overdue,
-            Map<String, Long> byPriority
+            Map<String, Long> byPriority,
+            Map<String, Long> blockedByPriority
     ) {
     }
 
