@@ -396,13 +396,13 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
 14. **Global Search, Multi-Tag Filtering & Dashboard Tag Cloud:** Cross-entity keyword search, multi-tag filtering, and an interactive tag cloud on the Dashboard (sized by usage frequency, clicking a tag jumps straight to matching notes within the user's scope). *(Refined for V3 in Section 12.2.)*
 15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking. *(Refined for V3 in Section 12.1.)*
-16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution). *(Priority/severity pie charts refined in Section 11.18; trend charts remain backlog.)*
+16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution). *(Priority/severity pie charts refined in Section 11.18; trend charts refined for V3 in Section 12.3.)*
 
 ---
 
 ## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
 
-**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution).
+**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution; refined in Section 12.3).
 
 **V3 organizational provisions:**
 
@@ -439,7 +439,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
 - **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
-- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (Section 8.D, now listed in Section 9).
+- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud (refined in Section 12.2), onboarding checklists (refined in Section 12.1), and dashboard trend charts (refined in Section 12.3) (Section 8.D, now listed in Section 9).
 - **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
@@ -1074,3 +1074,60 @@ Template versioning, checklist-level due dates, dependencies between rows, notif
 #### 12.2.7 Out of Scope
 
 Renaming or merging tags, an Admin tag catalog, saved searches, match highlighting inside text, searching comments, relevance ranking, and tags on Feedback.
+
+### 12.3 Dashboard Analytics Charts (Refines Backlog D.16)
+
+Adds trend and distribution charts to all three dashboards, below the priority/severity pie charts (Section 11.18). Every chart follows the dashboard's filters (Recruit, Department, dates) and the Privacy Invariant (Section 2): drafts and private notes are never counted. Charts use the same library and styling as the existing pie charts, with the existing priority/severity colors where a series maps to them.
+
+#### 12.3.1 Charts
+
+| Chart | Type | Data |
+|---|---|---|
+| **Task completion velocity** | Bars per period | Tasks that reached `COMPLETED` in each period (by `completed_at`). |
+| **Issue trend** | Two lines per period, plus a figure | Issues published (`OPEN`) vs `RESOLVED` per period; **Average days to resolve** for issues resolved in the range (`resolved_at` − publish date). |
+| **Tasks by category** | Horizontal bars | Published tasks per category: top 10 categories, the rest grouped as **Other**. A **View all categories** link opens the full breakdown (Section 12.3.4). |
+| **Overdue by days** | Bars | Tasks overdue now (Section 11.20.6), grouped by days overdue (Section 12.3.3). |
+
+#### 12.3.2 Periods (Velocity and Issue Trend)
+
+- A **Day / Week / Month** selector at the top of each trend chart (default **Week**); the choice is remembered per user in the browser.
+- All periods use `APP_BUSINESS_TIME_ZONE`. Weeks start on Monday (ISO 8601) and are labelled by their start date (*Week of 2 Mar*). Months are calendar months, labelled *Mar 2026*. Days are labelled *2 Mar*.
+- **Range:** the dashboard's date range when set; otherwise the last 30 days (Day), the last 12 weeks (Week), or the last 12 months (Month), each ending with the current, partial period.
+- **Partial periods:** a first or last period cut by the range (for example a month that starts mid-range or the current month) is drawn and marked *partial* in its label and tooltip, so it isn't read as a drop.
+- **Limits:** at most 92 days, 104 weeks, or 60 months are drawn. A selection that exceeds its limit is unavailable in the selector, with a hint to narrow the date range. Periods with no data show 0.
+
+#### 12.3.3 Overdue by Days
+
+- **Days overdue** = today (business time zone) − `due_date`, for published tasks not `COMPLETED` (so a task due yesterday is 1 day overdue).
+- **X-axis:** one bar per day from 1 to 14, then **15–30** and **31+**. **Y-axis:** task count. Bars with 0 are drawn empty so the axis stays fixed.
+- The total equals the dashboard's existing **Overdue** count for the same filters. No overdue tasks shows *No overdue tasks*.
+
+#### 12.3.4 Full Category Breakdown
+
+- **View all categories** opens a full breakdown of every category with tasks in scope (including **Other**'s members), carrying the dashboard's filters. Proposed content: Category, Scope (Global / department), Total, To Do, In Progress, Blocked, Completed, and % completed, sortable. Whether this is a table on its own page or a dialog, and how it returns to the dashboard, is left to the UX design.
+
+#### 12.3.5 Dates and Data
+
+- Tasks gain `completed_at` and Issues gain `published_at` and `resolved_at` (timestamps set in the same transaction as the status change).
+- **Backfill:** existing records take these from their History (Section 11.20.5) where it exists. Records without a history entry keep `NULL` and are left out of the trend charts, but still count in **Tasks by category** and **Overdue by days**.
+
+#### 12.3.6 Accessibility
+
+- Each chart has a **View as table** toggle showing the same numbers; tooltips show the period (or category / days) and count. No CSV export of chart data.
+
+#### 12.3.7 User Stories & Acceptance Criteria
+
+- **US-75 (Trend Charts):** I see task completion velocity and issue trends on my Dashboard. *AC:* Day/Week/Month selector; business time zone; partial periods marked; limits enforced; follows dashboard filters and scope; average days to resolve shown.
+- **US-76 (Category Distribution):** I see tasks by category and can open the full breakdown. *AC:* Top 10 + Other on the dashboard; full breakdown lists every category with the dashboard's filters.
+- **US-77 (Overdue by Days):** I see how overdue tasks are spread by days overdue. *AC:* Bars 1–14, 15–30, 31+; total equals the Overdue count.
+- **US-78 (Chart Accessibility):** Each chart has a View-as-table toggle.
+
+#### 12.3.8 Logical REST API Additions
+
+- `GET /api/dashboard/trends?granularity=DAY|WEEK|MONTH&` (dashboard filters) returns task-completion and issue opened/resolved series plus average days to resolve; `400 TREND_RANGE_TOO_LARGE` beyond the limits.
+- `GET /api/dashboard/categories?` (dashboard filters; `limit=10` for the card, no limit for the full breakdown) returns per-category status counts.
+- `GET /api/dashboard/overdue-buckets?` (dashboard filters) returns the 16 bucket counts.
+
+#### 12.3.9 Out of Scope
+
+Hours trends (estimated vs logged), overdue trends over time, burndown, drill-down from a chart to its records, custom charts, and chart CSV export.
