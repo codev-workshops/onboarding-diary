@@ -211,6 +211,9 @@ export function IssueDetailPage() {
   const handleTransition = async (targetStatus: IssueStatus, notes?: string) => {
     if (!issue) return;
     if (tagsError) {
+      if (targetStatus === 'RESOLVED') {
+        setResolveError(tagsError);
+      }
       setError(tagsError);
       return;
     }
