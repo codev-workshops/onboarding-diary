@@ -1152,7 +1152,7 @@ Hours trends (estimated vs logged), overdue trends over time, burndown, drill-do
   4. **Issues by severity** (pie) and **by status**, plus **average days to resolve**.
   5. **Feedback by type** (Positive / Suggestion / Concern).
   6. **Checklist progress** (Section 12.1.7), one row per connected checklist.
-- **Export PDF** produces the same layout and content as the page (A4 portrait, page breaks between sections, header repeated on each page, charts as vector graphics with their numbers printed beside them). File name: `progress-<recruit-name>-<yyyy-mm-dd>.pdf`.
+- **Export PDF** produces the same layout and content as the page (via browser print, Section 12.4.9: A4 portrait, page breaks between sections, report header repeated on each page, charts as vector graphics with their numbers printed beside them). File name: `progress-<recruit-name>-<yyyy-mm-dd>.pdf`.
 - **CSV** contains the same figures as labelled sections in one file (`section`, `label`, `value` columns).
 
 #### 12.4.3 Team / Manager Rollup
@@ -1186,13 +1186,11 @@ Hours trends (estimated vs logged), overdue trends over time, burndown, drill-do
 - `GET /api/reports/recruit-progress/{recruitId}?date_from=&date_to=` returns the page's data; `GET /api/reports/export?type=RECRUIT_PROGRESS|TEAM_ROLLUP|OPEN_RISKS|FEEDBACK_THEMES&format=CSV&...` extends the V1 export endpoint (`format=PDF` only for `RECRUIT_PROGRESS`).
 - `GET /api/reports/{team-rollup|open-risks|feedback-themes}?` returns preview rows with the same filters (`recruit_id`, `manager_id`, `department_id`, dates).
 
-#### 12.4.9 Open Decision — PDF Generation
+#### 12.4.9 PDF Generation (Decision: Browser Print)
 
-| Option | How | Trade-off |
-|---|---|---|
-| **A. Browser print (proposed)** | The page has a print stylesheet; **Export PDF** opens the browser's print dialog with *Save as PDF* preselected where supported. | Identical layout with no extra server code or libraries; the user completes the save in the print dialog, and output varies slightly by browser. |
-| **B. Client-side PDF library** | The page's sections are rendered to a PDF file in the browser (for example `@react-pdf/renderer`). | One-click download; a second layout must be maintained to match the page. |
-| **C. Server-side PDF** | The backend renders an HTML template to PDF (for example OpenHTMLtoPDF) with server-drawn charts. | Consistent files and usable by future scheduled reports; most code, and charts are drawn twice. |
+- **Export PDF** opens the browser's print dialog for the Progress Summary page (*Save as PDF* where the browser offers it); no PDF library or server-side rendering is added.
+- A **print stylesheet** (`@media print`) prints **only the report content**: the app header, navigation bar/drawer, filters, buttons, and any banners or notifications are hidden. The report header (Section 12.4.2, item 1) is the only header, repeated on each page; the browser's own page headers/footers are suppressed where the browser allows (`@page` margins).
+- The PDF therefore has the same layout and content as the page. Minor rendering differences between browsers are accepted.
 
 #### 12.4.10 Out of Scope
 
