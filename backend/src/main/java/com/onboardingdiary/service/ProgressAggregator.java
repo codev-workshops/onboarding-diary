@@ -73,11 +73,13 @@ public class ProgressAggregator {
         LocalDate today = businessTime.today();
         Instant now = businessTime.now();
 
+        UUID managerScopeId = currentUser.role() == UserRole.MANAGER ? currentUser.id() : null;
+
         // 1. Tasks in date range (published only)
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> taskStatusQ = cb.createTupleQuery();
         Root<Task> taskRoot = taskStatusQ.from(Task.class);
-        List<Predicate> taskRangePreds = buildTaskBasePredicates(cb, taskRoot, recruit.getId(), from, to);
+        List<Predicate> taskRangePreds = buildTaskBasePredicates(cb, taskRoot, recruit.getId(), managerScopeId, from, to);
         taskStatusQ.multiselect(
                 taskRoot.get("status"),
                 cb.count(taskRoot),
@@ -101,25 +103,25 @@ public class ProgressAggregator {
                 : Math.round((completedTasks * 1000.0) / totalTasks) / 10.0;
 
         // 2. Current-state Blocked and Overdue tasks (always as of now, matching Dashboard cards)
-        long blockedTasks = countCurrentBlocked(cb, recruit.getId());
-        long overdueTasks = countCurrentOverdue(cb, recruit.getId(), today);
+        long blockedTasks = countCurrentBlocked(cb, recruit.getId(), managerScopeId);
+        long overdueTasks = countCurrentOverdue(cb, recruit.getId(), managerScopeId, today);
 
         // 3. Logged hours on published tasks in date range
-        BigDecimal loggedHours = sumLoggedHours(cb, recruit.getId(), from, to);
+        BigDecimal loggedHours = sumLoggedHours(cb, recruit.getId(), managerScopeId, from, to);
 
         // 4. Tasks by category in date range
-        List<CategoryBreakdownRow> tasksByCategory = queryTasksByCategory(cb, recruit.getId(), from, to);
+        List<CategoryBreakdownRow> tasksByCategory = queryTasksByCategory(cb, recruit.getId(), managerScopeId, from, to);
 
         // 5. Tasks by priority in date range
-        Map<String, Long> tasksByPriority = queryTasksByPriority(cb, recruit.getId(), from, to);
+        Map<String, Long> tasksByPriority = queryTasksByPriority(cb, recruit.getId(), managerScopeId, from, to);
 
         // 6. Open issues by severity (current-state, matching Dashboard pie) + Issues by status in range + Avg days to resolve
-        Map<String, Long> issuesBySeverity = queryOpenIssuesBySeverity(cb, recruit.getId());
-        Map<String, Long> issuesByStatus = queryIssuesByStatus(cb, recruit.getId(), from, to);
-        ResolutionStats resolutionStats = queryResolutionStats(cb, recruit.getId(), from, to);
+        Map<String, Long> issuesBySeverity = queryOpenIssuesBySeverity(cb, recruit.getId(), managerScopeId);
+        Map<String, Long> issuesByStatus = queryIssuesByStatus(cb, recruit.getId(), managerScopeId, from, to);
+        ResolutionStats resolutionStats = queryResolutionStats(cb, recruit.getId(), managerScopeId, from, to);
 
         // 7. Feedback by type in date range
-        Map<String, Long> feedbackByType = queryFeedbackByType(cb, recruit.getId(), from, to);
+        Map<String, Long> feedbackByType = queryFeedbackByType(cb, recruit.getId(), managerScopeId, from, to);
 
         // 8. Checklist progress
         List<ChecklistProgressDto> checklists = checklistProgressService.getProgressForRecruit(currentUser, recruit.getId());
@@ -186,11 +188,14 @@ public class ProgressAggregator {
     }
 
     private List<Predicate> buildTaskBasePredicates(
-            CriteriaBuilder cb, Root<Task> root, UUID recruitId, LocalDate from, LocalDate to
+            CriteriaBuilder cb, Root<Task> root, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
         List<Predicate> preds = new ArrayList<>();
         preds.add(cb.equal(root.get("assignee").get("id"), recruitId));
         preds.add(cb.notEqual(root.get("status"), TaskStatus.DRAFT));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         if (from != null) {
             preds.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));
         }
@@ -200,36 +205,47 @@ public class ProgressAggregator {
         return preds;
     }
 
-    private long countCurrentBlocked(CriteriaBuilder cb, UUID recruitId) {
+    private long countCurrentBlocked(CriteriaBuilder cb, UUID recruitId, UUID managerScopeId) {
         CriteriaQuery<Long> cq = cb.createQuery(Long.class);
         Root<Task> root = cq.from(Task.class);
-        cq.select(cb.count(root)).where(
-                cb.equal(root.get("assignee").get("id"), recruitId),
-                cb.equal(root.get("status"), TaskStatus.BLOCKED)
-        );
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(cb.equal(root.get("assignee").get("id"), recruitId));
+        preds.add(cb.equal(root.get("status"), TaskStatus.BLOCKED));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
+        cq.select(cb.count(root)).where(preds.toArray(Predicate[]::new));
         return entityManager.createQuery(cq).getSingleResult();
     }
 
-    private long countCurrentOverdue(CriteriaBuilder cb, UUID recruitId, LocalDate today) {
+    private long countCurrentOverdue(CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate today) {
         CriteriaQuery<Long> cq = cb.createQuery(Long.class);
         Root<Task> root = cq.from(Task.class);
-        cq.select(cb.count(root)).where(
-                cb.equal(root.get("assignee").get("id"), recruitId),
-                cb.notEqual(root.get("status"), TaskStatus.DRAFT),
-                cb.notEqual(root.get("status"), TaskStatus.COMPLETED),
-                cb.isNotNull(root.get("dueDate")),
-                cb.lessThan(root.get("dueDate"), today)
-        );
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(cb.equal(root.get("assignee").get("id"), recruitId));
+        preds.add(cb.notEqual(root.get("status"), TaskStatus.DRAFT));
+        preds.add(cb.notEqual(root.get("status"), TaskStatus.COMPLETED));
+        preds.add(cb.isNotNull(root.get("dueDate")));
+        preds.add(cb.lessThan(root.get("dueDate"), today));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
+        cq.select(cb.count(root)).where(preds.toArray(Predicate[]::new));
         return entityManager.createQuery(cq).getSingleResult();
     }
 
-    private BigDecimal sumLoggedHours(CriteriaBuilder cb, UUID recruitId, LocalDate from, LocalDate to) {
+    private BigDecimal sumLoggedHours(
+            CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
+    ) {
         CriteriaQuery<Long> cq = cb.createQuery(Long.class);
         Root<TimeEntry> root = cq.from(TimeEntry.class);
         Join<TimeEntry, Task> task = root.join("task");
         List<Predicate> preds = new ArrayList<>();
         preds.add(cb.equal(task.get("assignee").get("id"), recruitId));
         preds.add(cb.notEqual(task.get("status"), TaskStatus.DRAFT));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(task.get("manager").get("id"), managerScopeId));
+        }
         if (from != null) {
             preds.add(cb.greaterThanOrEqualTo(task.get("entryDate"), from));
         }
@@ -242,13 +258,13 @@ public class ProgressAggregator {
     }
 
     private List<CategoryBreakdownRow> queryTasksByCategory(
-            CriteriaBuilder cb, UUID recruitId, LocalDate from, LocalDate to
+            CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Task> root = cq.from(Task.class);
         Join<Task, TaskCategory> cat = root.join("category");
         Join<TaskCategory, Department> dept = cat.join("department", JoinType.LEFT);
-        List<Predicate> preds = buildTaskBasePredicates(cb, root, recruitId, from, to);
+        List<Predicate> preds = buildTaskBasePredicates(cb, root, recruitId, managerScopeId, from, to);
 
         cq.multiselect(cat.get("id"), cat.get("name"), dept.get("name"), root.get("status"), cb.count(root))
                 .where(preds.toArray(Predicate[]::new))
@@ -272,7 +288,7 @@ public class ProgressAggregator {
     }
 
     private Map<String, Long> queryTasksByPriority(
-            CriteriaBuilder cb, UUID recruitId, LocalDate from, LocalDate to
+            CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (TaskPriority p : TaskPriority.values()) {
@@ -280,7 +296,7 @@ public class ProgressAggregator {
         }
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Task> root = cq.from(Task.class);
-        List<Predicate> preds = buildTaskBasePredicates(cb, root, recruitId, from, to);
+        List<Predicate> preds = buildTaskBasePredicates(cb, root, recruitId, managerScopeId, from, to);
         cq.multiselect(root.get("priority"), cb.count(root))
                 .where(preds.toArray(Predicate[]::new))
                 .groupBy(root.get("priority"));
@@ -293,18 +309,21 @@ public class ProgressAggregator {
         return counts;
     }
 
-    private Map<String, Long> queryOpenIssuesBySeverity(CriteriaBuilder cb, UUID recruitId) {
+    private Map<String, Long> queryOpenIssuesBySeverity(CriteriaBuilder cb, UUID recruitId, UUID managerScopeId) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (IssueSeverity s : IssueSeverity.values()) {
             counts.put(s.name(), 0L);
         }
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Issue> root = cq.from(Issue.class);
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(cb.equal(root.get("owner").get("id"), recruitId));
+        preds.add(root.get("status").in(IssueStatus.OPEN, IssueStatus.IN_PROGRESS));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         cq.multiselect(root.get("severity"), cb.count(root))
-                .where(
-                        cb.equal(root.get("owner").get("id"), recruitId),
-                        root.get("status").in(IssueStatus.OPEN, IssueStatus.IN_PROGRESS)
-                )
+                .where(preds.toArray(Predicate[]::new))
                 .groupBy(root.get("severity"));
         for (Tuple row : entityManager.createQuery(cq).getResultList()) {
             IssueSeverity s = row.get(0, IssueSeverity.class);
@@ -316,7 +335,7 @@ public class ProgressAggregator {
     }
 
     private Map<String, Long> queryIssuesByStatus(
-            CriteriaBuilder cb, UUID recruitId, LocalDate from, LocalDate to
+            CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (IssueStatus s : IssueStatus.values()) {
@@ -329,6 +348,9 @@ public class ProgressAggregator {
         List<Predicate> preds = new ArrayList<>();
         preds.add(cb.equal(root.get("owner").get("id"), recruitId));
         preds.add(cb.notEqual(root.get("status"), IssueStatus.DRAFT));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         if (from != null) {
             preds.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));
         }
@@ -350,7 +372,7 @@ public class ProgressAggregator {
     private record ResolutionStats(Double averageDays, long resolvedCount) {}
 
     private ResolutionStats queryResolutionStats(
-            CriteriaBuilder cb, UUID recruitId, LocalDate from, LocalDate to
+            CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Issue> root = cq.from(Issue.class);
@@ -359,6 +381,9 @@ public class ProgressAggregator {
         preds.add(cb.notEqual(root.get("status"), IssueStatus.DRAFT));
         preds.add(cb.isNotNull(root.get("publishedAt")));
         preds.add(cb.isNotNull(root.get("resolvedAt")));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         if (from != null) {
             preds.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));
         }
@@ -388,7 +413,7 @@ public class ProgressAggregator {
     }
 
     private Map<String, Long> queryFeedbackByType(
-            CriteriaBuilder cb, UUID recruitId, LocalDate from, LocalDate to
+            CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (FeedbackType t : FeedbackType.values()) {
@@ -399,6 +424,9 @@ public class ProgressAggregator {
         List<Predicate> preds = new ArrayList<>();
         preds.add(cb.equal(root.get("owner").get("id"), recruitId));
         preds.add(cb.notEqual(root.get("status"), FeedbackStatus.DRAFT));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         if (from != null) {
             preds.add(cb.greaterThanOrEqualTo(root.get("entryDate"), from));
         }

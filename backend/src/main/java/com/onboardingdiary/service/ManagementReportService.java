@@ -80,6 +80,7 @@ public class ManagementReportService {
             return new TeamRollupResponse(from, to, now, List.of());
         }
 
+        UUID managerScopeId = currentUser.role() == UserRole.MANAGER ? currentUser.id() : null;
         List<UUID> recruitIds = recruits.stream().map(User::getId).toList();
         LocalDate today = businessTime.today();
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
@@ -95,6 +96,9 @@ public class ManagementReportService {
         List<Predicate> taskPreds = new ArrayList<>();
         taskPreds.add(taskRoot.get("assignee").get("id").in(recruitIds));
         taskPreds.add(cb.notEqual(taskRoot.get("status"), TaskStatus.DRAFT));
+        if (managerScopeId != null) {
+            taskPreds.add(cb.equal(taskRoot.get("manager").get("id"), managerScopeId));
+        }
         addDatePredicates(cb, taskRoot, from, to, taskPreds);
         taskQ.multiselect(
                 taskRoot.get("assignee").get("id"),
@@ -116,11 +120,15 @@ public class ManagementReportService {
         // 2. Current-state Blocked tasks
         CriteriaQuery<Tuple> blockedQ = cb.createTupleQuery();
         Root<Task> blockedRoot = blockedQ.from(Task.class);
+        List<Predicate> blockedPreds = new ArrayList<>();
+        blockedPreds.add(blockedRoot.get("assignee").get("id").in(recruitIds));
+        blockedPreds.add(cb.equal(blockedRoot.get("status"), TaskStatus.BLOCKED));
+        if (managerScopeId != null) {
+            blockedPreds.add(cb.equal(blockedRoot.get("manager").get("id"), managerScopeId));
+        }
         blockedQ.multiselect(blockedRoot.get("assignee").get("id"), cb.count(blockedRoot))
-                .where(
-                        blockedRoot.get("assignee").get("id").in(recruitIds),
-                        cb.equal(blockedRoot.get("status"), TaskStatus.BLOCKED)
-                ).groupBy(blockedRoot.get("assignee").get("id"));
+                .where(blockedPreds.toArray(Predicate[]::new))
+                .groupBy(blockedRoot.get("assignee").get("id"));
         for (Tuple row : entityManager.createQuery(blockedQ).getResultList()) {
             accs.get(row.get(0, UUID.class)).tasksBlocked = ((Number) row.get(1)).longValue();
         }
@@ -128,14 +136,18 @@ public class ManagementReportService {
         // 3. Current-state Overdue tasks
         CriteriaQuery<Tuple> overdueQ = cb.createTupleQuery();
         Root<Task> overdueRoot = overdueQ.from(Task.class);
+        List<Predicate> overduePreds = new ArrayList<>();
+        overduePreds.add(overdueRoot.get("assignee").get("id").in(recruitIds));
+        overduePreds.add(cb.notEqual(overdueRoot.get("status"), TaskStatus.DRAFT));
+        overduePreds.add(cb.notEqual(overdueRoot.get("status"), TaskStatus.COMPLETED));
+        overduePreds.add(cb.isNotNull(overdueRoot.get("dueDate")));
+        overduePreds.add(cb.lessThan(overdueRoot.get("dueDate"), today));
+        if (managerScopeId != null) {
+            overduePreds.add(cb.equal(overdueRoot.get("manager").get("id"), managerScopeId));
+        }
         overdueQ.multiselect(overdueRoot.get("assignee").get("id"), cb.count(overdueRoot))
-                .where(
-                        overdueRoot.get("assignee").get("id").in(recruitIds),
-                        cb.notEqual(overdueRoot.get("status"), TaskStatus.DRAFT),
-                        cb.notEqual(overdueRoot.get("status"), TaskStatus.COMPLETED),
-                        cb.isNotNull(overdueRoot.get("dueDate")),
-                        cb.lessThan(overdueRoot.get("dueDate"), today)
-                ).groupBy(overdueRoot.get("assignee").get("id"));
+                .where(overduePreds.toArray(Predicate[]::new))
+                .groupBy(overdueRoot.get("assignee").get("id"));
         for (Tuple row : entityManager.createQuery(overdueQ).getResultList()) {
             accs.get(row.get(0, UUID.class)).tasksOverdue = ((Number) row.get(1)).longValue();
         }
@@ -147,6 +159,9 @@ public class ManagementReportService {
         List<Predicate> tePreds = new ArrayList<>();
         tePreds.add(teTask.get("assignee").get("id").in(recruitIds));
         tePreds.add(cb.notEqual(teTask.get("status"), TaskStatus.DRAFT));
+        if (managerScopeId != null) {
+            tePreds.add(cb.equal(teTask.get("manager").get("id"), managerScopeId));
+        }
         if (from != null) tePreds.add(cb.greaterThanOrEqualTo(teTask.get("entryDate"), from));
         if (to != null) tePreds.add(cb.lessThanOrEqualTo(teTask.get("entryDate"), to));
         timeQ.multiselect(teTask.get("assignee").get("id"), cb.coalesce(cb.sumAsLong(teRoot.get("minutes")), 0L))
@@ -159,12 +174,16 @@ public class ManagementReportService {
         // 5. Current-state Open High/Critical issues
         CriteriaQuery<Tuple> issueQ = cb.createTupleQuery();
         Root<Issue> issueRoot = issueQ.from(Issue.class);
+        List<Predicate> issuePreds = new ArrayList<>();
+        issuePreds.add(issueRoot.get("owner").get("id").in(recruitIds));
+        issuePreds.add(issueRoot.get("status").in(IssueStatus.OPEN, IssueStatus.IN_PROGRESS));
+        issuePreds.add(issueRoot.get("severity").in(IssueSeverity.HIGH, IssueSeverity.CRITICAL));
+        if (managerScopeId != null) {
+            issuePreds.add(cb.equal(issueRoot.get("manager").get("id"), managerScopeId));
+        }
         issueQ.multiselect(issueRoot.get("owner").get("id"), cb.count(issueRoot))
-                .where(
-                        issueRoot.get("owner").get("id").in(recruitIds),
-                        issueRoot.get("status").in(IssueStatus.OPEN, IssueStatus.IN_PROGRESS),
-                        issueRoot.get("severity").in(IssueSeverity.HIGH, IssueSeverity.CRITICAL)
-                ).groupBy(issueRoot.get("owner").get("id"));
+                .where(issuePreds.toArray(Predicate[]::new))
+                .groupBy(issueRoot.get("owner").get("id"));
         for (Tuple row : entityManager.createQuery(issueQ).getResultList()) {
             accs.get(row.get(0, UUID.class)).openHighCriticalIssues = ((Number) row.get(1)).longValue();
         }
@@ -175,6 +194,9 @@ public class ManagementReportService {
         List<Predicate> fbPreds = new ArrayList<>();
         fbPreds.add(fbRoot.get("owner").get("id").in(recruitIds));
         fbPreds.add(cb.notEqual(fbRoot.get("status"), FeedbackStatus.DRAFT));
+        if (managerScopeId != null) {
+            fbPreds.add(cb.equal(fbRoot.get("manager").get("id"), managerScopeId));
+        }
         addDatePredicates(cb, fbRoot, from, to, fbPreds);
         fbQ.multiselect(fbRoot.get("owner").get("id"), fbRoot.get("type"), cb.count(fbRoot))
                 .where(fbPreds.toArray(Predicate[]::new))
@@ -189,10 +211,10 @@ public class ManagementReportService {
         }
 
         // 7. Last activity date (max entryDate across visible non-draft tasks, issues, feedback, shared notes)
-        mergeMaxEntryDate(cb, Task.class, "assignee", TaskStatus.DRAFT, recruitIds, accs);
-        mergeMaxEntryDate(cb, Issue.class, "owner", IssueStatus.DRAFT, recruitIds, accs);
-        mergeMaxEntryDate(cb, Feedback.class, "owner", FeedbackStatus.DRAFT, recruitIds, accs);
-        mergeMaxSharedNoteDate(cb, recruitIds, accs);
+        mergeMaxEntryDate(cb, Task.class, "assignee", TaskStatus.DRAFT, recruitIds, managerScopeId, accs);
+        mergeMaxEntryDate(cb, Issue.class, "owner", IssueStatus.DRAFT, recruitIds, managerScopeId, accs);
+        mergeMaxEntryDate(cb, Feedback.class, "owner", FeedbackStatus.DRAFT, recruitIds, managerScopeId, accs);
+        mergeMaxSharedNoteDate(cb, recruitIds, managerScopeId, accs);
 
         List<TeamRollupRow> rows = recruits.stream()
                 .map(r -> {
@@ -245,6 +267,7 @@ public class ManagementReportService {
             return new OpenRisksResponse(from, to, now, List.of());
         }
 
+        UUID managerScopeId = currentUser.role() == UserRole.MANAGER ? currentUser.id() : null;
         List<UUID> recruitIds = recruits.stream().map(User::getId).toList();
         LocalDate today = businessTime.today();
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
@@ -256,6 +279,9 @@ public class ManagementReportService {
         List<Predicate> preds = new ArrayList<>();
         preds.add(root.get("owner").get("id").in(recruitIds));
         preds.add(root.get("status").in(IssueStatus.OPEN, IssueStatus.IN_PROGRESS));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         addDatePredicates(cb, root, from, to, preds);
         issueQ.select(root).where(preds.toArray(Predicate[]::new));
         List<Issue> openIssues = entityManager.createQuery(issueQ).getResultList();
@@ -343,6 +369,7 @@ public class ManagementReportService {
             byKey.computeIfAbsent(key, k -> new CohortAcc()).recruitCount++;
         }
 
+        UUID managerScopeId = currentUser.role() == UserRole.MANAGER ? currentUser.id() : null;
         List<UUID> recruitIds = recruits.stream().map(User::getId).toList();
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
@@ -350,6 +377,9 @@ public class ManagementReportService {
         List<Predicate> preds = new ArrayList<>();
         preds.add(root.get("owner").get("id").in(recruitIds));
         preds.add(cb.notEqual(root.get("status"), FeedbackStatus.DRAFT));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         addDatePredicates(cb, root, from, to, preds);
         cq.multiselect(root.get("owner").get("id"), root.get("type"), root.get("status"), cb.count(root))
                 .where(preds.toArray(Predicate[]::new))
@@ -448,15 +478,20 @@ public class ManagementReportService {
             String recruitField,
             Object draftStatus,
             List<UUID> recruitIds,
+            UUID managerScopeId,
             Map<UUID, RollupAcc> accs
     ) {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<T> root = cq.from(entityClass);
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(root.get(recruitField).get("id").in(recruitIds));
+        preds.add(cb.notEqual(root.get("status"), draftStatus));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         cq.multiselect(root.get(recruitField).get("id"), cb.greatest(root.<LocalDate>get("entryDate")))
-                .where(
-                        root.get(recruitField).get("id").in(recruitIds),
-                        cb.notEqual(root.get("status"), draftStatus)
-                ).groupBy(root.get(recruitField).get("id"));
+                .where(preds.toArray(Predicate[]::new))
+                .groupBy(root.get(recruitField).get("id"));
         for (Tuple row : entityManager.createQuery(cq).getResultList()) {
             UUID id = row.get(0, UUID.class);
             LocalDate d = row.get(1, LocalDate.class);
@@ -470,15 +505,19 @@ public class ManagementReportService {
     }
 
     private void mergeMaxSharedNoteDate(
-            CriteriaBuilder cb, List<UUID> recruitIds, Map<UUID, RollupAcc> accs
+            CriteriaBuilder cb, List<UUID> recruitIds, UUID managerScopeId, Map<UUID, RollupAcc> accs
     ) {
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<AdditionalNote> root = cq.from(AdditionalNote.class);
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(root.get("owner").get("id").in(recruitIds));
+        preds.add(cb.notEqual(root.get("status"), NoteStatus.PRIVATE));
+        if (managerScopeId != null) {
+            preds.add(cb.equal(root.get("manager").get("id"), managerScopeId));
+        }
         cq.multiselect(root.get("owner").get("id"), cb.greatest(root.<LocalDate>get("entryDate")))
-                .where(
-                        root.get("owner").get("id").in(recruitIds),
-                        cb.notEqual(root.get("status"), NoteStatus.PRIVATE)
-                ).groupBy(root.get("owner").get("id"));
+                .where(preds.toArray(Predicate[]::new))
+                .groupBy(root.get("owner").get("id"));
         for (Tuple row : entityManager.createQuery(cq).getResultList()) {
             UUID id = row.get(0, UUID.class);
             LocalDate d = row.get(1, LocalDate.class);
