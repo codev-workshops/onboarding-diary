@@ -15,6 +15,7 @@ import com.onboardingdiary.domain.AccountStatus;
 import com.onboardingdiary.domain.Department;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.AuditEventRepository;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
@@ -52,6 +53,9 @@ class AdditionalNoteIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    @Autowired
     private DepartmentRepository departmentRepository;
 
     @Autowired
@@ -78,6 +82,7 @@ class AdditionalNoteIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        auditEventRepository.deleteAll();
         taskRepository.deleteAll();
         issueRepository.deleteAll();
         feedbackRepository.deleteAll();

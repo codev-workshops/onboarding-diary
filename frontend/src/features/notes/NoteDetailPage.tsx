@@ -24,6 +24,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { AcknowledgeDialog } from '../../components/AcknowledgeDialog';
 import { CommentsPanel } from '../../components/CommentsPanel';
 import { DetailTabs } from '../../components/DetailTabs';
+import { HistoryPanel } from '../../components/HistoryPanel';
 import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import {
@@ -392,27 +393,36 @@ export function NoteDetailPage() {
         )}
       </Paper>
 
-      {note.status !== 'PRIVATE' && (
-        <DetailTabs
-          ariaLabel="Note sections"
-          tabs={[
-            {
-              value: 'comments',
-              label: `Comments (${commentCount})`,
-              content: (
-                <CommentsPanel
-                  parent="notes"
-                  parentId={note.id}
-                  refreshKey={note.version}
-                  canComment={user?.role !== 'ADMIN' && note.status !== 'CLOSED'}
-                  closedText={note.status === 'CLOSED' ? 'Closed notes accept no new comments.' : undefined}
-                  onCountChange={setCommentCount}
-                />
-              ),
-            },
-          ]}
-        />
-      )}
+      <DetailTabs
+        ariaLabel="Note sections"
+        tabs={[
+          ...(note.status !== 'PRIVATE'
+            ? [
+                {
+                  value: 'comments',
+                  label: `Comments (${commentCount})`,
+                  content: (
+                    <CommentsPanel
+                      parent="notes"
+                      parentId={note.id}
+                      refreshKey={note.version}
+                      canComment={user?.role !== 'ADMIN' && note.status !== 'CLOSED'}
+                      closedText={note.status === 'CLOSED' ? 'Closed notes accept no new comments.' : undefined}
+                      onCountChange={setCommentCount}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          {
+            value: 'history',
+            label: 'History',
+            content: (active: boolean) => (
+              <HistoryPanel parent="notes" parentId={note.id} refreshKey={note.version} active={active} />
+            ),
+          },
+        ]}
+      />
 
       <AcknowledgeDialog
         open={ackOpen}

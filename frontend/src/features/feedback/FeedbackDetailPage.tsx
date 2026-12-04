@@ -25,6 +25,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { AcknowledgeDialog } from '../../components/AcknowledgeDialog';
 import { CommentsPanel } from '../../components/CommentsPanel';
 import { DetailTabs } from '../../components/DetailTabs';
+import { HistoryPanel } from '../../components/HistoryPanel';
 import { extractErrorMessage } from '../../api/client';
 import type { ApiErrorEnvelope } from '../../api/types';
 import {
@@ -429,27 +430,36 @@ export function FeedbackDetailPage() {
         )}
       </Paper>
 
-      {item.status !== 'DRAFT' && (
-        <DetailTabs
-          ariaLabel="Feedback sections"
-          tabs={[
-            {
-              value: 'comments',
-              label: `Comments (${commentCount})`,
-              content: (
-                <CommentsPanel
-                  parent="feedback"
-                  parentId={item.id}
-                  refreshKey={item.version}
-                  canComment={user?.role !== 'ADMIN' && item.status !== 'CLOSED'}
-                  closedText={item.status === 'CLOSED' ? 'Closed feedback accepts no new comments.' : undefined}
-                  onCountChange={setCommentCount}
-                />
-              ),
-            },
-          ]}
-        />
-      )}
+      <DetailTabs
+        ariaLabel="Feedback sections"
+        tabs={[
+          ...(item.status !== 'DRAFT'
+            ? [
+                {
+                  value: 'comments',
+                  label: `Comments (${commentCount})`,
+                  content: (
+                    <CommentsPanel
+                      parent="feedback"
+                      parentId={item.id}
+                      refreshKey={item.version}
+                      canComment={user?.role !== 'ADMIN' && item.status !== 'CLOSED'}
+                      closedText={item.status === 'CLOSED' ? 'Closed feedback accepts no new comments.' : undefined}
+                      onCountChange={setCommentCount}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          {
+            value: 'history',
+            label: 'History',
+            content: (active: boolean) => (
+              <HistoryPanel parent="feedback" parentId={item.id} refreshKey={item.version} active={active} />
+            ),
+          },
+        ]}
+      />
 
       <AcknowledgeDialog
         open={ackOpen}

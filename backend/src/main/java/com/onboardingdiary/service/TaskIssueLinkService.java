@@ -1,5 +1,6 @@
 package com.onboardingdiary.service;
 
+import com.onboardingdiary.domain.DiaryEntityType;
 import com.onboardingdiary.domain.Issue;
 import com.onboardingdiary.domain.IssueStatus;
 import com.onboardingdiary.domain.Task;
@@ -44,6 +45,7 @@ public class TaskIssueLinkService {
     private final TaskService taskService;
     private final IssueService issueService;
     private final Clock clock;
+    private final AuditRecorder auditRecorder;
 
     @Transactional(readOnly = true)
     public List<LinkedRecordResponse> issuesOfTask(AuthenticatedUser user, UUID taskId) {
@@ -163,7 +165,8 @@ public class TaskIssueLinkService {
         }
         User actor = userRepository.getReferenceById(user.id());
         linkRepository.saveAndFlush(new TaskIssueLink(task, issue, actor, clock.instant()));
-        blockingService.recompute(task);
+        recordLink(user, task, issue, true);
+        blockingService.recompute(task, user.id());
         taskRepository.flush();
     }
 
@@ -179,8 +182,18 @@ public class TaskIssueLinkService {
         }
         linkRepository.delete(link);
         linkRepository.flush();
-        blockingService.recompute(task);
+        recordLink(user, task, issue, false);
+        blockingService.recompute(task, user.id());
         taskRepository.flush();
+    }
+
+    /** Both records get a history row; a draft task's title stays private to its creator on the issue side too. */
+    private void recordLink(AuthenticatedUser user, Task task, Issue issue, boolean linked) {
+        boolean draft = !task.getStatus().isPublished();
+        auditRecorder.record(DiaryEntityType.TASK, task.getId(), user.id(), draft, AuditRecorder.LINKED_ISSUE,
+                linked ? null : issue.getTitle(), linked ? issue.getTitle() : null);
+        auditRecorder.record(DiaryEntityType.ISSUE, issue.getId(), user.id(), draft, AuditRecorder.LINKED_TASK,
+                linked ? null : task.getTitle(), linked ? task.getTitle() : null);
     }
 
     private Task requireLinkable(AuthenticatedUser user, Optional<Task> task) {

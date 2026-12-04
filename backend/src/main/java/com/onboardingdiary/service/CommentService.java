@@ -45,27 +45,14 @@ public class CommentService {
     public static final Duration EDIT_WINDOW = Duration.ofMinutes(15);
 
     private final CommentRepository commentRepository;
-    private final TaskRepository taskRepository;
-    private final IssueRepository issueRepository;
-    private final FeedbackRepository feedbackRepository;
-    private final AdditionalNoteRepository noteRepository;
     private final UserRepository userRepository;
-    private final TaskPermissionPolicy taskPolicy;
-    private final IssueService issueService;
-    private final FeedbackService feedbackService;
-    private final AdditionalNoteService noteService;
+    private final DiaryRecordResolver records;
     private final Clock clock;
-
-    /** The commentable facts of a parent record, independent of its type. */
-    record Parent(DiaryEntityType type, UUID id, boolean published, boolean closed, List<UUID> participants) {
-        boolean isParticipant(UUID userId) {
-            return participants.contains(userId);
-        }
-    }
+    private final AuditRecorder auditRecorder;
 
     @Transactional(readOnly = true)
     public List<CommentResponse> list(AuthenticatedUser user, DiaryEntityType type, UUID parentId) {
-        Parent parent = resolve(user, type, parentId, false);
+        DiaryRecordResolver.Parent parent = records.resolve(user, type, parentId, false);
         if (!parent.published()) {
             return List.of();
         }
@@ -76,7 +63,7 @@ public class CommentService {
 
     @Transactional(rollbackFor = Exception.class)
     public CommentResponse add(AuthenticatedUser user, DiaryEntityType type, UUID parentId, CreateCommentRequest request) {
-        Parent parent = resolve(user, type, parentId, true);
+        DiaryRecordResolver.Parent parent = records.resolve(user, type, parentId, true);
         requireParticipant(user, parent);
         if (!parent.published()) {
             throw new BadRequestException("RECORD_NOT_PUBLISHED", "Comments can only be added to published records.");
@@ -84,6 +71,7 @@ public class CommentService {
         requireOpen(parent);
         Comment saved = commentRepository.saveAndFlush(newComment(type, parentId,
                 userRepository.getReferenceById(user.id()), body(request.body())));
+        auditRecorder.record(type, parentId, user.id(), false, AuditRecorder.COMMENT, null, saved.getBody());
         return toResponse(user, parent, saved);
     }
 
@@ -91,8 +79,14 @@ public class CommentService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CommentResponse update(AuthenticatedUser user, UUID commentId, UpdateCommentRequest request) {
         Comment comment = commentRepository.findActiveById(commentId).orElseThrow(CommentService::notFound);
-        Parent parent = requireModifiable(user, comment, request.version());
-        comment.setBody(body(request.body()));
+        DiaryRecordResolver.Parent parent = requireModifiable(user, comment, request.version());
+        String previous = comment.getBody();
+        String body = body(request.body());
+        if (body.equals(previous)) {
+            return toResponse(user, parent, comment);
+        }
+        comment.setBody(body);
+        auditRecorder.record(parent.type(), parent.id(), user.id(), false, AuditRecorder.COMMENT, previous, body);
         Comment saved = commentRepository.saveAndFlush(comment);
         return toResponse(user, parent, saved);
     }
@@ -100,8 +94,9 @@ public class CommentService {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void delete(AuthenticatedUser user, UUID commentId, Long version) {
         Comment comment = commentRepository.findActiveById(commentId).orElseThrow(CommentService::notFound);
-        requireModifiable(user, comment, version);
+        DiaryRecordResolver.Parent parent = requireModifiable(user, comment, version);
         comment.setDeletedAt(clock.instant());
+        auditRecorder.record(parent.type(), parent.id(), user.id(), false, AuditRecorder.COMMENT, comment.getBody(), null);
         commentRepository.saveAndFlush(comment);
     }
 
@@ -126,8 +121,8 @@ public class CommentService {
         return trimmed;
     }
 
-    private Parent requireModifiable(AuthenticatedUser user, Comment comment, Long version) {
-        Parent parent = resolve(user, comment.getEntityType(), comment.getEntityId(), true);
+    private DiaryRecordResolver.Parent requireModifiable(AuthenticatedUser user, Comment comment, Long version) {
+        DiaryRecordResolver.Parent parent = records.resolve(user, comment.getEntityType(), comment.getEntityId(), true);
         if (!comment.getAuthor().getId().equals(user.id())) {
             throw new ForbiddenException("COMMENT_NOT_ALLOWED", "Only the author can change this comment.");
         }
@@ -143,64 +138,23 @@ public class CommentService {
         return parent;
     }
 
-    private static void requireParticipant(AuthenticatedUser user, Parent parent) {
+    private static void requireParticipant(AuthenticatedUser user, DiaryRecordResolver.Parent parent) {
         if (user.role() == UserRole.ADMIN || !parent.isParticipant(user.id())) {
             throw new ForbiddenException("COMMENT_NOT_ALLOWED", "You can read but not add comments on this record.");
         }
     }
 
-    private static void requireOpen(Parent parent) {
+    private static void requireOpen(DiaryRecordResolver.Parent parent) {
         if (parent.closed()) {
             throw new BadRequestException("RECORD_CLOSED", "Closed or completed records accept no new comments.");
         }
-    }
-
-    private Parent resolve(AuthenticatedUser user, DiaryEntityType type, UUID id, boolean lock) {
-        return switch (type) {
-            case TASK -> {
-                Optional<Task> task = lock
-                        ? taskRepository.findAllByIdForUpdate(List.of(id)).stream().findFirst()
-                        : taskRepository.findWithRelationsById(id);
-                Task t = task.filter(found -> taskPolicy.canView(user, found))
-                        .orElseThrow(() -> new NotFoundException("TASK_NOT_FOUND", "Task not found."));
-                yield new Parent(type, id, t.getStatus().isPublished(), t.getStatus().isTerminal(),
-                        ids(t.getAssignee(), t.getCreator(), t.getManager()));
-            }
-            case ISSUE -> {
-                Optional<Issue> issue = lock ? issueRepository.findByIdForUpdate(id) : issueRepository.findWithRelationsById(id);
-                Issue i = issue.filter(found -> issueService.canView(user, found))
-                        .orElseThrow(() -> new NotFoundException("ISSUE_NOT_FOUND", "Issue not found."));
-                yield new Parent(type, id, i.getStatus() != IssueStatus.DRAFT, i.getStatus().isTerminal(),
-                        ids(i.getOwner(), i.getManager()));
-            }
-            case FEEDBACK -> {
-                Optional<Feedback> feedback = lock
-                        ? feedbackRepository.findByIdForUpdate(id) : feedbackRepository.findWithRelationsById(id);
-                Feedback f = feedback.filter(found -> feedbackService.canView(user, found))
-                        .orElseThrow(() -> new NotFoundException("FEEDBACK_NOT_FOUND", "Feedback entry not found."));
-                yield new Parent(type, id, f.getStatus().isPublished(), f.getStatus().isTerminal(),
-                        ids(f.getOwner(), f.getManager()));
-            }
-            case NOTE -> {
-                Optional<AdditionalNote> note = lock
-                        ? noteRepository.findByIdForUpdate(id) : noteRepository.findWithRelationsById(id);
-                AdditionalNote n = note.filter(found -> noteService.canView(user, found))
-                        .orElseThrow(() -> new NotFoundException("NOTE_NOT_FOUND", "Note not found."));
-                yield new Parent(type, id, n.getStatus().isShared(), n.getStatus().isTerminal(),
-                        ids(n.getOwner(), n.getManager()));
-            }
-        };
-    }
-
-    private static List<UUID> ids(User... users) {
-        return java.util.Arrays.stream(users).filter(u -> u != null).map(User::getId).distinct().toList();
     }
 
     private static Instant editableUntil(Comment comment) {
         return comment.getCreatedAt().plus(EDIT_WINDOW);
     }
 
-    private CommentResponse toResponse(AuthenticatedUser user, Parent parent, Comment comment) {
+    private CommentResponse toResponse(AuthenticatedUser user, DiaryRecordResolver.Parent parent, Comment comment) {
         Instant until = editableUntil(comment);
         User author = comment.getAuthor();
         boolean canModify = author.getId().equals(user.id()) && !parent.closed() && clock.instant().isBefore(until);

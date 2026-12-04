@@ -31,6 +31,7 @@ import { fetchAllPages } from '../../api/pagination';
 import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { DetailTabs } from '../../components/DetailTabs';
 import { CommentsPanel } from '../../components/CommentsPanel';
+import { HistoryPanel } from '../../components/HistoryPanel';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteTask,
@@ -619,6 +620,13 @@ export function TaskDetailPage() {
                 },
               ]
             : []),
+          {
+            value: 'history',
+            label: 'History',
+            content: (active: boolean) => (
+              <HistoryPanel parent="tasks" parentId={task.id} refreshKey={task.version} active={active} />
+            ),
+          },
         ]}
       />
 

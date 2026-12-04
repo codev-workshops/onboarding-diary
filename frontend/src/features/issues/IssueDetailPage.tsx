@@ -29,6 +29,7 @@ import { listTasks, type LinkedRecord } from '../../api/tasksApi';
 import { fetchAllPages } from '../../api/pagination';
 import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { DetailTabs } from '../../components/DetailTabs';
+import { HistoryPanel } from '../../components/HistoryPanel';
 import { CommentsPanel } from '../../components/CommentsPanel';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
@@ -477,50 +478,59 @@ export function IssueDetailPage() {
         )}
       </Paper>
 
-      {issue.status !== 'DRAFT' && (
-        <DetailTabs
-          ariaLabel="Issue sections"
-          tabs={[
-            {
-              value: 'links',
-              label: `Linked tasks (${linkedTasks.length})`,
-              content: (
-                <LinkedRecordsList
-                  embedded
-                  title="Linked tasks"
-                  records={linkedTasks}
-                  basePath="/tasks"
-                  emptyText="No tasks are linked to this issue."
-                  busy={saving}
-                  actions={
-                    canLink ? (
-                      <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
-                        Link task
-                      </Button>
-                    ) : undefined
-                  }
-                  canUnlink={(record) => canLink && record.status !== 'COMPLETED'}
-                  onUnlink={(record) => setUnlinkTarget(record)}
-                />
-              ),
-            },
-            {
-              value: 'comments',
-              label: `Comments (${commentCount})`,
-              content: (
-                <CommentsPanel
-                  parent="issues"
-                  parentId={issue.id}
-                  refreshKey={issue.version}
-                  canComment={user?.role !== 'ADMIN' && issue.status !== 'RESOLVED'}
-                  closedText={issue.status === 'RESOLVED' ? 'Resolved issues accept no new comments.' : undefined}
-                  onCountChange={setCommentCount}
-                />
-              ),
-            },
-          ]}
-        />
-      )}
+      <DetailTabs
+        ariaLabel="Issue sections"
+        tabs={[
+          ...(issue.status !== 'DRAFT'
+            ? [
+                {
+                  value: 'links',
+                  label: `Linked tasks (${linkedTasks.length})`,
+                  content: (
+                    <LinkedRecordsList
+                      embedded
+                      title="Linked tasks"
+                      records={linkedTasks}
+                      basePath="/tasks"
+                      emptyText="No tasks are linked to this issue."
+                      busy={saving}
+                      actions={
+                        canLink ? (
+                          <Button size="small" variant="outlined" onClick={() => void openLinkDialog()}>
+                            Link task
+                          </Button>
+                        ) : undefined
+                      }
+                      canUnlink={(record) => canLink && record.status !== 'COMPLETED'}
+                      onUnlink={(record) => setUnlinkTarget(record)}
+                    />
+                  ),
+                },
+                {
+                  value: 'comments',
+                  label: `Comments (${commentCount})`,
+                  content: (
+                    <CommentsPanel
+                      parent="issues"
+                      parentId={issue.id}
+                      refreshKey={issue.version}
+                      canComment={user?.role !== 'ADMIN' && issue.status !== 'RESOLVED'}
+                      closedText={issue.status === 'RESOLVED' ? 'Resolved issues accept no new comments.' : undefined}
+                      onCountChange={setCommentCount}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          {
+            value: 'history',
+            label: 'History',
+            content: (active: boolean) => (
+              <HistoryPanel parent="issues" parentId={issue.id} refreshKey={issue.version} active={active} />
+            ),
+          },
+        ]}
+      />
 
       <LinkRecordDialog
         open={linkOpen}

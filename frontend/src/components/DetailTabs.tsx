@@ -4,7 +4,8 @@ import { Box, Paper, Tab, Tabs } from '@mui/material';
 export interface DetailTab {
   value: string;
   label: string;
-  content: ReactNode;
+  /** A function receives whether the tab is selected, e.g. to load lazily. */
+  content: ReactNode | ((active: boolean) => ReactNode);
 }
 
 /** Tabbed lower section of a detail page (Linked records, Comments, …). Inactive panels stay mounted. */
@@ -32,7 +33,7 @@ export function DetailTabs({ tabs, ariaLabel }: { tabs: DetailTab[]; ariaLabel: 
           hidden={t.value !== current}
           sx={{ p: 3 }}
         >
-          {t.content}
+          {typeof t.content === 'function' ? t.content(t.value === current) : t.content}
         </Box>
       ))}
     </Paper>

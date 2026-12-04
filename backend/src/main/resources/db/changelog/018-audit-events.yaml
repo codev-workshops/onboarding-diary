@@ -1,0 +1,77 @@
+databaseChangeLog:
+  # Long text that Hibernate reads as a plain string: clob is text on PostgreSQL and longtext on MariaDB, while H2's
+  # CLOB is a LOB type, so H2 gets a large varchar instead.
+  - property:
+      name: audit.text.type
+      value: varchar(1000000)
+      dbms: h2
+  - property:
+      name: audit.text.type
+      value: clob
+      dbms: "!h2"
+  - changeSet:
+      id: 018-audit-events
+      author: onboarding-diary
+      comment: Append-only field-level history of Tasks, Issues, Feedback and Notes (US-62). Polymorphic parent, cleaned up by DiaryChildCleaner (ADR-27).
+      changes:
+        - createTable:
+            tableName: audit_events
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_audit_events
+              - column:
+                  name: entity_type
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: entity_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: actor_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_audit_events_actor
+                    references: users(id)
+              - column:
+                  name: actor_role
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: occurred_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: field
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: old_value
+                  type: ${audit.text.type}
+              - column:
+                  name: new_value
+                  type: ${audit.text.type}
+              - column:
+                  name: draft
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: audit_events
+            indexName: idx_audit_events_entity
+            columns:
+              - column: { name: entity_type }
+              - column: { name: entity_id }
+              - column: { name: occurred_at }

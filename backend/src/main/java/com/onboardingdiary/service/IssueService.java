@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,7 @@ public class IssueService {
     private final IssueCsvExporter issueCsvExporter;
     private final TaskBlockingService blockingService;
     private final DiaryChildCleaner childCleaner;
+    private final AuditRecorder auditRecorder;
 
     @Transactional(readOnly = true)
     public PageResponse<IssueResponse> listIssues(
@@ -154,6 +156,8 @@ public class IssueService {
         }
 
         Issue saved = issueRepository.saveAndFlush(issue);
+        auditRecorder.created(DiaryEntityType.ISSUE, saved.getId(), currentUser.id(),
+                !initialStatus.isPublished(), saved.getTitle());
         return toResponse(saved);
     }
 
@@ -182,6 +186,7 @@ public class IssueService {
                     "This issue was modified by another session. Please reload and try again."
             );
         }
+        Map<String, String> before = AuditRecorder.snapshot(issue);
 
         if (request.entryDate() != null) {
             issue.setEntryDate(request.entryDate());
@@ -234,8 +239,10 @@ public class IssueService {
         }
 
         Issue saved = issueRepository.saveAndFlush(issue);
+        auditRecorder.changes(DiaryEntityType.ISSUE, saved.getId(), currentUser.id(),
+                !saved.getStatus().isPublished(), before, AuditRecorder.snapshot(saved));
         if (saved.getStatus() == IssueStatus.RESOLVED) {
-            blockingService.recomputeTasksOf(saved.getId());
+            blockingService.recomputeTasksOf(saved.getId(), currentUser.id());
         }
         return toResponse(saved);
     }

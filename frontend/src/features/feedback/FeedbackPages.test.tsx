@@ -10,6 +10,11 @@ import type { FeedbackItem } from '../../api/feedbackApi';
 import type { UserProfile } from '../../api/types';
 
 const mockUseAuth = vi.fn();
+vi.mock('../../api/historyApi', () => ({
+  listHistory: () =>
+    Promise.resolve({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true }),
+}));
+
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
 }));

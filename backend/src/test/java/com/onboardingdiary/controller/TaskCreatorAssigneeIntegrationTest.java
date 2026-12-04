@@ -17,6 +17,7 @@ import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.repository.AuditEventRepository;
 import com.onboardingdiary.repository.AdditionalNoteRepository;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.FeedbackRepository;
@@ -57,6 +58,7 @@ class TaskCreatorAssigneeIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
+    @Autowired private AuditEventRepository auditEventRepository;
     @Autowired private DepartmentRepository departmentRepository;
     @Autowired private TaskCategoryRepository taskCategoryRepository;
     @Autowired private TaskRepository taskRepository;
@@ -74,6 +76,7 @@ class TaskCreatorAssigneeIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        auditEventRepository.deleteAll();
         taskRepository.deleteAll();
         issueRepository.deleteAll();
         feedbackRepository.deleteAll();
