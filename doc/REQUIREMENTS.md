@@ -395,14 +395,14 @@ The PDF brief requires building **at least two extensions** in Step 3 once the V
     - *Open Blockers & High-Severity Issues* (actionable risk report across assigned recruits)
     - *Feedback Themes Summary* (aggregated `Positive` / `Suggestion` / `Concern` breakdown across cohorts)
 14. **Global Search, Multi-Tag Filtering & Dashboard Tag Cloud:** Cross-entity keyword search, multi-tag filtering, and an interactive tag cloud on the Dashboard (sized by usage frequency, clicking a tag jumps straight to matching notes within the user's scope).
-15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking.
+15. **Onboarding Checklists:** Reusable department onboarding checklist templates with progress tracking. *(Refined for V3 in Section 12.1.)*
 16. **Dashboard Analytics Charts:** Visual trend charts (completion velocity, issue resolution trends, category distribution). *(Priority/severity pie charts refined in Section 11.18; trend charts remain backlog.)*
 
 ---
 
 ## 9. V3 / Future Provisions (Out of Scope for V1 & V2)
 
-**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud, onboarding checklists, and dashboard trend charts (completion velocity, issue resolution trends, category distribution).
+**V3 product backlog (moved from Section 8.D — not planned or approved for V2):** additional management reports (Recruit Progress Summary, Team / Manager Rollup, Open Blockers & High-Severity Issues, Feedback Themes Summary), PDF report output (only where CSV cannot meet a layout need, ADR-07), global search / multi-tag filtering / Dashboard tag cloud, onboarding checklists (refined in Section 12.1), and dashboard trend charts (completion velocity, issue resolution trends, category distribution).
 
 **V3 organizational provisions:**
 
@@ -439,7 +439,7 @@ To keep V1 reviewable against [`doc/reference/Onboarding_Diary_App_Requirements.
 ### 10.2 V2 Extensions & V3 Future Provisions (Explicitly Deferred Beyond V1)
 
 - **V2 / Step 3 Extensions (Section 8, refined in Section 11):** allowed signup email domain(s), configurable SMTP email verification with Admin notifications, password reset by email & Admin-set temporary passwords, TOTP 2FA (per-role policy, single device + recovery codes), Admin User Account Detail, Admin-managed Departments & per-department Task Categories, Task creator/assignee, many-to-many Task ↔ Issue linking & `BLOCKED` task state, Comments & Manager-driven close workflows, Activity/Audit History log, Manager-assigned tasks, Due dates & time reporting, Kanban board, and Dashboard priority/severity pie charts.
-- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud, onboarding checklists, and dashboard trend charts (Section 8.D, now listed in Section 9).
+- **V3 (beyond V2):** Additional management reports, PDF report output, global search / multi-tag filtering / tag cloud, onboarding checklists (refined in Section 12.1), and dashboard trend charts (Section 8.D, now listed in Section 9).
 - **Dropped:** Self-signup toggle & Admin user creation (A.1) and task hierarchies (C.11).
 - **V3 / Future Provisions (Section 9):** Voluntary cross-department Recruit transfers, per-record *"Transfer to New Manager"* action, and active Manager department/role-change handover.
 
@@ -923,3 +923,106 @@ Revoking own sessions (*Sign out all sessions*) and logout do not require TOTP.
   - **`EMAIL_VERIFICATION` accounts:** verification deadline and links sent today; Role & assignment and Security actions are unavailable; **Resend verification link** and **Delete** are offered (Section 11.7.4).
 - **US-65 (User Account Detail):** As an Admin, I open one page per user that shows their account, assignment, and security state and holds every action for that user. *AC:* List rows have no actions; the page never shows secrets, hashes, or recovery codes (only their count); actions keep their existing re-authentication and confirmation rules.
 - **API:** `GET /api/admin/users/{id}` returns the detail above; `GET /api/admin/users` rows add `totp_enrolled` and `verification_expires_at`. Existing Admin action endpoints are unchanged.
+
+---
+
+## 12. V3 Refined Specifications
+
+**Status:** Refined, **not planned or approved for development**. These items refine Section 8.D / Section 9 backlog entries for a future V3; V2 behavior is unchanged.
+
+### 12.1 Onboarding Checklists (Refines Backlog D.15)
+
+A **checklist** is a reusable list of task templates owned by one department. Running a checklist for a Recruit creates one task per template row, assigned to the Recruit exactly like a Manager-assigned task (Section 11.20.2). Each generated task records the checklist run it came from, so the Recruit, their Manager, and Admins can track progress per checklist.
+
+#### 12.1.1 Checklist Header
+
+| Field | Required | Validation / Rules |
+|---|---|---|
+| `name` | Yes | 1–100 characters; unique (case-insensitive) within the department. |
+| `description` | No | Up to 1,000 characters. |
+| `department_id` | Yes | Active department. Fixed after the checklist's first run (use **Duplicate** to reuse it elsewhere, Section 12.1.4). |
+| `creation_mode` | Yes | `AUTO` or `MANUAL` (Section 12.1.5). |
+| `enabled` | Yes | Default `false`. Enabling requires at least one template row and every row valid. Disabled checklists never generate tasks. |
+
+#### 12.1.2 Task Template Rows (Details)
+
+Each row holds the fields needed to create a task (Section 3, Section 11.20.6):
+
+| Field | Required | Validation / Rules |
+|---|---|---|
+| `sort_order` | Yes | Display and generation order; rows can be reordered. |
+| `title` | Yes | Same rules as task `title`. |
+| `description` | No | Same rules as task `description`. |
+| `category_id` | Yes (to enable) | Active task category that is Global or belongs to the checklist's department. |
+| `priority` | Yes | Task priority enum. |
+| `due_in_days` | No | Integer `≥ 0`. The generated task's `due_date` = generation date (in `APP_BUSINESS_TIME_ZONE`) + `due_in_days`. Empty means no due date. |
+| `estimate_hours` | No | Same rules as task `estimate_hours`. |
+
+#### 12.1.3 Checklist Runs
+
+- A **run** records that a checklist generated tasks for one Recruit: `checklist_id`, `recruit_id`, `mode` (`AUTO` / `MANUAL`), `generated_by` (user, or *System* for `AUTO`), and `generated_at`.
+- **No repeat runs:** at most one run per checklist and Recruit, in either mode (enforced by a unique constraint; a concurrent duplicate returns `409 CHECKLIST_ALREADY_RUN`).
+- Each generated task stores `checklist_run_id`, so every task knows the checklist it came from and every Recruit knows the checklists connected to them. Runs are never deleted.
+- **Edits affect future runs only:** changing the header or template rows, or disabling the checklist, never changes runs or tasks already generated.
+
+#### 12.1.4 Managing Checklists
+
+- **Who:** Admins manage checklists in every department. Managers manage checklists in **their own department** only (`403` otherwise). Recruits cannot see the Checklists pages.
+- **Pages:** **Checklists** list (Name, Department, Mode, Enabled, Rows, Runs; Admin Department filter) and a **Checklist editor** (header plus an ordered, editable table of template rows), with a **Runs** tab listing the Recruits it ran for, run date, mode, generated by, and progress.
+- **Enable / Disable:** toggled on the list or editor.
+- **Delete:** only while the checklist has no runs; otherwise disable it.
+- **Duplicate (Admin only):** copies the header and all rows into another department as a new, **disabled** checklist with no runs (name suffixed *(copy)* if it would clash). Row categories that are not valid in the target department are cleared and must be chosen before the copy can be enabled.
+
+#### 12.1.5 Task Generation
+
+- **`AUTO` + enabled:** runs automatically when a Recruit first has **both** a department and a Manager — when an Admin activates a `RECRUIT` with a department and a Manager is selected or auto-assigned, or when a Recruit whose Manager was `NULL` receives one (first-Manager auto-claim, Section 2). It runs in the **same transaction** as that assignment; if generation fails, the assignment rolls back. Changing a Recruit's Manager within the department does not run checklists again. Enabling an `AUTO` checklist does not backfill Recruits already assigned.
+- **`MANUAL` + enabled:** a Manager opens the checklist, picks one of **their assigned Recruits** in the checklist's department, and clicks **Generate** (confirmation shows the number of tasks). Admins can pick any active Recruit in that department. Recruits the checklist has already run for are not selectable.
+- **All or nothing:** a run creates every row's task or none.
+- **Department moves** of Recruits are out of scope (Section 9) and trigger nothing.
+
+#### 12.1.6 Generated Tasks
+
+- Follow Manager-assigned task rules (Section 11.20.2, US-58): created published in `TODO`; `assignee` = Recruit; `creator` = the Recruit's Manager at generation time (for `MANUAL` runs too, including Admin-triggered ones); `department_id` / `manager_id` stamped from the Recruit; task `date` = generation date; fields copied from the template row.
+- The Recruit advances status, links issues, logs time, and comments; they **cannot delete** checklist tasks. The Manager edits details until `COMPLETED` (including the estimate) and deletes while untouched `TODO` (Section 11.20.2). A deleted task drops out of the checklist's progress; the run remains.
+- Task Details shows **From checklist: *name***. History records the creation as *Generated from checklist*.
+
+#### 12.1.7 Progress Tracking
+
+Progress is computed per run from its current tasks:
+
+| Metric | Definition |
+|---|---|
+| **Tasks** | `COMPLETED` tasks / all tasks in the run |
+| **Estimated hours** | Sum of `estimate_hours` of `COMPLETED` tasks / sum of `estimate_hours` of all tasks (no estimate = 0 h) |
+| **Consumed hours** | Total time logged on the run's tasks, shown against the total estimate |
+| **Overdue** | Count of overdue tasks in the run (Section 11.20.6) |
+
+- **Recruit Dashboard:** one card per connected checklist, e.g. *Engineering Basics — 4 / 9 tasks · 10 / 24 h estimated done · 12.5 h logged · 1 overdue*, linking to the Task Log filtered by that checklist.
+- **Manager / Admin Dashboard:** the same cards for the Recruit selected in the dashboard's Recruit filter; the checklist **Runs** tab shows the same progress for each Recruit.
+- **Task Log & Board:** new **Checklist** filter (checklists connected to tasks in the user's scope). **Task CSV** adds a `Checklist` column.
+
+#### 12.1.8 User Stories & Acceptance Criteria
+
+- **US-67 (Manage Checklists):** As a Manager or Admin, I maintain checklists of task templates for a department. *AC:* Managers limited to their department; enable requires valid rows; delete only without runs; edits affect future runs only; Admin can duplicate to another department as a disabled copy.
+- **US-68 (Automatic Generation):** As a Recruit, I receive my department's `AUTO` checklists when I first get a department and a Manager. *AC:* Only enabled `AUTO` checklists; same transaction as the assignment; no repeat runs; Manager change does not re-run.
+- **US-69 (Manual Generation):** As a Manager, I generate a `MANUAL` checklist for one of my Recruits. *AC:* Enabled checklists only; already-run Recruits not selectable; concurrent duplicate returns `409`; Admin can generate for any Recruit in the department.
+- **US-70 (Checklist Progress):** As a Recruit, Manager, or Admin, I track progress per checklist. *AC:* Tasks, estimated-hours, and consumed-hours metrics as defined; dashboard cards; Checklist filter on Task Log and Board; CSV column; Recruits cannot delete checklist tasks.
+
+#### 12.1.9 Logical REST API Additions
+
+- `GET|POST /api/checklists`; `GET|PUT|DELETE /api/checklists/{id}` (header + rows, `version`); `POST /api/checklists/{id}/duplicate` (Admin, `department_id`).
+- `GET /api/checklists/{id}/runs`; `POST /api/checklists/{id}/runs` (`recruit_id`, `MANUAL` only).
+- `GET /api/recruits/{id}/checklist-progress` (Recruit: self; Manager: own recruits; Admin: any).
+- `GET /api/tasks?checklist_id=` and the board accept the same filter; task DTOs add `checklist` (`id`, `name`).
+
+#### 12.1.10 Error Codes
+
+| HTTP Status | Error Codes |
+|---|---|
+| `400 Bad Request` | `CHECKLIST_EMPTY`, `CHECKLIST_ROW_INVALID`, `CHECKLIST_DISABLED`, `CHECKLIST_MODE_AUTO`, `RECRUIT_NOT_IN_DEPARTMENT` |
+| `403 Forbidden` | `CHECKLIST_OUT_OF_SCOPE` |
+| `409 Conflict` | `CHECKLIST_ALREADY_RUN`, `CHECKLIST_HAS_RUNS`, `CHECKLIST_NAME_TAKEN`, existing `OPTIMISTIC_LOCK_CONFLICT` |
+
+#### 12.1.11 Out of Scope
+
+Template versioning, checklist-level due dates, dependencies between rows, notifications on generation, re-running or backfilling checklists, and Recruit department moves.
