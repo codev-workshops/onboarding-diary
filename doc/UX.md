@@ -177,3 +177,43 @@ An interactive, self-contained HTML prototype covering **all 4 roles**, **all 10
 Use the **Role Switcher** in the prototype's top bar (`Pending`, `Recruit`, `Manager`, `Admin`, plus `Login / Sign Up`) to click through every user journey and screen before implementation begins.
 
 **V2 mockups:** [`doc/ux-v2-prototype.html`](./ux-v2-prototype.html) maps every changed V1 → V2 journey and has clickable mockups of each new or changed screen (sign-in and two-factor, password reset, email verification, Admin dashboard, notifications, users, reference data, tasks, board, and linked records).
+
+---
+
+## 6. V3 UX Changes *(proposed — pending UX approval; specs in REQUIREMENTS Section 12)*
+
+Clickable mockups: [`doc/ux-v3-prototype.html`](./ux-v3-prototype.html). Layout, components and pie-chart styling follow the V2 prototype.
+
+### 6.1 New and changed journeys
+
+| Journey | Roles | Change |
+|---|---|---|
+| Set up a checklist | Manager (own department), Admin | New **Checklists** nav item → list → editor (header + ordered task-template rows). **Enable** is blocked with an inline error until every row is valid; **Delete** is disabled once the checklist has runs. |
+| Copy a checklist | Admin | **Duplicate** dialog: target department + name; warns how many rows lose their category. Copy is created disabled with no runs. |
+| Assign a recruit (AUTO) | Admin | User Account Detail → Role & assignment: when the recruit first gets a department and Manager, an info banner lists the AUTO checklists that Save will run and their task counts. |
+| Generate a checklist (MANUAL) | Manager, Admin | **Generate** row action → dialog with a searchable Recruit picker (already-run recruits shown disabled) and a confirmation stating the task count, creator and due-date start. |
+| Track checklist progress | All | Recruit dashboard **My checklists** cards (tasks, estimated hours done, hours logged, overdue, View tasks). Checklist **Runs** tab with one row per recruit. Manager/Admin dashboards show the cards for the selected recruit. |
+| Tag tasks and issues | Recruit; creator for Manager/checklist tasks | Tag chip editor with suggestions on Task and Issue detail. Tags column plus multi-tag filter with **Any / All** on Tasks, Board, Issues and Notes. |
+| Search | All | Search bar at the top of every dashboard → **Search results** page (`/search?q=`) with its own search bar, Type pills with counts, Recruit filter (Manager/Admin), Department filter (Admin), and results grouped by type with paging. |
+| Tag cloud | All | **Tags** card on every dashboard (top 30, five font sizes, alphabetical); clicking a tag opens Search results filtered by it. |
+| Analytics charts | All | Below the pie charts: Task completion velocity and Issue trend (Day / Week / Month selector in the card header), Tasks by category (top 10 + Other, **View all categories**), Overdue by days. Every card has **View as table**; partial periods are marked `*`. |
+| Full category breakdown | All | Decision: its **own page** (`/dashboard/categories`), a sortable table carrying the dashboard filters, with Back to dashboard. A page (not a dialog) can scroll, sort and be bookmarked. |
+| Management reports | Manager, Admin; Recruit own summary | Reports page type picker gains the four reports; Team rollup, Open risks and Feedback themes show a preview table above **Download CSV**. Clicking a recruit in the rollup opens their Progress summary. |
+| Recruit progress summary | All | Graphical page (`/reports/progress/:recruitId`) with tiles, charts and checklist table; **Download CSV** and **Export PDF** (browser print). |
+
+### 6.2 New screens
+
+| Screen | Roles | Layout |
+|---|---|---|
+| **Checklists (`/checklists`)** | Manager, Admin | Status pills (`All`, `Enabled`, `Disabled`), Mode pills, Department filter (Admin); columns `Name`, `Department`, `Mode`, `Status`, `Rows`, `Runs`; row actions **Generate** (MANUAL + enabled), **Runs**, **Duplicate** (Admin). |
+| **Checklist editor (`/checklists/:id`)** | Manager, Admin | Tabs **Details** / **Runs**. Header card (Name, Department, Mode, Enabled switch, Description); Task templates table (`#`, `Title`, `Category`, `Priority`, `Due in (days)`, `Estimate (h)`) with Add row, reorder and edit. |
+| **Search results (`/search`)** | All | See 6.1. |
+| **All categories (`/dashboard/categories`)** | All | Columns `Category`, `Scope`, `Total`, `To Do`, `In Progress`, `Blocked`, `Completed`, `% done`. |
+| **Recruit progress summary (`/reports/progress/:recruitId`)** | All (Recruit: self only) | Report header (recruit, department, Manager, Recruit since, range, generated at); tiles; Tasks by category, Tasks by priority, Issues by severity/status + average days to resolve, Feedback by type; Checklist progress table. |
+
+### 6.3 Print layout (Export PDF)
+
+- **Export PDF** calls `window.print()`; the user saves as PDF from the browser dialog.
+- A `@media print` stylesheet hides the app bar, nav drawer, filters, buttons, banners and snackbars, and removes page padding.
+- The report header repeats on each printed page; cards avoid page breaks inside (`break-inside: avoid`); charts render without animation.
+- A4/Letter portrait; slight differences between browsers are accepted.
