@@ -263,15 +263,19 @@ test.describe('V3 End-to-End & Print-to-PDF Suite (V3QA-01, V3RPT-01)', () => {
 
     await page.emulateMedia({ media: 'screen' });
     } finally {
+      const cleanupToken = await apiLogin(request, ADMIN_EMAIL, ADMIN_PASSWORD);
+      const cleanupHeaders = { Authorization: `Bearer ${cleanupToken}` };
       if (createdChecklistId) {
-        await request.patch(`${API_BASE}/api/checklists/${createdChecklistId}/enabled`, {
-          headers: authHeaders,
+        const disableRes = await request.patch(`${API_BASE}/api/checklists/${createdChecklistId}/enabled`, {
+          headers: cleanupHeaders,
           data: { enabled: false, version: createdChecklistVersion },
         });
+        expect(disableRes.ok()).toBeTruthy();
       }
-      await request.post(`${API_BASE}/api/admin/departments/${engDept.id}/deactivate`, {
-        headers: authHeaders,
+      const deactivateRes = await request.post(`${API_BASE}/api/admin/departments/${engDept.id}/deactivate`, {
+        headers: cleanupHeaders,
       });
+      expect(deactivateRes.ok()).toBeTruthy();
     }
   });
 });
