@@ -14,9 +14,24 @@ vi.mock('../../auth/AuthContext', () => ({
 
 const mockGetDashboard = vi.fn();
 const mockGetDashboardTags = vi.fn().mockResolvedValue([]);
+const mockGetDashboardCategories = vi.fn().mockResolvedValue({ totalTasks: 0, totalCategories: 0, items: [] });
+const mockGetDashboardOverdueBuckets = vi.fn().mockResolvedValue({ totalOverdue: 0, buckets: [] });
+const mockGetDashboardTrends = vi.fn().mockResolvedValue({
+  granularity: 'WEEK',
+  range: 'LAST_12_MONTHS',
+  dateFrom: '2025-12-05',
+  dateTo: '2026-12-04',
+  taskCompletion: [],
+  issueTrend: [],
+  averageDaysToResolve: null,
+  resolvedIssuesInRange: 0,
+});
 vi.mock('../../api/dashboardApi', () => ({
   getDashboard: (...args: unknown[]) => mockGetDashboard(...args),
   getDashboardTags: (...args: unknown[]) => mockGetDashboardTags(...args),
+  getDashboardCategories: (...args: unknown[]) => mockGetDashboardCategories(...args),
+  getDashboardOverdueBuckets: (...args: unknown[]) => mockGetDashboardOverdueBuckets(...args),
+  getDashboardTrends: (...args: unknown[]) => mockGetDashboardTrends(...args),
 }));
 
 vi.mock('../../api/adminApi', () => ({

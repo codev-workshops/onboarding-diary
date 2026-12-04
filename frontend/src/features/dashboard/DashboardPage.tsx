@@ -32,7 +32,11 @@ import { listDepartments, type RecruitOption, type ReferenceItem } from '../../a
 import { ReferenceOption } from '../../components/ReferenceOption';
 import {
   getDashboard,
+  getDashboardCategories,
+  getDashboardOverdueBuckets,
   getDashboardTags,
+  type DashboardCategoriesResponse,
+  type DashboardOverdueBucketsResponse,
   type DashboardRecentEntry,
   type DashboardSummary,
   type DashboardSystemCounters,
@@ -45,7 +49,10 @@ import { displayLabel } from '../../api/types';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
 import { StatusChip } from '../../components/StatusChip';
 import { BreakdownPieChart, type BreakdownSlice } from './BreakdownPieChart';
+import { CategoryDistributionCard } from './CategoryDistributionCard';
+import { OverdueBucketsCard } from './OverdueBucketsCard';
 import { TagCloudCard } from './TagCloudCard';
+import { TrendChartsSection } from './TrendChartsSection';
 
 const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -181,6 +188,8 @@ export function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [tagCloud, setTagCloud] = useState<TagCount[]>([]);
   const [checklistProgress, setChecklistProgress] = useState<ChecklistProgressDto[]>([]);
+  const [categories, setCategories] = useState<DashboardCategoriesResponse | null>(null);
+  const [overdueBuckets, setOverdueBuckets] = useState<DashboardOverdueBucketsResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHint, setSearchHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -232,12 +241,16 @@ export function DashboardPage() {
       progressRecruitId
         ? getRecruitChecklistProgress(progressRecruitId).catch(() => [] as ChecklistProgressDto[])
         : Promise.resolve([] as ChecklistProgressDto[]),
+      getDashboardCategories({ ...filterParams, limit: 10 }).catch(() => null),
+      getDashboardOverdueBuckets(filterParams).catch(() => null),
     ])
-      .then(([res, tags, clProgress]) => {
+      .then(([res, tags, clProgress, cats, overdue]) => {
         if (active) {
           setSummary(res);
           setTagCloud(tags);
           setChecklistProgress(clProgress);
+          setCategories(cats);
+          setOverdueBuckets(overdue);
           setError(null);
           loadedFiltersRef.current = filtersKey;
         }
@@ -419,6 +432,21 @@ export function DashboardPage() {
             <ChecklistProgressSection
               items={checklistProgress}
               assigneeId={isViewer ? selectedRecruit?.id : undefined}
+            />
+
+            <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2}>
+              <CategoryDistributionCard
+                data={categories}
+                recruitId={selectedRecruit?.id}
+                departmentId={isAdmin && departmentId ? departmentId : undefined}
+              />
+              <OverdueBucketsCard data={overdueBuckets} />
+            </Stack>
+
+            <TrendChartsSection
+              userId={user?.id}
+              recruitId={selectedRecruit?.id}
+              departmentId={isAdmin && departmentId ? departmentId : undefined}
             />
 
             <Paper variant="outlined">

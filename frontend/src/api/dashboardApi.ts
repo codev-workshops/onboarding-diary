@@ -49,6 +49,67 @@ export interface TagCount {
   count: number;
 }
 
+export type PeriodGranularity = 'DAY' | 'WEEK' | 'MONTH';
+export type TrendRangeMode = 'LAST_12_MONTHS' | 'ALL_TIME' | 'CUSTOM';
+
+export interface TaskVelocityPoint {
+  periodStart: string;
+  periodEnd: string;
+  label: string;
+  partial: boolean;
+  completedCount: number;
+}
+
+export interface IssueTrendPoint {
+  periodStart: string;
+  periodEnd: string;
+  label: string;
+  partial: boolean;
+  openedCount: number;
+  resolvedCount: number;
+}
+
+export interface DashboardTrendsResponse {
+  granularity: PeriodGranularity;
+  range: TrendRangeMode;
+  dateFrom: string;
+  dateTo: string;
+  taskCompletion: TaskVelocityPoint[];
+  issueTrend: IssueTrendPoint[];
+  averageDaysToResolve: number | null;
+  resolvedIssuesInRange: number;
+}
+
+export interface CategoryBreakdownRow {
+  categoryId: string | null;
+  categoryName: string;
+  scope: string;
+  other: boolean;
+  total: number;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  completed: number;
+  completionPercent: number;
+}
+
+export interface DashboardCategoriesResponse {
+  totalTasks: number;
+  totalCategories: number;
+  items: CategoryBreakdownRow[];
+}
+
+export interface OverdueBucket {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface DashboardOverdueBucketsResponse {
+  totalOverdue: number;
+  buckets: OverdueBucket[];
+}
+
 export async function getDashboard(params?: {
   recruit_id?: string;
   department_id?: string;
@@ -62,5 +123,34 @@ export async function getDashboardTags(params?: {
   department_id?: string;
 }): Promise<TagCount[]> {
   const res = await apiClient.get<TagCount[]>('/api/dashboard/tags', { params });
+  return res.data;
+}
+
+export async function getDashboardTrends(params?: {
+  granularity?: PeriodGranularity;
+  range?: TrendRangeMode;
+  date_from?: string;
+  date_to?: string;
+  recruit_id?: string;
+  department_id?: string;
+}): Promise<DashboardTrendsResponse> {
+  const res = await apiClient.get<DashboardTrendsResponse>('/api/dashboard/trends', { params });
+  return res.data;
+}
+
+export async function getDashboardCategories(params?: {
+  recruit_id?: string;
+  department_id?: string;
+  limit?: number;
+}): Promise<DashboardCategoriesResponse> {
+  const res = await apiClient.get<DashboardCategoriesResponse>('/api/dashboard/categories', { params });
+  return res.data;
+}
+
+export async function getDashboardOverdueBuckets(params?: {
+  recruit_id?: string;
+  department_id?: string;
+}): Promise<DashboardOverdueBucketsResponse> {
+  const res = await apiClient.get<DashboardOverdueBucketsResponse>('/api/dashboard/overdue-buckets', { params });
   return res.data;
 }

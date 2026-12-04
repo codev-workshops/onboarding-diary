@@ -28,6 +28,7 @@ import { FeedbackDetailPage } from './features/feedback/FeedbackDetailPage';
 import { AdditionalNotesPage } from './features/notes/AdditionalNotesPage';
 import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { CategoryBreakdownPage } from './features/dashboard/CategoryBreakdownPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { SearchPage } from './features/search/SearchPage';
 import { ChecklistsListPage } from './features/checklists/ChecklistsListPage';
@@ -75,6 +76,7 @@ export function AppRoutes() {
 
           <Route element={<RequireRole allowedRoles={['RECRUIT', 'MANAGER', 'ADMIN']} />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/dashboard/categories" element={<CategoryBreakdownPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/tasks" element={<TaskLogPage />} />
             <Route path="/tasks/board" element={<TaskLogPage />} />
