@@ -45,21 +45,30 @@ test.describe('V3 End-to-End & Print-to-PDF Suite (V3QA-01, V3RPT-01)', () => {
     const recEmail = `e2e-rec-${suffix}@example.com`;
     const password = 'StrongPassword1!';
 
-    // 1. Seed Manager & Recruit via API and Admin sets up AUTO checklist
+    // 1. Seed isolated department, Manager & Recruit via API and Admin sets up AUTO checklist
     const adminToken = await apiLogin(request, ADMIN_EMAIL, ADMIN_PASSWORD);
     const authHeaders = { Authorization: `Bearer ${adminToken}` };
 
-    const deptRes = await request.get(`${API_BASE}/api/departments`, { headers: authHeaders });
-    expect(deptRes.ok()).toBeTruthy();
-    const departments = await deptRes.json();
-    const engDept = departments.find((d: { code: string }) => d.code === 'ENGINEERING') ?? departments[0];
+    const deptCreateRes = await request.post(`${API_BASE}/api/admin/departments`, {
+      headers: authHeaders,
+      data: {
+        code: `E2E_${suffix.toUpperCase()}`,
+        name: `E2E Dept ${suffix}`,
+      },
+    });
+    expect(deptCreateRes.status()).toBe(201);
+    const engDept = await deptCreateRes.json();
 
+    let createdChecklistId: string | null = null;
+    let createdChecklistVersion = 0;
+
+    try {
     const catRes = await request.get(`${API_BASE}/api/task-categories?department_id=${engDept.id}`, { headers: authHeaders });
     expect(catRes.ok()).toBeTruthy();
     const categories = await catRes.json();
     const firstCat = categories.find((c: { active: boolean }) => c.active) ?? categories[0];
 
-    // Sign up manager and activate
+    // Sign up manager and activate in isolated department (never auto-claims existing recruits)
     await request.post(`${API_BASE}/api/auth/signup`, {
       data: { name: `E2E Manager ${suffix}`, email: mgrEmail, password },
     });
@@ -72,7 +81,7 @@ test.describe('V3 End-to-End & Print-to-PDF Suite (V3QA-01, V3RPT-01)', () => {
     });
     expect(mgrPatch.ok()).toBeTruthy();
 
-    // Admin creates an AUTO enabled checklist in Engineering
+    // Admin creates an AUTO enabled checklist in the isolated department
     const clCreate = await request.post(`${API_BASE}/api/checklists`, {
       headers: authHeaders,
       data: {
@@ -104,6 +113,9 @@ test.describe('V3 End-to-End & Print-to-PDF Suite (V3QA-01, V3RPT-01)', () => {
       },
     });
     expect(clCreate.status()).toBe(201);
+    const createdChecklist = await clCreate.json();
+    createdChecklistId = createdChecklist.id;
+    createdChecklistVersion = createdChecklist.version;
 
     // Sign up recruit and activate with Engineering + Manager -> triggers AUTO checklist!
     await request.post(`${API_BASE}/api/auth/signup`, {
@@ -250,5 +262,16 @@ test.describe('V3 End-to-End & Print-to-PDF Suite (V3QA-01, V3RPT-01)', () => {
     expect(pdfBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
 
     await page.emulateMedia({ media: 'screen' });
+    } finally {
+      if (createdChecklistId) {
+        await request.patch(`${API_BASE}/api/checklists/${createdChecklistId}/enabled`, {
+          headers: authHeaders,
+          data: { enabled: false, version: createdChecklistVersion },
+        });
+      }
+      await request.post(`${API_BASE}/api/admin/departments/${engDept.id}/deactivate`, {
+        headers: authHeaders,
+      });
+    }
   });
 });
