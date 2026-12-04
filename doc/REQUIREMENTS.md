@@ -1187,7 +1187,7 @@ Hours trends (estimated vs logged), overdue trends over time, burndown, drill-do
 
 #### 12.4.8 Logical REST API Additions
 
-- `GET /api/reports/recruit-progress/{recruitId}?date_from=&date_to=` returns the page's data; `GET /api/reports/export?type=RECRUIT_PROGRESS|TEAM_ROLLUP|OPEN_RISKS|FEEDBACK_THEMES&format=CSV&...` extends the V1 export endpoint (`format=PDF` only for `RECRUIT_PROGRESS`).
+- `GET /api/reports/recruit-progress/{recruitId}?date_from=&date_to=` returns the page's data; `GET /api/reports/export?type=RECRUIT_PROGRESS|TEAM_ROLLUP|OPEN_RISKS|FEEDBACK_THEMES&format=CSV&...` extends the V1 export endpoint (CSV only; the Recruit Progress Summary PDF is produced by browser print of the page, with no server endpoint).
 - `GET /api/reports/{team-rollup|open-risks|feedback-themes}?` returns preview rows with the same filters (`recruit_id`, `manager_id`, `department_id`, dates).
 
 #### 12.4.9 PDF Generation (Decision: Browser Print)
