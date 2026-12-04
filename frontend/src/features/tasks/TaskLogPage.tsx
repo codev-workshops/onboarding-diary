@@ -34,6 +34,7 @@ import ViewListIcon from '@mui/icons-material/ViewList';
 import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import { useAuth } from '../../auth/AuthContext';
 import {
+  listDepartments,
   listTaskCategories,
   type RecruitOption,
   type ReferenceItem,
@@ -134,6 +135,7 @@ export function TaskLogPage() {
   const { user } = useAuth();
   const isRecruit = user?.role === 'RECRUIT';
   const isManager = user?.role === 'MANAGER';
+  const isAdmin = user?.role === 'ADMIN';
   const showRecruitColumn = !isRecruit;
   const location = useLocation();
   const navigate = useNavigate();
@@ -163,6 +165,8 @@ export function TaskLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
+  const [departmentId, setDepartmentId] = useState('');
+  const [departments, setDepartments] = useState<ReferenceItem[]>([]);
   const [due, setDue] = useState<'OVERDUE'[]>([]);
 
   // Create modal
@@ -195,6 +199,10 @@ export function TaskLogPage() {
       .catch(() => setFilterCategories([]));
   }, []);
 
+  useEffect(() => {
+    if (isAdmin) listDepartments(true).then(setDepartments).catch(() => setDepartments([]));
+  }, [isAdmin]);
+
   const loadTasks = useCallback(async () => {
     setLoading(true);
     setPageError(null);
@@ -207,6 +215,7 @@ export function TaskLogPage() {
         from: fromDate || undefined,
         to: toDate || undefined,
         assignee_id: selectedRecruit?.id,
+        department_id: departmentId || undefined,
         overdue: due.length > 0 || undefined,
         page,
         size,
@@ -219,7 +228,7 @@ export function TaskLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, due, page, size]);
+  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, departmentId, due, page, size]);
 
   useEffect(() => {
     if (!isBoard) void loadTasks();
@@ -233,6 +242,7 @@ export function TaskLogPage() {
     from: fromDate || undefined,
     to: toDate || undefined,
     assignee_id: selectedRecruit?.id,
+    department_id: departmentId || undefined,
     overdue: due.length > 0 || undefined,
   };
 
@@ -248,6 +258,7 @@ export function TaskLogPage() {
         from: fromDate || undefined,
         to: toDate || undefined,
         assignee_id: selectedRecruit?.id,
+        department_id: departmentId || undefined,
         overdue: due.length > 0 || undefined,
       });
     } catch (err) {
@@ -408,11 +419,33 @@ export function TaskLogPage() {
           {showRecruitColumn && (
             <RecruitAutocomplete
               value={selectedRecruit}
+              departmentId={departmentId || undefined}
               onChange={(val) => {
                 setSelectedRecruit(val);
                 setPage(0);
               }}
             />
+          )}
+          {isAdmin && (
+            <TextField
+              select
+              size="small"
+              label="Department"
+              value={departmentId}
+              onChange={(e) => {
+                setDepartmentId(e.target.value);
+                setSelectedRecruit(null);
+                setPage(0);
+              }}
+              sx={{ width: 190 }}
+            >
+              <MenuItem value="">All Departments</MenuItem>
+              {departments.map((d) => (
+                <MenuItem key={d.id} value={d.id}>
+                  <ReferenceOption name={d.name} active={d.active} />
+                </MenuItem>
+              ))}
+            </TextField>
           )}
           <FormControl size="small" sx={{ minWidth: 165 }}>
             <InputLabel id="task-category-filter-label">Category</InputLabel>
