@@ -420,7 +420,7 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V3DATA`, `V3CL`, `V3RPT` and `V3
 
 | ID | User Story | Pts | Dependencies | Key Tasks (Backend / Frontend / Tests) |
 |---|---|---:|---|---|
-| **US-67** | **Manage Checklists:** As a Manager (own department) or Admin, I maintain checklists of task templates. | 8 | — | **BE:** `020-checklists`, `ChecklistService`, `ChecklistPermissionPolicy`, enable validation, delete only without runs. **FE:** `/checklists` list, detail/editor with rows. **Test:** department permissions, case-insensitive unique name, edits affect future runs only. |
+| **US-67** | **Manage Checklists:** As a Manager (own department) or Admin, I maintain checklists of task templates. | 8 | — | **BE:** `020-checklists`, `ChecklistService`, `ChecklistPermissionPolicy`, enable validation, delete only without runs; block deactivating categories used by enabled checklists. **FE:** `/checklists` list, detail/editor with rows. **Test:** department permissions, case-insensitive unique name, edits affect future runs only. |
 | **V3CL-01** | **Duplicate Checklist:** As an Admin, I duplicate a checklist to another department from its detail page, optionally creating missing categories. | 3 | US-67 | **BE:** `POST /api/checklists/{id}/duplicate` with category mapping and `create_missing_categories`, one transaction. **FE:** Duplicate dialog with Categories table + checkbox. **Test:** Global kept, same-name match, created, cleared; code clash rolls back. |
 | **US-68** | **Automatic Generation:** As an Admin, assigning a recruit their first department and Manager runs that department's enabled AUTO checklists. | 5 | US-67 | **BE:** `021-checklist-runs`, `ChecklistGenerationService`, hook in `AdminUserService`; unique run constraint. **FE:** AUTO banner on User Account Detail. **Test:** trigger matrix, assignment rollback on `CHECKLIST_INVALID`, creator = Manager, due dates in business zone. |
 | **US-69** | **Manual Generation:** As a Manager or Admin, I generate an enabled MANUAL checklist for a recruit from its detail page. | 3 | US-68 | **BE:** `POST /api/checklists/{id}/runs`, lock order, `409 CHECKLIST_ALREADY_RUN`. **FE:** Generate dialog (already-run recruits disabled). **Test:** concurrent runs → one `409`; concurrent Admin assignment + run, no deadlock. |
@@ -462,7 +462,7 @@ Story IDs `US-xx` match `doc/REQUIREMENTS.md`; `V3DATA`, `V3CL`, `V3RPT` and `V3
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | **Contains-search slows on large data** (no index use) | Low | Medium | Scope narrows rows first; max 5 words; `SearchService` interface allows a trigram/external index later (ADR-35). |
-| **AUTO checklist failure blocks recruit assignment** | Medium | Medium | Enable validation; error names the checklist to fix or disable; open decision on blocking category deactivation (ARCHITECTURE 23 PR). |
+| **AUTO checklist failure blocks recruit assignment** | Medium | Medium | Enable validation; deactivating a category used by an enabled checklist is blocked; error names the checklist to fix or disable. |
 | **Deadlock between Admin assignment and MANUAL run** | Low | High | One lock order `users` → checklists (ADR-33); concurrency test in US-69. |
 | **Backfill gaps** (records before V2 history) | High | Low | Accepted: excluded from trends only; documented in release notes. |
 | **Numbers differ between dashboard, report and CSV** | Medium | Medium | Single `ProgressAggregator` (ADR-38); equality tests in US-79. |
