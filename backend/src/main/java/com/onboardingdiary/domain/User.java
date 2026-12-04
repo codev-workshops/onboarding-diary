@@ -49,6 +49,10 @@ public class User extends BaseEntity {
     @Column(name = "start_date")
     private LocalDate startDate;
 
+    /** System-set date the user first received the RECRUIT role (ADR-39); never modified by profile edits. */
+    @Column(name = "recruit_since")
+    private LocalDate recruitSince;
+
     @Column(name = "tokens_valid_after", nullable = false)
     private Instant tokensValidAfter;
 

@@ -259,6 +259,9 @@ public class AdminUserService {
         }
 
         user.setRole(request.role());
+        if (request.role() == UserRole.RECRUIT && user.getRecruitSince() == null) {
+            user.setRecruitSince(businessTime.today());
+        }
         user.setDepartment(resolvedDepartment);
         user.setManager(resolvedManager);
         userRepository.saveAndFlush(user);

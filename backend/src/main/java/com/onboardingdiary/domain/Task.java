@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -52,4 +53,7 @@ public class Task extends ScopedDiaryEntry {
 
     @Column(name = "estimate_hours", precision = 6, scale = 2)
     private BigDecimal estimateHours;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
 }
