@@ -100,6 +100,7 @@ class HistoryIntegrationTest {
         issueRepository.deleteAll();
         feedbackRepository.deleteAll();
         noteRepository.deleteAll();
+        taskCategoryRepository.findByCode("HISTORY_DEPT_TRAINING").ifPresent(taskCategoryRepository::delete);
     }
 
     @Test
@@ -181,6 +182,14 @@ class HistoryIntegrationTest {
                 assertThat(row.get("actorName").asText()).isEqualTo("Morgan Manager");
             }
         });
+
+        manager.setRole(UserRole.ADMIN);
+        userRepository.saveAndFlush(manager);
+        history("feedback", id, admin).get("content").forEach(row -> {
+            if ("Morgan Manager".equals(row.get("actorName").asText())) {
+                assertThat(row.get("actorRole").asText()).isEqualTo("MANAGER");
+            }
+        });
     }
 
     @Test
@@ -205,6 +214,49 @@ class HistoryIntegrationTest {
                 .andExpect(status().isNoContent());
         assertThat(auditEventRepository.findHistory(DiaryEntityType.TASK, UUID.fromString(id), true,
                 org.springframework.data.domain.Pageable.unpaged()).getTotalElements()).isZero();
+    }
+
+    @Test
+    void deletingALinkedDraftRecordsTheUnlinkOnTheSurvivingIssue() throws Exception {
+        JsonNode task = send(post("/api/tasks"), recruit, taskBody("DRAFT"));
+        String taskId = task.get("id").asText();
+        String issueId = send(post("/api/issues"), recruit, Map.of("entryDate", LocalDate.now().toString(),
+                "title", "VPN broken", "description", "No VPN", "severity", "HIGH", "initialStatus", "OPEN"))
+                .get("id").asText();
+        task = send(post("/api/tasks/{id}/links", taskId), recruit, Map.of("issueId", issueId, "version", version(task)));
+        mockMvc.perform(delete("/api/tasks/{id}", taskId).param("version", String.valueOf(version(task)))
+                        .header("Authorization", bearer(recruit)))
+                .andExpect(status().isNoContent());
+
+        assertThat(rows("issues", issueId, recruit)).startsWith(
+                "Linked task: Read the handbook -> null", "Linked task: null -> Read the handbook");
+        assertThat(rows("issues", issueId, manager)).noneMatch(row -> row.startsWith("Linked task"));
+    }
+
+    @Test
+    void switchingToASameNamedDepartmentCategoryIsRecorded() throws Exception {
+        TaskCategory local = new TaskCategory();
+        local.setCode("HISTORY_DEPT_TRAINING");
+        local.setName(category.getName());
+        local.setDepartment(departmentRepository.findByCode("ENGINEERING").orElseThrow());
+        local = taskCategoryRepository.saveAndFlush(local);
+        JsonNode task = send(post("/api/tasks"), recruit, taskBody("TODO"));
+        send(patch("/api/tasks/{id}", task.get("id").asText()), recruit,
+                Map.of("categoryId", local.getId().toString(), "version", version(task)));
+
+        assertThat(rows("tasks", task.get("id").asText(), manager)).contains(
+                "Category: " + category.getName() + " -> " + category.getName() + " (Engineering)");
+    }
+
+    @Test
+    void savingAnUnchangedCommentRecordsNoEdit() throws Exception {
+        String taskId = send(post("/api/tasks"), recruit, taskBody("TODO")).get("id").asText();
+        JsonNode comment = send(post("/api/tasks/{id}/comments", taskId), recruit, Map.of("body", "Same"));
+        send(patch("/api/comments/{id}", comment.get("id").asText()), recruit,
+                Map.of("body", "  Same ", "version", version(comment)));
+
+        assertThat(rows("tasks", taskId, recruit)).filteredOn(row -> row.startsWith("Comment"))
+                .containsExactly("Comment: null -> Same");
     }
 
     private Map<String, Object> taskBody(String status) {
