@@ -160,8 +160,9 @@ describe('AdditionalNotesPage & NoteDetailPage (US-20..US-22)', () => {
 
     const tagsField = await screen.findByLabelText('Tags');
     await user.type(tagsField, `${'a'.repeat(31)}{Enter}`);
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
-    expect(await screen.findByText('Each tag must be at most 30 characters.')).toBeInTheDocument();
+    expect((await screen.findAllByText('Each tag must be at most 30 characters.')).length).toBeGreaterThanOrEqual(1);
     expect(mockUpdateNote).not.toHaveBeenCalled();
   });
 

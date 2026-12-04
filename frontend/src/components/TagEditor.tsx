@@ -5,6 +5,7 @@ import { MAX_TAGS, MAX_TAG_LENGTH, normalizeTagList, suggestTags } from '../api/
 interface TagEditorProps {
   value: string[];
   onChange: (tags: string[]) => void;
+  onErrorChange?: (error: string | null) => void;
   disabled?: boolean;
   label?: string;
   helperText?: string;
@@ -15,6 +16,7 @@ interface TagEditorProps {
 export function TagEditor({
   value,
   onChange,
+  onErrorChange,
   disabled = false,
   label = 'Tags',
   helperText,
@@ -24,6 +26,11 @@ export function TagEditor({
   const [inputValue, setInputValue] = useState('');
   const [options, setOptions] = useState<string[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const setValidationError = (nextError: string | null) => {
+    setLocalError(nextError);
+    onErrorChange?.(nextError);
+  };
 
   useEffect(() => {
     if (!enableSuggestions || disabled) {
@@ -46,18 +53,19 @@ export function TagEditor({
     };
   }, [inputValue, enableSuggestions, disabled]);
 
-  const commitTags = (nextRaw: string[]) => {
+  const commitTags = (nextRaw: string[]): boolean => {
     const normalized = normalizeTagList(nextRaw);
     if (normalized.some((t) => t.length > MAX_TAG_LENGTH)) {
-      setLocalError(`Each tag must be at most ${MAX_TAG_LENGTH} characters.`);
-      return;
+      setValidationError(`Each tag must be at most ${MAX_TAG_LENGTH} characters.`);
+      return false;
     }
     if (normalized.length > MAX_TAGS) {
-      setLocalError(`At most ${MAX_TAGS} unique tags are allowed.`);
-      return;
+      setValidationError(`At most ${MAX_TAGS} unique tags are allowed.`);
+      return false;
     }
-    setLocalError(null);
+    setValidationError(null);
     onChange(normalized);
+    return true;
   };
 
   return (
@@ -72,20 +80,26 @@ export function TagEditor({
         if (reason === 'input' && nextInput.includes(',')) {
           const parts = nextInput.split(',');
           const trailing = parts.pop() ?? '';
-          commitTags([...value, ...parts]);
-          setInputValue(trailing);
+          if (commitTags([...value, ...parts])) {
+            setInputValue(trailing);
+          }
           return;
+        }
+        if (reason === 'input' && localError && !nextInput.trim()) {
+          setValidationError(null);
         }
         setInputValue(nextInput);
       }}
       onChange={(_, nextVal) => {
-        commitTags(nextVal.map(String));
-        setInputValue('');
+        if (commitTags(nextVal.map(String))) {
+          setInputValue('');
+        }
       }}
       onBlur={() => {
         if (inputValue.trim()) {
-          commitTags([...value, inputValue]);
-          setInputValue('');
+          if (commitTags([...value, inputValue])) {
+            setInputValue('');
+          }
         }
       }}
       renderTags={(tagValues, getTagProps) =>

@@ -62,12 +62,14 @@ export function NoteDetailPage() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [tagsError, setTagsError] = useState<string | null>(null);
 
   const syncForm = (data: NoteItem) => {
     setEntryDate(data.entryDate);
     setTitle(data.title);
     setContent(data.content);
     setTags(data.tags ?? []);
+    setTagsError(null);
   };
 
   const loadNote = useCallback(async () => {
@@ -102,7 +104,7 @@ export function NoteDetailPage() {
       setError('Entry date, title, and content are required.');
       return null;
     }
-    const tagError = validateTags(tags);
+    const tagError = tagsError ?? validateTags(tags);
     if (tagError) {
       setError(tagError);
       return null;
@@ -303,7 +305,7 @@ export function NoteDetailPage() {
               inputProps={{ maxLength: 10000 }}
               fullWidth
             />
-            <TagEditor value={tags} onChange={setTags} />
+            <TagEditor value={tags} onChange={setTags} onErrorChange={setTagsError} />
 
             <Divider />
 

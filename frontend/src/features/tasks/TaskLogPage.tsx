@@ -184,6 +184,7 @@ export function TaskLogPage() {
   const [newDueDate, setNewDueDate] = useState('');
   const [newEstimate, setNewEstimate] = useState('');
   const [newTags, setNewTags] = useState<string[]>([]);
+  const [newTagsError, setNewTagsError] = useState<string | null>(null);
   const [newAssignee, setNewAssignee] = useState<RecruitOption | null>(null);
   const [assigneeCategories, setAssigneeCategories] = useState<ReferenceItem[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -306,6 +307,7 @@ export function TaskLogPage() {
     setNewDueDate('');
     setNewEstimate('');
     setNewTags([]);
+    setNewTagsError(null);
     setCreateError(null);
     setCreateOpen(true);
   };
@@ -334,6 +336,10 @@ export function TaskLogPage() {
     const estimateHours = newEstimate.trim() === '' ? undefined : Number(newEstimate);
     if (estimateHours !== undefined && !(estimateHours >= 0.25 && estimateHours <= 9999.99)) {
       setCreateError('Estimate must be between 0.25 and 9999.99 hours.');
+      return;
+    }
+    if (newTagsError) {
+      setCreateError(newTagsError);
       return;
     }
     setCreating(true);
@@ -754,7 +760,7 @@ export function TaskLogPage() {
                 fullWidth
               />
             </Stack>
-            <TagEditor value={newTags} onChange={setNewTags} />
+            <TagEditor value={newTags} onChange={setNewTags} onErrorChange={setNewTagsError} />
             <TextField
               label="Description"
               value={newDescription}

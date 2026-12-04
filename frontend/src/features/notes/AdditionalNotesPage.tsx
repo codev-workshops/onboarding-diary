@@ -121,6 +121,7 @@ export function AdditionalNotesPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
   const [newTags, setNewTags] = useState<string[]>([]);
+  const [newTagsError, setNewTagsError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -191,6 +192,7 @@ export function AdditionalNotesPage() {
     setNewTitle('');
     setNewContent('');
     setNewTags([]);
+    setNewTagsError(null);
     setCreateError(null);
     setCreateOpen(true);
   };
@@ -209,7 +211,7 @@ export function AdditionalNotesPage() {
       return;
     }
     const tags = newTags;
-    const tagError = validateTags(tags);
+    const tagError = newTagsError ?? validateTags(tags);
     if (tagError) {
       setCreateError(tagError);
       return;
@@ -504,7 +506,7 @@ export function AdditionalNotesPage() {
               required
               fullWidth
             />
-            <TagEditor value={newTags} onChange={setNewTags} />
+            <TagEditor value={newTags} onChange={setNewTags} onErrorChange={setNewTagsError} />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>

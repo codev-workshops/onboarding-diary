@@ -77,6 +77,7 @@ export function IssueDetailPage() {
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<IssueSeverity>('MEDIUM');
   const [tags, setTags] = useState<string[]>([]);
+  const [tagsError, setTagsError] = useState<string | null>(null);
 
   const [linkedTasks, setLinkedTasks] = useState<LinkedRecord[]>([]);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -101,6 +102,7 @@ export function IssueDetailPage() {
       setDescription(data.description);
       setSeverity(data.severity);
       setTags(data.tags ?? []);
+      setTagsError(null);
       setResolveNotes(data.resolutionNotes ?? '');
       setLinkedTasks(await listIssueTasks(id).catch(() => []));
     } catch (err) {
@@ -179,6 +181,10 @@ export function IssueDetailPage() {
       setError('Title and description are required.');
       return;
     }
+    if (tagsError) {
+      setError(tagsError);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -204,6 +210,10 @@ export function IssueDetailPage() {
 
   const handleTransition = async (targetStatus: IssueStatus, notes?: string) => {
     if (!issue) return;
+    if (tagsError) {
+      setError(tagsError);
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -400,7 +410,7 @@ export function IssueDetailPage() {
               fullWidth
             />
 
-            <TagEditor value={tags} onChange={setTags} />
+            <TagEditor value={tags} onChange={setTags} onErrorChange={setTagsError} />
 
             <Divider />
 

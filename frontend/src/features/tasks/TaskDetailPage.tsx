@@ -102,6 +102,7 @@ export function TaskDetailPage() {
   const [dueDate, setDueDate] = useState('');
   const [estimate, setEstimate] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [tagsError, setTagsError] = useState<string | null>(null);
   const [spentMinutes, setSpentMinutes] = useState(0);
 
   const [linkedIssues, setLinkedIssues] = useState<LinkedRecord[]>([]);
@@ -120,6 +121,7 @@ export function TaskDetailPage() {
     setDueDate(data.dueDate ?? '');
     setEstimate(data.estimateHours == null ? '' : String(data.estimateHours));
     setTags(data.tags ?? []);
+    setTagsError(null);
     setSpentMinutes(data.timeSpentMinutes ?? 0);
   };
 
@@ -255,6 +257,10 @@ export function TaskDetailPage() {
     const estimateHours = estimate.trim() === '' ? null : Number(estimate);
     if (canEdit && estimateHours !== null && !(estimateHours >= 0.25 && estimateHours <= 9999.99)) {
       setError('Estimate must be between 0.25 and 9999.99 hours.');
+      return;
+    }
+    if (canEdit && tagsError) {
+      setError(tagsError);
       return;
     }
     setSaving(true);
@@ -604,7 +610,7 @@ export function TaskDetailPage() {
                 fullWidth
               />
             </Stack>
-            <TagEditor value={tags} onChange={setTags} />
+            <TagEditor value={tags} onChange={setTags} onErrorChange={setTagsError} />
             <TextField
               label="Description"
               value={description}
