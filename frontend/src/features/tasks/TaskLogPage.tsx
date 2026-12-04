@@ -43,11 +43,13 @@ import { ReferenceOption } from '../../components/ReferenceOption';
 import {
   createTask,
   downloadTasksCsv,
+  listTaskChecklists,
   listTasks,
   type TaskItem,
   type TaskPriority,
   type TaskStatus,
 } from '../../api/tasksApi';
+import type { ChecklistRef } from '../../api/checklistsApi';
 import { extractErrorMessage } from '../../api/client';
 import { MultiToggleFilter } from '../../components/MultiToggleFilter';
 import { formatMinutes } from '../../api/timeEntriesApi';
@@ -165,6 +167,10 @@ export function TaskLogPage() {
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
   const [priorities, setPriorities] = useState<TaskPriority[]>([]);
   const [categoryId, setCategoryId] = useState('');
+  const [checklistId, setChecklistId] = useState(
+    () => new URLSearchParams(location.search).get('checklist_id') ?? '',
+  );
+  const [checklistOptions, setChecklistOptions] = useState<ChecklistRef[]>([]);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
@@ -204,6 +210,9 @@ export function TaskLogPage() {
     listTaskCategories(true)
       .then(setFilterCategories)
       .catch(() => setFilterCategories([]));
+    listTaskChecklists()
+      .then(setChecklistOptions)
+      .catch(() => setChecklistOptions([]));
   }, []);
 
   useEffect(() => {
@@ -219,6 +228,7 @@ export function TaskLogPage() {
         status: statuses,
         priority: priorities,
         category_id: categoryId || undefined,
+        checklist_id: checklistId || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
         assignee_id: selectedRecruit?.id,
@@ -237,7 +247,7 @@ export function TaskLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, departmentId, due, filterTags, tagMatch, page, size]);
+  }, [query, statuses, priorities, categoryId, checklistId, fromDate, toDate, selectedRecruit, departmentId, due, filterTags, tagMatch, page, size]);
 
   useEffect(() => {
     if (!isBoard) void loadTasks();
@@ -248,6 +258,7 @@ export function TaskLogPage() {
     status: statuses,
     priority: priorities,
     category_id: categoryId || undefined,
+    checklist_id: checklistId || undefined,
     from: fromDate || undefined,
     to: toDate || undefined,
     assignee_id: selectedRecruit?.id,
@@ -266,6 +277,7 @@ export function TaskLogPage() {
         status: statuses,
         priority: priorities,
         category_id: categoryId || undefined,
+        checklist_id: checklistId || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
         assignee_id: selectedRecruit?.id,
@@ -486,6 +498,27 @@ export function TaskLogPage() {
               ))}
             </Select>
           </FormControl>
+          {checklistOptions.length > 0 && (
+            <FormControl size="small" sx={{ minWidth: 180 }}>
+              <InputLabel id="task-checklist-filter-label">Checklist</InputLabel>
+              <Select
+                labelId="task-checklist-filter-label"
+                label="Checklist"
+                value={checklistId}
+                onChange={(e) => {
+                  setChecklistId(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <MenuItem value="">All Checklists</MenuItem>
+                {checklistOptions.map((cl) => (
+                  <MenuItem key={cl.id} value={cl.id}>
+                    {cl.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
           <TextField
             size="small"
             type="date"

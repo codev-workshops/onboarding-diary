@@ -371,6 +371,16 @@ export function TaskDetailPage() {
                 color={taskPriorityColor(task.priority)}
               />
               <Chip size="small" variant="outlined" label={`v${task.version}`} />
+              {task.checklist && (
+                <Chip
+                  size="small"
+                  color="info"
+                  variant="outlined"
+                  label={`From checklist: ${task.checklist.name}`}
+                  clickable
+                  onClick={() => navigate(`/tasks?checklist_id=${task.checklist!.id}`)}
+                />
+              )}
             </Stack>
           </Box>
 

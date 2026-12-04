@@ -10,6 +10,7 @@ import com.onboardingdiary.dto.UpdateTaskCategoryRequest;
 import com.onboardingdiary.exception.BadRequestException;
 import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.NotFoundException;
+import com.onboardingdiary.repository.ChecklistItemRepository;
 import com.onboardingdiary.repository.DepartmentRepository;
 import com.onboardingdiary.repository.TaskCategoryRepository;
 import jakarta.persistence.criteria.JoinType;
@@ -39,6 +40,7 @@ public class TaskCategoryAdminService {
     private static final String IN_USE = "This category is used by tasks. Deactivate it instead.";
 
     private final TaskCategoryRepository taskCategoryRepository;
+    private final ChecklistItemRepository checklistItemRepository;
     private final DepartmentRepository departmentRepository;
 
     @Transactional(readOnly = true)
@@ -104,9 +106,9 @@ public class TaskCategoryAdminService {
         UUID currentDepartmentId = category.getDepartment() == null ? null : category.getDepartment().getId();
         Department department = category.getDepartment();
         if (!Objects.equals(currentDepartmentId, request.departmentId())) {
-            if (taskCategoryRepository.hasTasks(id)) {
+            if (taskCategoryRepository.hasTasks(id) || checklistItemRepository.existsByCategoryId(id)) {
                 throw new ConflictException("CATEGORY_SCOPE_LOCKED",
-                        "The scope of a category cannot change once tasks use it.");
+                        "The scope of a category cannot change once tasks or checklists use it.");
             }
             department = resolveDepartment(request.departmentId());
         }
@@ -122,6 +124,11 @@ public class TaskCategoryAdminService {
     @Transactional
     public AdminTaskCategoryResponse setActive(UUID id, boolean active) {
         TaskCategory category = taskCategoryRepository.findByIdForUpdate(id).orElseThrow(TaskCategoryAdminService::notFound);
+        if (!active && checklistItemRepository.existsByCategoryIdAndChecklistEnabledTrue(id)) {
+            throw ReferenceDataSupport.inUse(
+                    "This category is used by an enabled onboarding checklist and cannot be deactivated."
+            );
+        }
         category.setActive(active);
         return toResponse(taskCategoryRepository.saveAndFlush(category));
     }
@@ -130,7 +137,7 @@ public class TaskCategoryAdminService {
     @Transactional
     public void delete(UUID id) {
         TaskCategory category = taskCategoryRepository.findByIdForUpdate(id).orElseThrow(TaskCategoryAdminService::notFound);
-        if (taskCategoryRepository.hasTasks(id)) {
+        if (taskCategoryRepository.hasTasks(id) || checklistItemRepository.existsByCategoryId(id)) {
             throw ReferenceDataSupport.inUse(IN_USE);
         }
         try {

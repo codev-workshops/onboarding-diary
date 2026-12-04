@@ -3,6 +3,7 @@ package com.onboardingdiary.controller;
 import com.onboardingdiary.domain.TagMatchMode;
 import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
+import com.onboardingdiary.dto.ChecklistRefDto;
 import com.onboardingdiary.dto.CreateTaskRequest;
 import com.onboardingdiary.dto.LinkIssueRequest;
 import com.onboardingdiary.dto.LinkedRecordResponse;
@@ -62,11 +63,17 @@ public class TaskController {
             @RequestParam(name = "overdue", required = false) Boolean overdue,
             @RequestParam(name = "tags", required = false) List<String> tags,
             @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
+            @RequestParam(name = "checklist_id", required = false) UUID checklistId,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return taskService.listTasks(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, pageable
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, checklistId, pageable
         );
+    }
+
+    @GetMapping("/checklists")
+    public List<ChecklistRefDto> listTaskChecklists(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return taskService.listChecklistsInScope(currentUser);
     }
 
     @GetMapping("/board")
@@ -83,11 +90,12 @@ public class TaskController {
             @RequestParam(name = "overdue", required = false) Boolean overdue,
             @RequestParam(name = "tags", required = false) List<String> tags,
             @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
+            @RequestParam(name = "checklist_id", required = false) UUID checklistId,
             @RequestParam(name = "limit", defaultValue = "50") int limit,
             @RequestParam(name = "page", defaultValue = "0") int page
     ) {
         return taskService.board(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, limit, page
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, checklistId, limit, page
         );
     }
 
@@ -104,10 +112,11 @@ public class TaskController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "overdue", required = false) Boolean overdue,
             @RequestParam(name = "tags", required = false) List<String> tags,
-            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch
+            @RequestParam(name = "tag_match", required = false) TagMatchMode tagMatch,
+            @RequestParam(name = "checklist_id", required = false) UUID checklistId
     ) {
         byte[] csv = taskService.exportTasksCsv(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, checklistId
         );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv; charset=UTF-8"));

@@ -30,6 +30,8 @@ import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { SearchPage } from './features/search/SearchPage';
+import { ChecklistsListPage } from './features/checklists/ChecklistsListPage';
+import { ChecklistDetailPage } from './features/checklists/ChecklistDetailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -84,6 +86,12 @@ export function AppRoutes() {
             <Route path="/notes" element={<AdditionalNotesPage />} />
             <Route path="/notes/:id" element={<NoteDetailPage />} />
             <Route path="/reports" element={<ReportsPage />} />
+          </Route>
+
+          <Route element={<RequireRole allowedRoles={['MANAGER', 'ADMIN']} />}>
+            <Route path="/checklists" element={<ChecklistsListPage />} />
+            <Route path="/checklists/new" element={<ChecklistDetailPage />} />
+            <Route path="/checklists/:id" element={<ChecklistDetailPage />} />
           </Route>
 
           <Route element={<RequireRole allowedRoles={['ADMIN']} />}>

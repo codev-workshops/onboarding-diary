@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { ChecklistRef } from './checklistsApi';
 import type { TagMatchMode } from './tagsApi';
 import type { PageResponse } from './types';
 
@@ -34,12 +35,14 @@ export interface TaskItem {
   /** Past its due date and not completed; computed by the server. */
   overdue: boolean;
   tags?: string[];
+  checklist?: ChecklistRef | null;
 }
 
 export interface TaskListParams {
   status?: TaskStatus[];
   priority?: TaskPriority[];
   category_id?: string;
+  checklist_id?: string;
   from?: string;
   to?: string;
   assignee_id?: string;
@@ -102,6 +105,7 @@ function buildTaskQueryParams(params: TaskListParams): Record<string, string | n
   if (params.status && params.status.length > 0) query.status = params.status.join(',');
   if (params.priority && params.priority.length > 0) query.priority = params.priority.join(',');
   if (params.category_id) query.category_id = params.category_id;
+  if (params.checklist_id) query.checklist_id = params.checklist_id;
   if (params.from) query.from = params.from;
   if (params.to) query.to = params.to;
   if (params.assignee_id) query.assignee_id = params.assignee_id;
@@ -174,6 +178,11 @@ export async function linkIssueToTask(
 
 export async function unlinkIssueFromTask(id: string, issueId: string, version: number): Promise<TaskItem> {
   const { data } = await apiClient.delete<TaskItem>(`/api/tasks/${id}/links/${issueId}`, { params: { version } });
+  return data;
+}
+
+export async function listTaskChecklists(): Promise<ChecklistRef[]> {
+  const { data } = await apiClient.get<ChecklistRef[]>('/api/tasks/checklists');
   return data;
 }
 

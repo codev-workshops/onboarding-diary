@@ -47,7 +47,8 @@ public class TaskPermissionPolicy {
     }
 
     public static boolean isManagerAssigned(Task task) {
-        return !task.getCreator().getId().equals(task.getAssignee().getId());
+        return task.getChecklistRun() != null
+                || !task.getCreator().getId().equals(task.getAssignee().getId());
     }
 
     private static boolean isStampedManager(AuthenticatedUser user, Task task) {

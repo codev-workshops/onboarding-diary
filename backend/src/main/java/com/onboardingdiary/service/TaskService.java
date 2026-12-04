@@ -11,6 +11,7 @@ import com.onboardingdiary.domain.TaskPriority;
 import com.onboardingdiary.domain.TaskStatus;
 import com.onboardingdiary.domain.User;
 import com.onboardingdiary.domain.UserRole;
+import com.onboardingdiary.dto.ChecklistRefDto;
 import com.onboardingdiary.dto.CreateTaskRequest;
 import com.onboardingdiary.dto.PageResponse;
 import com.onboardingdiary.dto.PaginationUtils;
@@ -22,6 +23,7 @@ import com.onboardingdiary.exception.ConflictException;
 import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.exception.NotFoundException;
 import com.onboardingdiary.export.TaskCsvExporter;
+import com.onboardingdiary.repository.ChecklistRunRepository;
 import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.TaskIssueLinkRepository;
@@ -80,7 +82,21 @@ public class TaskService {
     private final DiaryChildCleaner childCleaner;
     private final AuditRecorder auditRecorder;
     private final TimeEntryRepository timeEntryRepository;
+    private final ChecklistRunRepository checklistRunRepository;
     private final BusinessTime businessTime;
+
+    @Transactional(readOnly = true)
+    public List<ChecklistRefDto> listChecklistsInScope(AuthenticatedUser currentUser) {
+        List<Object[]> rows = switch (currentUser.role()) {
+            case RECRUIT -> checklistRunRepository.findDistinctChecklistsForRecruit(currentUser.id());
+            case MANAGER -> checklistRunRepository.findDistinctChecklistsForManager(currentUser.id());
+            case ADMIN -> checklistRunRepository.findAllDistinctRunChecklists();
+            case PENDING, EMAIL_VERIFICATION -> List.of();
+        };
+        return rows.stream()
+                .map(r -> new ChecklistRefDto((UUID) r[0], (String) r[1]))
+                .toList();
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -96,12 +112,13 @@ public class TaskService {
             Boolean overdue,
             List<String> tags,
             TagMatchMode tagMatch,
+            UUID checklistId,
             Pageable pageable
     ) {
         validateDateRange(from, to);
         Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, checklistId
         );
         Page<Task> page = taskRepository.findAll(spec, sanitized);
         Map<UUID, Long> minutes = totalMinutes(page.getContent());
@@ -121,11 +138,12 @@ public class TaskService {
             String query,
             Boolean overdue,
             List<String> tags,
-            TagMatchMode tagMatch
+            TagMatchMode tagMatch,
+            UUID checklistId
     ) {
         validateDateRange(from, to);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, checklistId
         );
         List<Task> tasks = taskRepository.findAll(spec, DEFAULT_SORT);
         Map<UUID, Long> minutes = totalMinutes(tasks);
@@ -152,12 +170,13 @@ public class TaskService {
             Boolean overdue,
             List<String> tags,
             TagMatchMode tagMatch,
+            UUID checklistId,
             int limit,
             int page
     ) {
         validateDateRange(from, to);
         Specification<Task> filters = buildSpec(
-                currentUser, null, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch
+                currentUser, null, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, tags, tagMatch, checklistId
         );
         Pageable columnPage = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(limit, MAX_BOARD_COLUMN_SIZE)));
         List<TaskBoardResponse.Column> columns = new ArrayList<>();
@@ -207,10 +226,11 @@ public class TaskService {
             String query,
             Boolean overdue,
             List<String> tags,
-            TagMatchMode tagMatch
+            TagMatchMode tagMatch,
+            UUID checklistId
     ) {
         List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query,
-                overdue, tags, tagMatch);
+                overdue, tags, tagMatch, checklistId);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return taskCsvExporter.export(rows, includeRecruitColumn);
     }
@@ -470,7 +490,8 @@ public class TaskService {
             String query,
             Boolean overdue,
             List<String> tags,
-            TagMatchMode tagMatch
+            TagMatchMode tagMatch,
+            UUID checklistId
     ) {
         List<String> normalizedTags = TagNormalizer.normalizeFilter(tags);
         return (root, cq, cb) -> {
@@ -520,6 +541,9 @@ public class TaskService {
             }
             if (!normalizedTags.isEmpty()) {
                 predicates.add(TagSpecifications.hasTags(root, cq, cb, normalizedTags, tagMatch));
+            }
+            if (checklistId != null) {
+                predicates.add(cb.equal(root.get("checklistRun").get("checklist").get("id"), checklistId));
             }
             if (query != null && !query.isBlank()) {
                 String escaped = query.trim().toLowerCase(Locale.ROOT)
@@ -643,7 +667,12 @@ public class TaskService {
                 minutes.getOrDefault(task.getId(), 0L),
                 task.getDueDate() != null && task.getStatus() != TaskStatus.COMPLETED
                         && task.getDueDate().isBefore(businessTime.today()),
-                task.getTags() != null ? task.getTags().stream().sorted().toList() : List.of()
+                task.getTags() != null ? task.getTags().stream().sorted().toList() : List.of(),
+                task.getChecklistRun() != null && task.getChecklistRun().getChecklist() != null
+                        ? new ChecklistRefDto(
+                                task.getChecklistRun().getChecklist().getId(),
+                                task.getChecklistRun().getChecklist().getName())
+                        : null
         );
     }
 }

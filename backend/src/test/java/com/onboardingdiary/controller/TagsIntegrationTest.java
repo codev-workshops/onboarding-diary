@@ -142,7 +142,7 @@ class TagsIntegrationTest {
                         .header("Authorization", "Bearer " + recruitToken))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(taskCsv).contains("Tags,Description");
+        assertThat(taskCsv).contains("Tags,Checklist,Description");
         assertThat(taskCsv).contains("docker; setup");
 
         // Issue tags + CSV

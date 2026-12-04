@@ -38,6 +38,8 @@ import {
   type DashboardSystemCounters,
   type TagCount,
 } from '../../api/dashboardApi';
+import { getRecruitChecklistProgress, type ChecklistProgressDto } from '../../api/checklistsApi';
+import { ChecklistProgressSection } from '../checklists/ChecklistProgressSection';
 import { extractErrorMessage } from '../../api/client';
 import { displayLabel } from '../../api/types';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
@@ -178,6 +180,7 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [tagCloud, setTagCloud] = useState<TagCount[]>([]);
+  const [checklistProgress, setChecklistProgress] = useState<ChecklistProgressDto[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHint, setSearchHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -222,14 +225,19 @@ export function DashboardPage() {
       recruit_id: selectedRecruit?.id,
       department_id: isAdmin && departmentId ? departmentId : undefined,
     };
+    const progressRecruitId = !isViewer ? user?.id : selectedRecruit?.id;
     Promise.all([
       getDashboard(filterParams),
       getDashboardTags(filterParams).catch(() => [] as TagCount[]),
+      progressRecruitId
+        ? getRecruitChecklistProgress(progressRecruitId).catch(() => [] as ChecklistProgressDto[])
+        : Promise.resolve([] as ChecklistProgressDto[]),
     ])
-      .then(([res, tags]) => {
+      .then(([res, tags, clProgress]) => {
         if (active) {
           setSummary(res);
           setTagCloud(tags);
+          setChecklistProgress(clProgress);
           setError(null);
           loadedFiltersRef.current = filtersKey;
         }
@@ -406,6 +414,11 @@ export function DashboardPage() {
               tags={tagCloud}
               recruitId={selectedRecruit?.id}
               departmentId={isAdmin && departmentId ? departmentId : undefined}
+            />
+
+            <ChecklistProgressSection
+              items={checklistProgress}
+              assigneeId={isViewer ? selectedRecruit?.id : undefined}
             />
 
             <Paper variant="outlined">

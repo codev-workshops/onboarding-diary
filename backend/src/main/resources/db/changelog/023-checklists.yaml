@@ -1,0 +1,138 @@
+databaseChangeLog:
+  - changeSet:
+      id: 023-checklists
+      author: onboarding-diary
+      changes:
+        - createTable:
+            tableName: checklists
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: department_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_checklists_department
+                    references: departments(id)
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name_key
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(1000)
+              - column:
+                  name: creation_mode
+                  type: varchar(10)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: enabled
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_checklists_created_by
+                    references: users(id)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: checklists
+            columnNames: department_id, name_key
+            constraintName: uk_checklists_dept_name_key
+        - createIndex:
+            tableName: checklists
+            indexName: idx_checklists_dept_mode_enabled
+            columns:
+              - column:
+                  name: department_id
+              - column:
+                  name: creation_mode
+              - column:
+                  name: enabled
+        - createTable:
+            tableName: checklist_items
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: checklist_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_checklist_items_checklist
+                    references: checklists(id)
+                    deleteCascade: true
+              - column:
+                  name: sort_order
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(4000)
+              - column:
+                  name: category_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: true
+                    foreignKeyName: fk_checklist_items_category
+                    references: task_categories(id)
+              - column:
+                  name: priority
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: due_in_days
+                  type: int
+              - column:
+                  name: estimate_hours
+                  type: decimal(6,2)
+        - createIndex:
+            tableName: checklist_items
+            indexName: idx_checklist_items_checklist_sort
+            columns:
+              - column:
+                  name: checklist_id
+              - column:
+                  name: sort_order
