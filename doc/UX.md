@@ -189,9 +189,9 @@ Clickable mockups: [`doc/ux-v3-prototype.html`](./ux-v3-prototype.html). Layout,
 | Journey | Roles | Change |
 |---|---|---|
 | Set up a checklist | Manager (own department), Admin | New **Checklists** nav item → list → editor (header + ordered task-template rows). **Enable** is blocked with an inline error until every row is valid; **Delete** is disabled once the checklist has runs. |
-| Copy a checklist | Admin | **Duplicate** dialog: target department + name; warns how many rows lose their category. Copy is created disabled with no runs. |
+| Copy a checklist | Admin | **Duplicate** button on the checklist detail page (opened from the Checklists list) → dialog: target department + name, and a Categories table (Kept / Matched by name / Missing). A checkbox **Also create missing categories in the target department** creates them; otherwise those rows need a new category before enabling. Copy is created disabled with no runs. |
 | Assign a recruit (AUTO) | Admin | User Account Detail → Role & assignment: when the recruit first gets a department and Manager, an info banner lists the AUTO checklists that Save will run and their task counts. |
-| Generate a checklist (MANUAL) | Manager, Admin | **Generate** row action → dialog with a searchable Recruit picker (already-run recruits shown disabled) and a confirmation stating the task count, creator and due-date start. |
+| Generate a checklist (MANUAL) | Manager, Admin | **Generate for recruit** button on the checklist detail page (enabled MANUAL checklists only) → dialog with a searchable Recruit picker (already-run recruits shown disabled) and a confirmation stating the task count, creator and due-date start. |
 | Track checklist progress | All | Recruit dashboard **My checklists** cards (tasks, estimated hours done, hours logged, overdue, View tasks). Checklist **Runs** tab with one row per recruit. Manager/Admin dashboards show the cards for the selected recruit. |
 | Tag tasks and issues | Recruit; creator for Manager/checklist tasks | Tag chip editor with suggestions on Task and Issue detail. Tags column plus multi-tag filter with **Any / All** on Tasks, Board, Issues and Notes. |
 | Search | All | Search bar at the top of every dashboard → **Search results** page (`/search?q=`) with its own search bar, Type pills with counts, Recruit filter (Manager/Admin), Department filter (Admin), and results grouped by type with paging. |
@@ -205,8 +205,8 @@ Clickable mockups: [`doc/ux-v3-prototype.html`](./ux-v3-prototype.html). Layout,
 
 | Screen | Roles | Layout |
 |---|---|---|
-| **Checklists (`/checklists`)** | Manager, Admin | Status pills (`All`, `Enabled`, `Disabled`), Mode pills, Department filter (Admin); columns `Name`, `Department`, `Mode`, `Status`, `Rows`, `Runs`; row actions **Generate** (MANUAL + enabled), **Runs**, **Duplicate** (Admin). |
-| **Checklist editor (`/checklists/:id`)** | Manager, Admin | Tabs **Details** / **Runs**. Header card (Name, Department, Mode, Enabled switch, Description); Task templates table (`#`, `Title`, `Category`, `Priority`, `Due in (days)`, `Estimate (h)`) with Add row, reorder and edit. |
+| **Checklists (`/checklists`)** | Manager, Admin | Status pills (`All`, `Enabled`, `Disabled`), Mode pills, Department filter (Admin); columns `Name`, `Department`, `Mode`, `Status`, `Rows`, `Runs`; row action **Runs**; the name opens the detail page. |
+| **Checklist editor (`/checklists/:id`)** | Manager, Admin | Header actions **Generate for recruit** (enabled MANUAL), **Duplicate** (Admin), **Delete**, **Save**. Tabs **Details** / **Runs**. Header card (Name, Department, Mode, Enabled switch, Description); Task templates table (`#`, `Title`, `Category`, `Priority`, `Due in (days)`, `Estimate (h)`) with Add row, reorder and edit. |
 | **Search results (`/search`)** | All | See 6.1. |
 | **All categories (`/dashboard/categories`)** | All | Columns `Category`, `Scope`, `Total`, `To Do`, `In Progress`, `Blocked`, `Completed`, `% done`. |
 | **Recruit progress summary (`/reports/progress/:recruitId`)** | All (Recruit: self only) | Report header (recruit, department, Manager, Recruit since, range, generated at); tiles; Tasks by category, Tasks by priority, Issues by severity/status + average days to resolve, Feedback by type; Checklist progress table. |
