@@ -283,7 +283,7 @@ export function ReportsPage() {
                 <Box>
                   <RecruitAutocomplete
                     value={recruit}
-                    departmentId={isAdmin && departmentId ? departmentId : undefined}
+                    departmentId={isAdmin && isPreviewReport && departmentId ? departmentId : undefined}
                     onChange={setRecruit}
                     onInputChange={setRecruitInput}
                     minWidth={320}
