@@ -15,6 +15,7 @@ import com.onboardingdiary.exception.ForbiddenException;
 import com.onboardingdiary.export.CombinedReportCsvExporter;
 import com.onboardingdiary.export.FeedbackCsvExporter;
 import com.onboardingdiary.export.IssueCsvExporter;
+import com.onboardingdiary.export.ManagementReportCsvExporter;
 import com.onboardingdiary.export.TaskCsvExporter;
 import com.onboardingdiary.security.AuthenticatedUser;
 import java.time.LocalDate;
@@ -42,6 +43,9 @@ public class ReportService {
     private final IssueCsvExporter issueCsvExporter;
     private final FeedbackCsvExporter feedbackCsvExporter;
     private final CombinedReportCsvExporter combinedCsvExporter;
+    private final ProgressAggregator progressAggregator;
+    private final ManagementReportService managementReportService;
+    private final ManagementReportCsvExporter managementReportCsvExporter;
 
     @Transactional(readOnly = true)
     public byte[] exportReport(
@@ -50,6 +54,21 @@ public class ReportService {
             LocalDate from,
             LocalDate to,
             UUID recruitId,
+            boolean includeNotes,
+            boolean includeDrafts
+    ) {
+        return exportReport(currentUser, type, from, to, recruitId, null, null, includeNotes, includeDrafts);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportReport(
+            AuthenticatedUser currentUser,
+            ReportType type,
+            LocalDate from,
+            LocalDate to,
+            UUID recruitId,
+            UUID managerId,
+            UUID departmentId,
             boolean includeNotes,
             boolean includeDrafts
     ) {
@@ -63,6 +82,32 @@ public class ReportService {
         if (role != UserRole.RECRUIT && role != UserRole.MANAGER && role != UserRole.ADMIN) {
             throw new ForbiddenException("FORBIDDEN", "You do not have access to reports.");
         }
+
+        if (type == ReportType.RECRUIT_PROGRESS) {
+            UUID targetRecruitId = role == UserRole.RECRUIT ? currentUser.id() : recruitId;
+            if (targetRecruitId == null) {
+                throw new BadRequestException("RECRUIT_REQUIRED", "Select a recruit for the Progress Summary report.");
+            }
+            return managementReportCsvExporter.exportRecruitProgress(
+                    progressAggregator.forRecruit(currentUser, targetRecruitId, from, to)
+            );
+        }
+        if (type == ReportType.TEAM_ROLLUP) {
+            return managementReportCsvExporter.exportTeamRollup(
+                    managementReportService.getTeamRollup(currentUser, recruitId, managerId, departmentId, from, to)
+            );
+        }
+        if (type == ReportType.OPEN_RISKS) {
+            return managementReportCsvExporter.exportOpenRisks(
+                    managementReportService.getOpenRisks(currentUser, recruitId, managerId, departmentId, from, to)
+            );
+        }
+        if (type == ReportType.FEEDBACK_THEMES) {
+            return managementReportCsvExporter.exportFeedbackThemes(
+                    managementReportService.getFeedbackThemes(currentUser, recruitId, managerId, departmentId, from, to)
+            );
+        }
+
         if (role == UserRole.RECRUIT) {
             recruitId = null;
         }
@@ -85,6 +130,7 @@ public class ReportService {
                     feedback(currentUser, from, to, recruitId, ownDrafts),
                     includeNotes ? notes(currentUser, from, to, recruitId, ownDrafts) : List.of()
             );
+            default -> throw new BadRequestException("UNSUPPORTED_REPORT_TYPE", "Unsupported report type.");
         };
     }
 

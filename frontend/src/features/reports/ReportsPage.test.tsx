@@ -18,6 +18,8 @@ vi.mock('../../api/reportsApi', () => ({
 }));
 
 vi.mock('../../api/adminApi', () => ({
+  listDepartments: vi.fn().mockResolvedValue([]),
+  listAdminUsers: vi.fn().mockResolvedValue({ items: [] }),
   listRecruits: vi.fn().mockResolvedValue([
     { id: 'rec-1', name: 'Rohan Recruit', email: 'rohan@example.com', departmentId: 'd1', departmentName: 'Engineering' },
   ]),
