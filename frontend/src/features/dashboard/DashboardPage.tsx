@@ -28,11 +28,15 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import { darken } from '@mui/material/styles';
 import { useAuth } from '../../auth/AuthContext';
-import { listDepartments, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
+import { listDepartments, listRecruits, type RecruitOption, type ReferenceItem } from '../../api/adminApi';
 import { ReferenceOption } from '../../components/ReferenceOption';
 import {
   getDashboard,
+  getDashboardCategories,
+  getDashboardOverdueBuckets,
   getDashboardTags,
+  type DashboardCategoriesResponse,
+  type DashboardOverdueBucketsResponse,
   type DashboardRecentEntry,
   type DashboardSummary,
   type DashboardSystemCounters,
@@ -45,7 +49,10 @@ import { displayLabel } from '../../api/types';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
 import { StatusChip } from '../../components/StatusChip';
 import { BreakdownPieChart, type BreakdownSlice } from './BreakdownPieChart';
+import { CategoryDistributionCard } from './CategoryDistributionCard';
+import { OverdueBucketsCard } from './OverdueBucketsCard';
 import { TagCloudCard } from './TagCloudCard';
+import { TrendChartsSection } from './TrendChartsSection';
 
 const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -178,16 +185,26 @@ export function DashboardPage() {
   const levelColors = useLevelColors();
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const initialParams = new URLSearchParams(location.search);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [tagCloud, setTagCloud] = useState<TagCount[]>([]);
   const [checklistProgress, setChecklistProgress] = useState<ChecklistProgressDto[]>([]);
+  const [categories, setCategories] = useState<DashboardCategoriesResponse | null>(null);
+  const [overdueBuckets, setOverdueBuckets] = useState<DashboardOverdueBucketsResponse | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHint, setSearchHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
-  const [departmentId, setDepartmentId] = useState('');
+  const [pendingRecruitId, setPendingRecruitId] = useState<string>(() =>
+    isViewer ? (initialParams.get('recruit_id') ?? '') : '',
+  );
+  const [departmentId, setDepartmentId] = useState<string>(() =>
+    isAdmin ? (initialParams.get('department_id') ?? '') : '',
+  );
   const [departments, setDepartments] = useState<ReferenceItem[]>([]);
+  const activeRecruitId = selectedRecruit?.id ?? (pendingRecruitId || undefined);
 
   useEffect(() => {
     if (isAdmin) {
@@ -195,7 +212,24 @@ export function DashboardPage() {
     }
   }, [isAdmin]);
 
-  const location = useLocation();
+  useEffect(() => {
+    if (!isViewer || !pendingRecruitId) return;
+    let active = true;
+    listRecruits(isAdmin && departmentId ? { department_id: departmentId } : undefined)
+      .then((list) => {
+        if (!active) return;
+        const match = list.find((r) => r.id === pendingRecruitId) ?? null;
+        if (match) setSelectedRecruit(match);
+        setPendingRecruitId('');
+      })
+      .catch(() => {
+        if (active) setPendingRecruitId('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isViewer, isAdmin, pendingRecruitId, departmentId]);
+
   const [refreshTick, setRefreshTick] = useState(0);
   const loadedFiltersRef = useRef<string | null>(null);
 
@@ -215,29 +249,33 @@ export function DashboardPage() {
 
   useEffect(() => {
     let active = true;
-    const filtersKey = `${selectedRecruit?.id ?? ''}|${departmentId}`;
+    const filtersKey = `${activeRecruitId ?? ''}|${departmentId}`;
     // Show the spinner only when filters change; background refreshes keep the current numbers visible.
     if (loadedFiltersRef.current !== filtersKey) {
       setLoading(true);
       setError(null);
     }
     const filterParams = {
-      recruit_id: selectedRecruit?.id,
+      recruit_id: activeRecruitId,
       department_id: isAdmin && departmentId ? departmentId : undefined,
     };
-    const progressRecruitId = !isViewer ? user?.id : selectedRecruit?.id;
+    const progressRecruitId = !isViewer ? user?.id : activeRecruitId;
     Promise.all([
       getDashboard(filterParams),
       getDashboardTags(filterParams).catch(() => [] as TagCount[]),
       progressRecruitId
         ? getRecruitChecklistProgress(progressRecruitId).catch(() => [] as ChecklistProgressDto[])
         : Promise.resolve([] as ChecklistProgressDto[]),
+      getDashboardCategories({ ...filterParams, limit: 10 }).catch(() => null),
+      getDashboardOverdueBuckets(filterParams).catch(() => null),
     ])
-      .then(([res, tags, clProgress]) => {
+      .then(([res, tags, clProgress, cats, overdue]) => {
         if (active) {
           setSummary(res);
           setTagCloud(tags);
           setChecklistProgress(clProgress);
+          setCategories(cats);
+          setOverdueBuckets(overdue);
           setError(null);
           loadedFiltersRef.current = filtersKey;
         }
@@ -251,7 +289,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [selectedRecruit, departmentId, isAdmin, location.key, refreshTick]);
+  }, [activeRecruitId, departmentId, isAdmin, isViewer, user?.id, location.key, refreshTick]);
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -263,7 +301,7 @@ export function DashboardPage() {
     setSearchHint(null);
     const params = new URLSearchParams();
     params.set('q', trimmed);
-    if (selectedRecruit?.id) params.set('recruit_id', selectedRecruit.id);
+    if (activeRecruitId) params.set('recruit_id', activeRecruitId);
     if (isAdmin && departmentId) params.set('department_id', departmentId);
     navigate(`/search?${params.toString()}`);
   };
@@ -309,7 +347,10 @@ export function DashboardPage() {
           <RecruitAutocomplete
             value={selectedRecruit}
             departmentId={departmentId || undefined}
-            onChange={setSelectedRecruit}
+            onChange={(next) => {
+              setSelectedRecruit(next);
+              setPendingRecruitId('');
+            }}
           />
           {isAdmin && (
             <TextField
@@ -320,6 +361,7 @@ export function DashboardPage() {
               onChange={(e) => {
                 setDepartmentId(e.target.value);
                 setSelectedRecruit(null);
+                setPendingRecruitId('');
               }}
               sx={{ width: 190 }}
             >
@@ -412,13 +454,28 @@ export function DashboardPage() {
 
             <TagCloudCard
               tags={tagCloud}
-              recruitId={selectedRecruit?.id}
+              recruitId={activeRecruitId}
               departmentId={isAdmin && departmentId ? departmentId : undefined}
             />
 
             <ChecklistProgressSection
               items={checklistProgress}
-              assigneeId={isViewer ? selectedRecruit?.id : undefined}
+              assigneeId={isViewer ? activeRecruitId : undefined}
+            />
+
+            <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2}>
+              <CategoryDistributionCard
+                data={categories}
+                recruitId={activeRecruitId}
+                departmentId={isAdmin && departmentId ? departmentId : undefined}
+              />
+              <OverdueBucketsCard data={overdueBuckets} />
+            </Stack>
+
+            <TrendChartsSection
+              userId={user?.id}
+              recruitId={activeRecruitId}
+              departmentId={isAdmin && departmentId ? departmentId : undefined}
             />
 
             <Paper variant="outlined">
