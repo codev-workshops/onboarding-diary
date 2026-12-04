@@ -83,7 +83,9 @@ public class SearchService {
             throw new ForbiddenException("FORBIDDEN", "You do not have access to search.");
         }
 
-        String trimmedQuery = rawQuery == null ? "" : rawQuery.trim();
+        String trimmedQuery = rawQuery == null
+                ? ""
+                : rawQuery.replaceAll("[\\s\\p{Zs}]+", " ").trim();
         if (rawQuery != null && !rawQuery.isEmpty() && trimmedQuery.length() < MIN_QUERY_LENGTH) {
             throw new BadRequestException("SEARCH_QUERY_TOO_SHORT", "Enter at least 2 characters to search.");
         }
@@ -111,7 +113,7 @@ public class SearchService {
 
         List<String> words = trimmedQuery.isEmpty()
                 ? List.of()
-                : Arrays.stream(trimmedQuery.split("\\s+"))
+                : Arrays.stream(trimmedQuery.split(" "))
                         .filter(w -> !w.isEmpty())
                         .toList();
 

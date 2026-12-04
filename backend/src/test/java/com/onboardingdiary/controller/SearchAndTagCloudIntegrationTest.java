@@ -185,6 +185,13 @@ class SearchAndTagCloudIntegrationTest {
                 .andExpect(jsonPath("$.counts.issues").value(1))
                 .andExpect(jsonPath("$.counts.total").value(1));
 
+        // Non-breaking space (\u00A0) splits terms cleanly across fields
+        mockMvc.perform(get("/api/search").param("q", "VPN\u00A0RESOLVEDOK\u00A0" + marker)
+                        .header("Authorization", "Bearer " + recruitAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.issues").value(1))
+                .andExpect(jsonPath("$.counts.total").value(1));
+
         // Wildcard escaping: 100%_check\end must match ONLY the literal note, not the decoy
         mockMvc.perform(get("/api/search").param("q", "literal_100%_check\\end " + marker)
                         .header("Authorization", "Bearer " + recruitAToken))
