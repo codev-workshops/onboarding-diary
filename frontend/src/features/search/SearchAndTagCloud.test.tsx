@@ -182,4 +182,71 @@ describe('TagCloudCard & SearchPage (US-73, US-74)', () => {
 
     expect(await screen.findByText('No results.')).toBeInTheDocument();
   });
+
+  it('narrows type to the paged group when paginating from ALL', async () => {
+    const user = userEvent.setup();
+    mockUseAuth.mockReturnValue({ user: recruitUser });
+    mockSearchRecords.mockResolvedValue({
+      query: 'vpn',
+      type: 'ALL',
+      tags: [],
+      tagMatch: 'ANY',
+      counts: { tasks: 25, issues: 1, feedback: 0, notes: 0, total: 26 },
+      tasks: {
+        items: [
+          {
+            id: 't1',
+            type: 'TASK',
+            title: 'Set up VPN',
+            status: 'TO_DO',
+            entryDate: '2026-12-01',
+            recruitId: 'rec-1',
+            recruitName: 'Recruit One',
+            tags: ['setup'],
+          },
+        ],
+        totalElements: 25,
+        totalPages: 2,
+        page: 0,
+        size: 20,
+      },
+      issues: {
+        items: [
+          {
+            id: 'i1',
+            type: 'ISSUE',
+            title: 'VPN timeout',
+            status: 'OPEN',
+            entryDate: '2026-12-02',
+            recruitId: 'rec-1',
+            recruitName: 'Recruit One',
+            tags: ['vpn'],
+          },
+        ],
+        totalElements: 1,
+        totalPages: 1,
+        page: 0,
+        size: 20,
+      },
+      feedback: { items: [], totalElements: 0, totalPages: 0, page: 0, size: 20 },
+      notes: { items: [], totalElements: 0, totalPages: 0, page: 0, size: 20 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/search?q=vpn']}>
+        <Routes>
+          <Route path="/search" element={<SearchPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Set up VPN')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Go to page 2' }));
+
+    await waitFor(() =>
+      expect(mockSearchRecords).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'vpn', type: 'TASK', page: 1 }),
+      ),
+    );
+  });
 });

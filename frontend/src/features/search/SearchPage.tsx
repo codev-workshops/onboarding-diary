@@ -244,7 +244,12 @@ export function SearchPage() {
             <Pagination
               count={group.totalPages}
               page={group.page + 1}
-              onChange={(_, p) => updateParams({ page: String(p - 1) })}
+              onChange={(_, p) =>
+                updateParams({
+                  type: appliedType === 'ALL' ? groupKey : appliedType,
+                  page: String(p - 1),
+                })
+              }
               size="small"
             />
           </Box>
