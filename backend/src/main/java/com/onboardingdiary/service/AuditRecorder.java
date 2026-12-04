@@ -39,6 +39,9 @@ public class AuditRecorder {
     public static final String COMMENT = "Comment";
     public static final String LINKED_ISSUE = "Linked issue";
     public static final String LINKED_TASK = "Linked task";
+    public static final String TIME_ENTRY = "Time entry";
+    public static final String DUE_DATE = "Due date";
+    public static final String ESTIMATE = "Estimate (h)";
 
     /** Status labels of drafts and private notes (see {@link #label}). */
     private static final Set<String> UNPUBLISHED_LABELS = Set.of("Draft", "Private");
@@ -105,6 +108,9 @@ public class AuditRecorder {
         fields.put("Category", categoryLabel(task.getCategory()));
         fields.put("Priority", label(task.getPriority()));
         fields.put("Entry date", Objects.toString(task.getEntryDate(), null));
+        fields.put(DUE_DATE, Objects.toString(task.getDueDate(), null));
+        fields.put(ESTIMATE, task.getEstimateHours() == null ? null
+                : task.getEstimateHours().stripTrailingZeros().toPlainString());
         return fields;
     }
 

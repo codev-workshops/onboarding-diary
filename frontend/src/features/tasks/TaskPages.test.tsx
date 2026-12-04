@@ -57,6 +57,10 @@ const tasksFixture: TaskItem[] = [
     version: 0,
     createdAt: '2026-12-03T00:00:00Z',
     updatedAt: '2026-12-03T00:00:00Z',
+    dueDate: null,
+    estimateHours: null,
+    timeSpentMinutes: 0,
+    overdue: false,
   },
   {
     id: 'task-2',
@@ -79,6 +83,10 @@ const tasksFixture: TaskItem[] = [
     version: 1,
     createdAt: '2026-12-02T00:00:00Z',
     updatedAt: '2026-12-02T00:00:00Z',
+    dueDate: '2026-12-01',
+    estimateHours: 2,
+    timeSpentMinutes: 0,
+    overdue: true,
   },
 ];
 
@@ -87,6 +95,7 @@ const server = setupServer(
     HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true }),
   ),
   http.get('/api/tasks/:id/comments', () => HttpResponse.json([])),
+  http.get('/api/tasks/:id/time-entries', () => HttpResponse.json([])),
   http.get('/api/task-categories', () =>
     HttpResponse.json([{ id: 'cat-1', code: 'ENVIRONMENT_SETUP', name: 'Environment Setup' }]),
   ),
@@ -105,8 +114,9 @@ const server = setupServer(
     const url = new URL(request.url);
     const statusParam = url.searchParams.get('status');
     const statuses = statusParam ? statusParam.split(',') : [];
+    const overdueOnly = url.searchParams.get('overdue') === 'true';
     const filtered = tasksFixture.filter(
-      (t) => statuses.length === 0 || statuses.includes(t.status),
+      (t) => (statuses.length === 0 || statuses.includes(t.status)) && (!overdueOnly || t.overdue),
     );
     return HttpResponse.json({
       content: filtered,
@@ -178,6 +188,22 @@ describe('TaskLogPage & TaskDetailPage (US-10..US-13)', () => {
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
 
     expect(await screen.findByText('Task moved to To Do.')).toBeInTheDocument();
+  });
+
+  it('shows overdue due dates in red and filters to overdue tasks (US-63)', async () => {
+    const user = userEvent.setup();
+    renderAt('/tasks', recruitProfile);
+
+    const dueCell = await screen.findByTitle('Overdue');
+    expect(dueCell).toHaveTextContent('2026-12-01');
+    await user.click(screen.getByRole('button', { name: 'Overdue' }));
+    expect(await screen.findByText('1–1 of 1')).toBeInTheDocument();
+    expect(screen.queryByText('Setup local workstation')).not.toBeInTheDocument();
+
+    await user.click(screen.getByText('Complete security training'));
+    expect(await screen.findByTestId('task-due')).toHaveTextContent('2026-12-01 (Overdue)');
+    expect(screen.getByText('2 h / 0m')).toBeInTheDocument();
+    expect(screen.getByLabelText('Due Date')).toHaveValue('2026-12-01');
   });
 
   it('shows read-only detail page and Recruit column for Manager', async () => {

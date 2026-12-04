@@ -24,6 +24,8 @@ import com.onboardingdiary.repository.TaskCategoryRepository;
 import com.onboardingdiary.repository.CommentRepository;
 import com.onboardingdiary.repository.TaskIssueLinkRepository;
 import com.onboardingdiary.repository.TaskRepository;
+import com.onboardingdiary.repository.TimeEntryRepository;
+import com.onboardingdiary.config.BusinessTime;
 import com.onboardingdiary.repository.UserRepository;
 import com.onboardingdiary.security.AuthenticatedUser;
 import jakarta.persistence.EntityManager;
@@ -34,6 +36,7 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -71,6 +74,8 @@ public class TaskService {
     private final CommentRepository commentRepository;
     private final DiaryChildCleaner childCleaner;
     private final AuditRecorder auditRecorder;
+    private final TimeEntryRepository timeEntryRepository;
+    private final BusinessTime businessTime;
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> listTasks(
@@ -83,15 +88,17 @@ public class TaskService {
             UUID assigneeId,
             UUID departmentId,
             String query,
+            Boolean overdue,
             Pageable pageable
     ) {
         validateDateRange(from, to);
         Pageable sanitized = PaginationUtils.sanitize(pageable, ALLOWED_SORT_FIELDS, DEFAULT_SORT);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
         );
         Page<Task> page = taskRepository.findAll(spec, sanitized);
-        return PageResponse.from(page.map(this::toResponse));
+        Map<UUID, Long> minutes = totalMinutes(page.getContent());
+        return PageResponse.from(page.map(task -> toResponse(task, null, minutes)));
     }
 
     @Transactional(readOnly = true)
@@ -104,15 +111,17 @@ public class TaskService {
             LocalDate to,
             UUID assigneeId,
             UUID departmentId,
-            String query
+            String query,
+            Boolean overdue
     ) {
         validateDateRange(from, to);
         Specification<Task> spec = buildSpec(
-                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
         );
-        return taskRepository.findAll(spec, DEFAULT_SORT)
-                .stream()
-                .map(this::toResponse)
+        List<Task> tasks = taskRepository.findAll(spec, DEFAULT_SORT);
+        Map<UUID, Long> minutes = totalMinutes(tasks);
+        return tasks.stream()
+                .map(task -> toResponse(task, null, minutes))
                 .toList();
     }
 
@@ -126,9 +135,11 @@ public class TaskService {
             LocalDate to,
             UUID assigneeId,
             UUID departmentId,
-            String query
+            String query,
+            Boolean overdue
     ) {
-        List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query);
+        List<TaskResponse> rows = listAllTasks(currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query,
+                overdue);
         boolean includeRecruitColumn = currentUser.role() != UserRole.RECRUIT;
         return taskCsvExporter.export(rows, includeRecruitColumn);
     }
@@ -202,6 +213,8 @@ public class TaskService {
         task.setDescription(request.description().trim());
         task.setCategory(category);
         task.setPriority(request.priority());
+        task.setDueDate(request.dueDate());
+        task.setEstimateHours(request.estimateHours());
         task.setStatus(initialStatus);
 
         if (initialStatus.isPublished()) {
@@ -273,6 +286,16 @@ public class TaskService {
         if (request.priority() != null) {
             task.setPriority(request.priority());
         }
+        if (Boolean.TRUE.equals(request.clearDueDate())) {
+            task.setDueDate(null);
+        } else if (request.dueDate() != null) {
+            task.setDueDate(request.dueDate());
+        }
+        if (Boolean.TRUE.equals(request.clearEstimate())) {
+            task.setEstimateHours(null);
+        } else if (request.estimateHours() != null) {
+            task.setEstimateHours(request.estimateHours());
+        }
         if (changesStatus) {
             TaskStatus currentStatus = task.getStatus();
             TaskStatus targetStatus = request.status();
@@ -329,7 +352,8 @@ public class TaskService {
         }
         if (TaskPermissionPolicy.isManagerAssigned(task)) {
             if (task.getStatus() != TaskStatus.TODO || linkRepository.existsByTaskId(taskId)
-                    || commentRepository.existsForEntity(DiaryEntityType.TASK, taskId)) {
+                    || commentRepository.existsForEntity(DiaryEntityType.TASK, taskId)
+                    || timeEntryRepository.existsByTaskId(taskId)) {
                 throw new ConflictException(
                         "DELETE_NOT_ALLOWED",
                         "Only untouched To Do tasks without links or comments can be deleted."
@@ -360,7 +384,8 @@ public class TaskService {
             LocalDate to,
             UUID assigneeId,
             UUID departmentId,
-            String query
+            String query,
+            Boolean overdue
     ) {
         return (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -403,6 +428,10 @@ public class TaskService {
                     predicates.add(cb.equal(root.get("department").get("id"), departmentId));
                 }
             }
+            if (Boolean.TRUE.equals(overdue)) {
+                predicates.add(cb.lessThan(root.get("dueDate"), businessTime.today()));
+                predicates.add(cb.notEqual(root.get("status"), TaskStatus.COMPLETED));
+            }
             if (query != null && !query.isBlank()) {
                 String escaped = query.trim().toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\")
@@ -434,7 +463,12 @@ public class TaskService {
                 || (request.title() != null && !request.title().trim().equals(task.getTitle()))
                 || (request.description() != null && !request.description().trim().equals(task.getDescription()))
                 || (request.categoryId() != null && !request.categoryId().equals(task.getCategory().getId()))
-                || (request.priority() != null && request.priority() != task.getPriority());
+                || (request.priority() != null && request.priority() != task.getPriority())
+                || (Boolean.TRUE.equals(request.clearDueDate()) ? task.getDueDate() != null
+                        : request.dueDate() != null && !request.dueDate().equals(task.getDueDate()))
+                || (Boolean.TRUE.equals(request.clearEstimate()) ? task.getEstimateHours() != null
+                        : request.estimateHours() != null && (task.getEstimateHours() == null
+                                || request.estimateHours().compareTo(task.getEstimateHours()) != 0));
     }
 
     private void validateDateRange(LocalDate from, LocalDate to) {
@@ -476,14 +510,22 @@ public class TaskService {
     }
 
     private TaskResponse toDetailResponse(Task task) {
-        return toResponse(task, commentRepository.existsForEntity(DiaryEntityType.TASK, task.getId()));
+        return toResponse(task, commentRepository.existsForEntity(DiaryEntityType.TASK, task.getId()),
+                totalMinutes(List.of(task)));
     }
 
-    private TaskResponse toResponse(Task task) {
-        return toResponse(task, null);
+    private Map<UUID, Long> totalMinutes(List<Task> tasks) {
+        Map<UUID, Long> totals = new HashMap<>();
+        if (tasks.isEmpty()) {
+            return totals;
+        }
+        for (Object[] row : timeEntryRepository.sumMinutesByTask(tasks.stream().map(Task::getId).toList())) {
+            totals.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        return totals;
     }
 
-    private TaskResponse toResponse(Task task, Boolean everCommented) {
+    private TaskResponse toResponse(Task task, Boolean everCommented, Map<UUID, Long> minutes) {
         return new TaskResponse(
                 task.getId(),
                 task.getCreator().getId(),
@@ -505,7 +547,12 @@ public class TaskService {
                 task.getVersion(),
                 task.getCreatedAt(),
                 task.getUpdatedAt(),
-                everCommented
+                everCommented,
+                task.getDueDate(),
+                task.getEstimateHours(),
+                minutes.getOrDefault(task.getId(), 0L),
+                task.getDueDate() != null && task.getStatus() != TaskStatus.COMPLETED
+                        && task.getDueDate().isBefore(businessTime.today())
         );
     }
 }

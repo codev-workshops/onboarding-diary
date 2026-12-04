@@ -32,6 +32,8 @@ import { LinkedRecordsList } from '../../components/LinkedRecordsList';
 import { DetailTabs } from '../../components/DetailTabs';
 import { CommentsPanel } from '../../components/CommentsPanel';
 import { HistoryPanel } from '../../components/HistoryPanel';
+import { TimeEntriesPanel } from '../../components/TimeEntriesPanel';
+import { formatMinutes } from '../../api/timeEntriesApi';
 import { LinkRecordDialog, type LinkCandidate, type LinkSubmission } from '../../components/LinkRecordDialog';
 import {
   deleteTask,
@@ -96,6 +98,9 @@ export function TaskDetailPage() {
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
+  const [dueDate, setDueDate] = useState('');
+  const [estimate, setEstimate] = useState('');
+  const [spentMinutes, setSpentMinutes] = useState(0);
 
   const [linkedIssues, setLinkedIssues] = useState<LinkedRecord[]>([]);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -110,6 +115,9 @@ export function TaskDetailPage() {
     setDescription(data.description);
     setCategoryId(data.categoryId);
     setPriority(data.priority);
+    setDueDate(data.dueDate ?? '');
+    setEstimate(data.estimateHours == null ? '' : String(data.estimateHours));
+    setSpentMinutes(data.timeSpentMinutes ?? 0);
   };
 
   const loadTask = useCallback(async () => {
@@ -169,7 +177,8 @@ export function TaskDetailPage() {
           linkedIssues.length === 0 &&
           commentCount === 0 &&
           !sawComment &&
-          !task.everCommented
+          !task.everCommented &&
+          spentMinutes === 0
         : task.status === 'DRAFT'),
   );
   const canLink = canAdvance;
@@ -240,12 +249,23 @@ export function TaskDetailPage() {
       setError('Task description cannot be blank.');
       return;
     }
+    const estimateHours = estimate.trim() === '' ? null : Number(estimate);
+    if (canEdit && estimateHours !== null && !(estimateHours >= 0.25 && estimateHours <= 9999.99)) {
+      setError('Estimate must be between 0.25 and 9999.99 hours.');
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
     setConflict(false);
     try {
       const updated = await updateTask(task.id, {
+        ...(canEdit
+          ? {
+              ...(dueDate ? { dueDate } : { clearDueDate: true }),
+              ...(estimateHours !== null ? { estimateHours } : { clearEstimate: true }),
+            }
+          : {}),
         entryDate,
         title: title.trim(),
         description: description.trim(),
@@ -479,6 +499,31 @@ export function TaskDetailPage() {
               </Typography>
             </Stack>
           </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Stack spacing={0.5}>
+              <Typography variant="caption" color="text.secondary">
+                Due
+              </Typography>
+              <Typography
+                variant="body2"
+                fontWeight={600}
+                color={task.overdue ? 'error' : undefined}
+                data-testid="task-due"
+              >
+                {task.dueDate ? `${task.dueDate}${task.overdue ? ' (Overdue)' : ''}` : '—'}
+              </Typography>
+            </Stack>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Stack spacing={0.5}>
+              <Typography variant="caption" color="text.secondary">
+                Estimate / spent
+              </Typography>
+              <Typography variant="body2" fontWeight={600}>
+                {task.estimateHours == null ? '—' : `${task.estimateHours} h`} / {formatMinutes(spentMinutes)}
+              </Typography>
+            </Stack>
+          </Grid>
         </Grid>
 
         <Divider sx={{ mb: 3 }} />
@@ -535,6 +580,25 @@ export function TaskDetailPage() {
                   <MenuItem value="LOW">Low</MenuItem>
                 </Select>
               </FormControl>
+            </Stack>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Due Date"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                helperText="Optional"
+                fullWidth
+              />
+              <TextField
+                label="Estimate (hours)"
+                value={estimate}
+                onChange={(e) => setEstimate(e.target.value)}
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                helperText="Optional"
+                fullWidth
+              />
             </Stack>
             <TextField
               label="Description"
@@ -620,6 +684,18 @@ export function TaskDetailPage() {
                 },
               ]
             : []),
+          {
+            value: 'time',
+            label: `Time (${formatMinutes(spentMinutes)})`,
+            content: (
+              <TimeEntriesPanel
+                taskId={task.id}
+                canLog={canAdvance}
+                refreshKey={task.version}
+                onTotalChange={setSpentMinutes}
+              />
+            ),
+          },
           {
             value: 'history',
             label: 'History',

@@ -1,0 +1,66 @@
+databaseChangeLog:
+  - changeSet:
+      id: 019-time-entries
+      author: onboarding-diary
+      comment: Time logged against tasks by their assignee (US-63). Removed with the task (FK cascade and DiaryChildCleaner, ADR-27).
+      changes:
+        - createTable:
+            tableName: time_entries
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_time_entries
+              - column:
+                  name: task_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_time_entries_task
+                    references: tasks(id)
+                    deleteCascade: true
+              - column:
+                  name: author_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_time_entries_author
+                    references: users(id)
+              - column:
+                  name: entry_date
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: minutes
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: note
+                  type: varchar(500)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: time_entries
+            indexName: idx_time_entries_task
+            columns:
+              - column: { name: task_id }
+              - column: { name: entry_date }

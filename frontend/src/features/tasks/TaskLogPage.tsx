@@ -45,6 +45,7 @@ import {
 } from '../../api/tasksApi';
 import { extractErrorMessage } from '../../api/client';
 import { MultiToggleFilter } from '../../components/MultiToggleFilter';
+import { formatMinutes } from '../../api/timeEntriesApi';
 import { TablePaginationBar } from '../../components/TablePaginationBar';
 import { RecruitAutocomplete } from '../../components/RecruitAutocomplete';
 
@@ -61,6 +62,8 @@ const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
   { value: 'MEDIUM', label: 'Medium' },
   { value: 'LOW', label: 'Low' },
 ];
+
+const DUE_OPTIONS: { value: 'OVERDUE'; label: string }[] = [{ value: 'OVERDUE', label: 'Overdue' }];
 
 export function formatTaskStatus(status: TaskStatus): string {
   switch (status) {
@@ -151,6 +154,7 @@ export function TaskLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedRecruit, setSelectedRecruit] = useState<RecruitOption | null>(null);
+  const [due, setDue] = useState<'OVERDUE'[]>([]);
 
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -159,6 +163,8 @@ export function TaskLogPage() {
   const [newDescription, setNewDescription] = useState('');
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newPriority, setNewPriority] = useState<TaskPriority>('MEDIUM');
+  const [newDueDate, setNewDueDate] = useState('');
+  const [newEstimate, setNewEstimate] = useState('');
   const [newAssignee, setNewAssignee] = useState<RecruitOption | null>(null);
   const [assigneeCategories, setAssigneeCategories] = useState<ReferenceItem[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -192,6 +198,7 @@ export function TaskLogPage() {
         from: fromDate || undefined,
         to: toDate || undefined,
         assignee_id: selectedRecruit?.id,
+        overdue: due.length > 0 || undefined,
         page,
         size,
       });
@@ -203,7 +210,7 @@ export function TaskLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, page, size]);
+  }, [query, statuses, priorities, categoryId, fromDate, toDate, selectedRecruit, due, page, size]);
 
   useEffect(() => {
     void loadTasks();
@@ -221,6 +228,7 @@ export function TaskLogPage() {
         from: fromDate || undefined,
         to: toDate || undefined,
         assignee_id: selectedRecruit?.id,
+        overdue: due.length > 0 || undefined,
       });
     } catch (err) {
       setPageError(extractErrorMessage(err, 'Failed to export tasks CSV.'));
@@ -252,6 +260,8 @@ export function TaskLogPage() {
     setNewDescription('');
     setNewCategoryId(isManager ? '' : (categories[0]?.id ?? ''));
     setNewPriority('MEDIUM');
+    setNewDueDate('');
+    setNewEstimate('');
     setCreateError(null);
     setCreateOpen(true);
   };
@@ -277,6 +287,11 @@ export function TaskLogPage() {
       setCreateError('Please select a task category.');
       return;
     }
+    const estimateHours = newEstimate.trim() === '' ? undefined : Number(newEstimate);
+    if (estimateHours !== undefined && !(estimateHours >= 0.25 && estimateHours <= 9999.99)) {
+      setCreateError('Estimate must be between 0.25 and 9999.99 hours.');
+      return;
+    }
     setCreating(true);
     setCreateError(null);
     try {
@@ -288,6 +303,8 @@ export function TaskLogPage() {
         priority: newPriority,
         initialStatus,
         ...(isManager && newAssignee ? { assigneeId: newAssignee.id } : {}),
+        ...(newDueDate ? { dueDate: newDueDate } : {}),
+        ...(estimateHours !== undefined ? { estimateHours } : {}),
       });
       setCreateOpen(false);
       setPage(0);
@@ -418,6 +435,15 @@ export function TaskLogPage() {
               setPage(0);
             }}
           />
+          <MultiToggleFilter
+            label="Due"
+            options={DUE_OPTIONS}
+            selected={due}
+            onChange={(next) => {
+              setDue(next);
+              setPage(0);
+            }}
+          />
         </Stack>
       </Paper>
 
@@ -439,19 +465,21 @@ export function TaskLogPage() {
                 <TableCell>Category</TableCell>
                 <TableCell>Priority</TableCell>
                 <TableCell>Status</TableCell>
+                <TableCell>Due</TableCell>
+                <TableCell>Time</TableCell>
                 <TableCell>Description</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {loading && tasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={showRecruitColumn ? 8 : 7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={showRecruitColumn ? 10 : 9} align="center" sx={{ py: 4 }}>
                     Loading tasks...
                   </TableCell>
                 </TableRow>
               ) : tasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={showRecruitColumn ? 8 : 7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={showRecruitColumn ? 10 : 9} align="center" sx={{ py: 4 }}>
                     No tasks match the selected filters.
                   </TableCell>
                 </TableRow>
@@ -489,6 +517,15 @@ export function TaskLogPage() {
                         label={formatTaskStatus(task.status)}
                         color={taskStatusColor(task.status)}
                       />
+                    </TableCell>
+                    <TableCell
+                      sx={{ whiteSpace: 'nowrap', color: task.overdue ? 'error.main' : undefined }}
+                      title={task.overdue ? 'Overdue' : undefined}
+                    >
+                      {task.dueDate ?? ''}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      {task.timeSpentMinutes > 0 ? formatMinutes(task.timeSpentMinutes) : ''}
                     </TableCell>
                     <TableCell sx={{ maxWidth: 280 }}>
                       <Tooltip title={task.description} arrow placement="top-start">
@@ -582,6 +619,25 @@ export function TaskLogPage() {
                   ))}
                 </Select>
               </FormControl>
+            </Stack>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Due Date"
+                type="date"
+                value={newDueDate}
+                onChange={(e) => setNewDueDate(e.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                helperText="Optional"
+                fullWidth
+              />
+              <TextField
+                label="Estimate (hours)"
+                value={newEstimate}
+                onChange={(e) => setNewEstimate(e.target.value)}
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                helperText="Optional"
+                fullWidth
+              />
             </Stack>
             <TextField
               label="Description"
