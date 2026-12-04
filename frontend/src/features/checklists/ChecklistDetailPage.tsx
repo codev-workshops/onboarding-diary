@@ -28,6 +28,7 @@ import {
   TableRow,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -201,6 +202,37 @@ export function ChecklistDetailPage() {
     onError: (err) => setFeedback({ type: 'error', text: extractErrorMessage(err) }),
   });
 
+  const isDirty = Boolean(
+    detailQuery.data &&
+      (departmentId !== detailQuery.data.departmentId ||
+        name !== (detailQuery.data.name ?? '') ||
+        description !== (detailQuery.data.description ?? '') ||
+        creationMode !== detailQuery.data.creationMode ||
+        enabled !== detailQuery.data.enabled ||
+        JSON.stringify(
+          rows.map((r) => ({
+            title: r.title,
+            description: r.description,
+            categoryId: r.categoryId,
+            priority: r.priority,
+            dueInDays: r.dueInDays,
+            estimateHours: r.estimateHours,
+          })),
+        ) !==
+          JSON.stringify(
+            (detailQuery.data.items.length > 0
+              ? detailQuery.data.items.map((item) => ({
+                  title: item.title ?? '',
+                  description: item.description ?? '',
+                  categoryId: item.categoryId ?? '',
+                  priority: item.priority,
+                  dueInDays: item.dueInDays !== null ? String(item.dueInDays) : '',
+                  estimateHours: item.estimateHours !== null ? String(item.estimateHours) : '',
+                }))
+              : [{ ...EMPTY_ROW }]),
+          )),
+  );
+
   const generateMutation = useMutation({
     mutationFn: () => runChecklistManually(id!, selectedRecruitId),
     onSuccess: (run) => {
@@ -248,13 +280,18 @@ export function ChecklistDetailPage() {
           </Typography>
         </Stack>
         {!isNew && enabled && creationMode === 'MANUAL' && (
-          <Button
-            variant="contained"
-            startIcon={<PlayArrowIcon />}
-            onClick={() => setGenerateOpen(true)}
-          >
-            Generate for Recruit
-          </Button>
+          <Tooltip title={isDirty ? 'Save your changes before generating tasks' : ''}>
+            <span>
+              <Button
+                variant="contained"
+                startIcon={<PlayArrowIcon />}
+                disabled={isDirty}
+                onClick={() => setGenerateOpen(true)}
+              >
+                Generate for Recruit
+              </Button>
+            </span>
+          </Tooltip>
         )}
       </Stack>
 
