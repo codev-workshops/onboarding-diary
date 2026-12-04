@@ -399,11 +399,12 @@ public class AdminUserService {
                 userRepository.saveAndFlush(user);
                 reassignOpenRecordsForRecruits(List.of(user.getId()), replacement, user.getDepartment());
                 bulkModified = true;
-                if (currentManager == null && replacement != null) {
+                if (replacement != null) {
                     checklistGenerationService.runAutoChecklists(user);
                 }
             } else {
                 userRepository.saveAndFlush(user);
+                checklistGenerationService.runAutoChecklists(user);
             }
         } else {
             userRepository.saveAndFlush(user);
