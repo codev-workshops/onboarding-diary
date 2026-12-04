@@ -94,10 +94,35 @@ export function ReportsPage() {
 
   useEffect(() => {
     if (!isAdmin) return;
-    listDepartments(true).then(setDepartments).catch(() => setDepartments([]));
-    listAdminUsers({ role: ['MANAGER'], page: 0, size: 200 })
-      .then((res) => setManagers(res.content ?? []))
-      .catch(() => setManagers([]));
+    let active = true;
+    listDepartments(true)
+      .then((res) => {
+        if (active) setDepartments(res);
+      })
+      .catch(() => {
+        if (active) setDepartments([]);
+      });
+    (async () => {
+      try {
+        const all: AdminUserItem[] = [];
+        let page = 0;
+        let totalPages = 1;
+        while (page < totalPages) {
+          const res = await listAdminUsers({ role: ['MANAGER'], page, size: 100 });
+          const items = res.content ?? [];
+          all.push(...items);
+          totalPages = res.totalPages ?? 1;
+          page += 1;
+          if (items.length === 0) break;
+        }
+        if (active) setManagers(all);
+      } catch {
+        if (active) setManagers([]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [isAdmin]);
 
   const dateRangeError = dateFrom && dateTo && dateFrom > dateTo ? 'From date cannot be after To date.' : null;
