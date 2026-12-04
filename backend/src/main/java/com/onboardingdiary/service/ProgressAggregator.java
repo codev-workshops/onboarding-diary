@@ -418,9 +418,9 @@ public class ProgressAggregator {
                 String bucketKey;
                 if (days < 1.0) {
                     bucketKey = "UNDER_1_DAY";
-                } else if (days <= 3.0) {
+                } else if (days < 4.0) {
                     bucketKey = "DAYS_1_3";
-                } else if (days <= 7.0) {
+                } else if (days < 8.0) {
                     bucketKey = "DAYS_4_7";
                 } else {
                     bucketKey = "DAYS_8_PLUS";
