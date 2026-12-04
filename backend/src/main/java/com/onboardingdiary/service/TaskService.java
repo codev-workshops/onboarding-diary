@@ -13,6 +13,7 @@ import com.onboardingdiary.domain.UserRole;
 import com.onboardingdiary.dto.CreateTaskRequest;
 import com.onboardingdiary.dto.PageResponse;
 import com.onboardingdiary.dto.PaginationUtils;
+import com.onboardingdiary.dto.TaskBoardResponse;
 import com.onboardingdiary.dto.TaskResponse;
 import com.onboardingdiary.dto.UpdateTaskRequest;
 import com.onboardingdiary.exception.BadRequestException;
@@ -43,6 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -57,6 +59,8 @@ public class TaskService {
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "entryDate", "createdAt", "updatedAt", "title", "status", "priority"
     );
+
+    public static final int MAX_BOARD_COLUMN_SIZE = 200;
 
     private static final Sort DEFAULT_SORT = Sort.by(
             Sort.Order.desc("entryDate"),
@@ -124,6 +128,63 @@ public class TaskService {
                 .map(task -> toResponse(task, null, minutes))
                 .toList();
     }
+
+    /**
+     * Task Board (US-64): the Task Log filters grouped by status. Recruits also get their private Drafts column.
+     * Cards are ordered by priority (High first), then due date (earliest first, none last).
+     */
+    @Transactional(readOnly = true)
+    public TaskBoardResponse board(
+            AuthenticatedUser currentUser,
+            List<TaskStatus> statuses,
+            List<TaskPriority> priorities,
+            UUID categoryId,
+            LocalDate from,
+            LocalDate to,
+            UUID assigneeId,
+            UUID departmentId,
+            String query,
+            Boolean overdue,
+            int limit
+    ) {
+        validateDateRange(from, to);
+        Specification<Task> filters = buildSpec(
+                currentUser, null, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue
+        );
+        Pageable firstPage = PageRequest.of(0, Math.max(1, Math.min(limit, MAX_BOARD_COLUMN_SIZE)));
+        List<TaskBoardResponse.Column> columns = new ArrayList<>();
+        for (TaskStatus status : TaskStatus.values()) {
+            if ((status == TaskStatus.DRAFT && currentUser.role() != UserRole.RECRUIT)
+                    || (statuses != null && !statuses.isEmpty() && !statuses.contains(status))) {
+                continue;
+            }
+            Specification<Task> spec = filters
+                    .and((root, cq, cb) -> cb.equal(root.get("status"), status))
+                    .and(BOARD_ORDER);
+            Page<Task> page = taskRepository.findAll(spec, firstPage);
+            Map<UUID, Long> minutes = totalMinutes(page.getContent());
+            columns.add(new TaskBoardResponse.Column(status, page.getTotalElements(),
+                    page.getContent().stream().map(task -> toResponse(task, null, minutes)).toList()));
+        }
+        return new TaskBoardResponse(columns);
+    }
+
+    // Applied as a specification so the CASE expressions survive; Spring Data drops it from the count query.
+    private static final Specification<Task> BOARD_ORDER = (root, cq, cb) -> {
+        if (!Long.class.equals(cq.getResultType())) {
+            cq.orderBy(
+                    cb.asc(cb.selectCase()
+                            .when(cb.equal(root.get("priority"), TaskPriority.HIGH), 0)
+                            .when(cb.equal(root.get("priority"), TaskPriority.MEDIUM), 1)
+                            .otherwise(2)),
+                    cb.asc(cb.selectCase().when(cb.isNull(root.get("dueDate")), 1).otherwise(0)),
+                    cb.asc(root.get("dueDate")),
+                    cb.desc(root.get("createdAt")),
+                    cb.asc(root.get("id"))
+            );
+        }
+        return null;
+    };
 
     @Transactional(readOnly = true)
     public byte[] exportTasksCsv(

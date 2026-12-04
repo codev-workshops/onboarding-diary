@@ -6,6 +6,7 @@ import com.onboardingdiary.dto.CreateTaskRequest;
 import com.onboardingdiary.dto.LinkIssueRequest;
 import com.onboardingdiary.dto.LinkedRecordResponse;
 import com.onboardingdiary.dto.PageResponse;
+import com.onboardingdiary.dto.TaskBoardResponse;
 import com.onboardingdiary.dto.TaskResponse;
 import com.onboardingdiary.dto.UpdateTaskRequest;
 import com.onboardingdiary.security.AuthenticatedUser;
@@ -62,6 +63,25 @@ public class TaskController {
     ) {
         return taskService.listTasks(
                 currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, pageable
+        );
+    }
+
+    @GetMapping("/board")
+    public TaskBoardResponse board(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(name = "status", required = false) List<TaskStatus> statuses,
+            @RequestParam(name = "priority", required = false) List<TaskPriority> priorities,
+            @RequestParam(name = "category_id", required = false) UUID categoryId,
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(name = "assignee_id", required = false) UUID assigneeId,
+            @RequestParam(name = "department_id", required = false) UUID departmentId,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "overdue", required = false) Boolean overdue,
+            @RequestParam(name = "limit", defaultValue = "50") int limit
+    ) {
+        return taskService.board(
+                currentUser, statuses, priorities, categoryId, from, to, assigneeId, departmentId, query, overdue, limit
         );
     }
 
