@@ -84,13 +84,18 @@ export function CategoryBreakdownPage() {
     return items;
   }, [data, sortBy, sortDir]);
 
+  const backParams = new URLSearchParams();
+  if (recruitId) backParams.set('recruit_id', recruitId);
+  if (departmentId) backParams.set('department_id', departmentId);
+  const backTo = `/dashboard${backParams.toString() ? `?${backParams.toString()}` : ''}`;
+
   return (
     <Box>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Box>
           <Button
             component={RouterLink}
-            to="/dashboard"
+            to={backTo}
             startIcon={<ArrowBackIcon />}
             size="small"
             sx={{ mb: 0.5 }}
