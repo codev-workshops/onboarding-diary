@@ -146,6 +146,7 @@ public class ChecklistGenerationService {
 
     @Transactional(readOnly = true)
     public List<RecruitOptionResponse> listEligibleRecruits(AuthenticatedUser currentUser, UUID checklistId) {
+        permissionPolicy.requireManagerOrAdminDepartmentScope(currentUser);
         Checklist checklist = checklistRepository.findWithDetailsById(checklistId)
                 .orElseThrow(() -> new NotFoundException("CHECKLIST_NOT_FOUND", "Checklist not found."));
         permissionPolicy.assertCanAccessChecklist(currentUser, checklist);
