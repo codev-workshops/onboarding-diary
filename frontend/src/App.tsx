@@ -29,6 +29,7 @@ import { AdditionalNotesPage } from './features/notes/AdditionalNotesPage';
 import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { ReportsPage } from './features/reports/ReportsPage';
+import { SearchPage } from './features/search/SearchPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -72,6 +73,7 @@ export function AppRoutes() {
 
           <Route element={<RequireRole allowedRoles={['RECRUIT', 'MANAGER', 'ADMIN']} />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/tasks" element={<TaskLogPage />} />
             <Route path="/tasks/board" element={<TaskLogPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />

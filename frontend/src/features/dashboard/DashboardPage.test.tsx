@@ -13,8 +13,10 @@ vi.mock('../../auth/AuthContext', () => ({
 }));
 
 const mockGetDashboard = vi.fn();
+const mockGetDashboardTags = vi.fn().mockResolvedValue([]);
 vi.mock('../../api/dashboardApi', () => ({
   getDashboard: (...args: unknown[]) => mockGetDashboard(...args),
+  getDashboardTags: (...args: unknown[]) => mockGetDashboardTags(...args),
 }));
 
 vi.mock('../../api/adminApi', () => ({
