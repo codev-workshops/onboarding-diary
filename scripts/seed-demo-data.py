@@ -211,7 +211,7 @@ def ensure_issue_status(api: ApiClient, token: str, title: str, payload: dict, t
 
 
 def ensure_task_status(
-    api: ApiClient, token: str, title: str, payload: dict, target_status: str, blocker_issue_id: str | None = None
+    api: ApiClient, token: str, title: str, payload: dict, target_status: str, blocker_issue: dict | None = None
 ) -> dict:
     task = ensure_task(api, token, title, payload)
     if target_status == "DRAFT":
@@ -223,9 +223,16 @@ def ensure_task_status(
     if target_status == "TODO":
         return task
     if target_status == "BLOCKED":
-        if task["status"] != "BLOCKED" and blocker_issue_id:
+        if (
+            task["status"] in ("TODO", "IN_PROGRESS")
+            and blocker_issue
+            and blocker_issue.get("status") in ("OPEN", "IN_PROGRESS")
+        ):
             api.request(
-                "POST", f"/tasks/{task['id']}/links", {"issueId": blocker_issue_id, "version": task["version"]}, token=token
+                "POST",
+                f"/tasks/{task['id']}/links",
+                {"issueId": blocker_issue["id"], "version": task["version"]},
+                token=token,
             )
             _, task = api.request("GET", f"/tasks/{task['id']}", token=token)
             _, task = api.request(
@@ -345,7 +352,7 @@ def ensure_full_coverage(api: ApiClient, token: str, name: str, category_id: str
                 "tags": ["blocker", prio.lower()],
             },
             "BLOCKED",
-            blocker_issue_id=open_issues[issue_sev]["id"],
+            blocker_issue=open_issues[issue_sev],
         )
 
     done_task = ensure_task_status(api, token, f"{name}: Complete Security Awareness Module", {
