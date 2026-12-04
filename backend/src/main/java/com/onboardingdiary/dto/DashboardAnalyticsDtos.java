@@ -36,6 +36,7 @@ public final class DashboardAnalyticsDtos {
             LocalDate periodEnd,
             String label,
             boolean partial,
+            long createdCount,
             long completedCount
     ) {
     }

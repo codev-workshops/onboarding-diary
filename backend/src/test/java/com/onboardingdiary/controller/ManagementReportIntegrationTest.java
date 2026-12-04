@@ -142,6 +142,10 @@ class ManagementReportIntegrationTest {
                 .andExpect(jsonPath("$.estimatedHours").value(6.5))
                 .andExpect(jsonPath("$.loggedHours").value(1.5))
                 .andExpect(jsonPath("$.averageDaysToResolve").value(2.0))
+                .andExpect(jsonPath("$.issuesByResolutionTime.UNDER_1_DAY").value(0))
+                .andExpect(jsonPath("$.issuesByResolutionTime.DAYS_1_3").value(1))
+                .andExpect(jsonPath("$.issuesByResolutionTime.DAYS_4_7").value(0))
+                .andExpect(jsonPath("$.issuesByResolutionTime.DAYS_8_PLUS").value(0))
                 .andExpect(jsonPath("$.feedbackByType.POSITIVE").value(1))
                 .andExpect(jsonPath("$.feedbackByType.CONCERN").value(0));
 
@@ -152,7 +156,8 @@ class ManagementReportIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Section,Label,Value")))
                 .andExpect(content().string(containsString("Summary,Published Tasks,2")))
-                .andExpect(content().string(containsString("Summary,Logged Hours,1.5")));
+                .andExpect(content().string(containsString("Summary,Logged Hours,1.5")))
+                .andExpect(content().string(containsString("Issues by Resolution Time,DAYS_1_3,1")));
 
         // Recruit cannot view another recruit's summary or management reports
         mockMvc.perform(get("/api/reports/recruit-progress/" + recruitB.getId())

@@ -7,7 +7,6 @@ import {
   Card,
   CardContent,
   CircularProgress,
-  Divider,
   Paper,
   Stack,
   Table,
@@ -37,6 +36,12 @@ import { PrintLayout } from '../../components/PrintLayout';
 const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const ISSUE_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED'];
+const RESOLUTION_BUCKETS: { key: string; label: string }[] = [
+  { key: 'UNDER_1_DAY', label: '< 1 day' },
+  { key: 'DAYS_1_3', label: '1–3 days' },
+  { key: 'DAYS_4_7', label: '4–7 days' },
+  { key: 'DAYS_8_PLUS', label: '8+ days' },
+];
 const FEEDBACK_TYPES = ['POSITIVE', 'SUGGESTION', 'CONCERN'];
 
 const numberSx = { fontVariantNumeric: 'tabular-nums', fontWeight: 700 } as const;
@@ -145,6 +150,48 @@ export function RecruitProgressSummaryPage() {
     count: data.issuesBySeverity[k] ?? 0,
     color: levelColors[k],
   }));
+
+  const issueStatusColors: Record<string, string> = {
+    OPEN: theme.palette.error.main,
+    IN_PROGRESS: theme.palette.warning.main,
+    RESOLVED: theme.palette.success.main,
+  };
+  const issueStatusSlices: BreakdownSlice[] = ISSUE_STATUSES.map((k) => ({
+    key: k,
+    label: displayLabel(k),
+    count: data.issuesByStatus[k] ?? 0,
+    color: issueStatusColors[k],
+  }));
+
+  const resolutionTimeColors: Record<string, string> = {
+    UNDER_1_DAY: theme.palette.success.main,
+    DAYS_1_3: theme.palette.info.main,
+    DAYS_4_7: theme.palette.warning.main,
+    DAYS_8_PLUS: theme.palette.error.main,
+  };
+  const resolutionTimeSlices: BreakdownSlice[] = RESOLUTION_BUCKETS.map((b) => ({
+    key: b.key,
+    label: b.label,
+    count: data.issuesByResolutionTime?.[b.key] ?? 0,
+    color: resolutionTimeColors[b.key],
+  }));
+
+  const feedbackTypeColors: Record<string, string> = {
+    POSITIVE: theme.palette.success.main,
+    SUGGESTION: theme.palette.info.main,
+    CONCERN: theme.palette.warning.main,
+  };
+  const feedbackTypeSlices: BreakdownSlice[] = FEEDBACK_TYPES.map((k) => ({
+    key: k,
+    label: displayLabel(k),
+    count: data.feedbackByType[k] ?? 0,
+    color: feedbackTypeColors[k],
+  }));
+
+  const avgResolveSubtitle =
+    data.averageDaysToResolve != null
+      ? `Avg. days to resolve: ${data.averageDaysToResolve}d (${data.resolvedIssuesCount} resolved)`
+      : 'Avg. days to resolve: —';
 
   const rangeLabel =
     data.dateFrom || data.dateTo
@@ -291,64 +338,41 @@ export function RecruitProgressSummaryPage() {
             />
           </Stack>
 
-          {/* 3. Issues by Severity, Status & Average Resolution Time */}
-          <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} className="print-avoid-break">
+          {/* 3. Issues & Feedback Pie Charts (2x2 grid) */}
+          <Box
+            className="print-avoid-break"
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+              gap: 2,
+            }}
+          >
             <BreakdownPieChart
               title="Open Issues by Severity"
               slices={severitySlices}
               emptyText="No open issues."
               skipAnimation
             />
-            <Card variant="outlined" sx={{ flex: '1 1 320px', minWidth: 0 }}>
-              <CardContent>
-                <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-                  Issues by Status & Resolution Time
-                </Typography>
-                <Stack spacing={1}>
-                  {ISSUE_STATUSES.map((s) => (
-                    <Stack key={s} direction="row" justifyContent="space-between">
-                      <Typography variant="body2">{displayLabel(s)}</Typography>
-                      <Typography variant="body2" sx={numberSx}>
-                        {data.issuesByStatus[s] ?? 0}
-                      </Typography>
-                    </Stack>
-                  ))}
-                  <Divider sx={{ my: 1 }} />
-                  <Stack direction="row" justifyContent="space-between">
-                    <Typography variant="body2" fontWeight={600}>
-                      Avg. days to resolve
-                    </Typography>
-                    <Typography variant="body2" sx={numberSx}>
-                      {data.averageDaysToResolve != null
-                        ? `${data.averageDaysToResolve}d (${data.resolvedIssuesCount} resolved)`
-                        : '—'}
-                    </Typography>
-                  </Stack>
-                </Stack>
-              </CardContent>
-            </Card>
-          </Stack>
-
-          {/* 4. Feedback by Type */}
-          <Card variant="outlined" className="print-avoid-break">
-            <CardContent>
-              <Typography variant="subtitle1" fontWeight={700} gutterBottom>
-                Feedback by Type
-              </Typography>
-              <Stack direction="row" spacing={3} flexWrap="wrap" useFlexGap>
-                {FEEDBACK_TYPES.map((t) => (
-                  <Box key={t}>
-                    <Typography variant="body2" color="text.secondary">
-                      {displayLabel(t)}
-                    </Typography>
-                    <Typography variant="h6" sx={numberSx}>
-                      {data.feedbackByType[t] ?? 0}
-                    </Typography>
-                  </Box>
-                ))}
-              </Stack>
-            </CardContent>
-          </Card>
+            <BreakdownPieChart
+              title="Issues by Status"
+              slices={issueStatusSlices}
+              emptyText="No issues in range."
+              skipAnimation
+            />
+            <BreakdownPieChart
+              title="Resolved Issues by Resolution Time"
+              subtitle={avgResolveSubtitle}
+              slices={resolutionTimeSlices}
+              emptyText="No resolved issues."
+              skipAnimation
+            />
+            <BreakdownPieChart
+              title="Feedback by Type"
+              slices={feedbackTypeSlices}
+              emptyText="No feedback in range."
+              skipAnimation
+            />
+          </Box>
 
           {/* 5. Checklist Progress Table */}
           <Paper variant="outlined" className="print-avoid-break">

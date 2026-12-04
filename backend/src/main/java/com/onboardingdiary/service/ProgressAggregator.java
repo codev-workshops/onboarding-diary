@@ -147,6 +147,7 @@ public class ProgressAggregator {
                 tasksByPriority,
                 issuesBySeverity,
                 issuesByStatus,
+                resolutionStats.buckets(),
                 resolutionStats.averageDays(),
                 resolutionStats.resolvedCount(),
                 feedbackByType,
@@ -369,11 +370,21 @@ public class ProgressAggregator {
         return counts;
     }
 
-    private record ResolutionStats(Double averageDays, long resolvedCount) {}
+    private record ResolutionStats(Double averageDays, long resolvedCount, Map<String, Long> buckets) {}
+
+    private static Map<String, Long> emptyResolutionBuckets() {
+        Map<String, Long> buckets = new LinkedHashMap<>();
+        buckets.put("UNDER_1_DAY", 0L);
+        buckets.put("DAYS_1_3", 0L);
+        buckets.put("DAYS_4_7", 0L);
+        buckets.put("DAYS_8_PLUS", 0L);
+        return buckets;
+    }
 
     private ResolutionStats queryResolutionStats(
             CriteriaBuilder cb, UUID recruitId, UUID managerScopeId, LocalDate from, LocalDate to
     ) {
+        Map<String, Long> buckets = emptyResolutionBuckets();
         CriteriaQuery<Tuple> cq = cb.createTupleQuery();
         Root<Issue> root = cq.from(Issue.class);
         List<Predicate> preds = new ArrayList<>();
@@ -393,7 +404,7 @@ public class ProgressAggregator {
         cq.multiselect(root.get("publishedAt"), root.get("resolvedAt")).where(preds.toArray(Predicate[]::new));
         List<Tuple> rows = entityManager.createQuery(cq).getResultList();
         if (rows.isEmpty()) {
-            return new ResolutionStats(null, 0);
+            return new ResolutionStats(null, 0, buckets);
         }
         double totalDays = 0.0;
         long valid = 0;
@@ -401,15 +412,27 @@ public class ProgressAggregator {
             Instant pub = row.get(0, Instant.class);
             Instant res = row.get(1, Instant.class);
             if (pub != null && res != null && !res.isBefore(pub)) {
-                totalDays += Duration.between(pub, res).toSeconds() / 86400.0;
+                double days = Duration.between(pub, res).toSeconds() / 86400.0;
+                totalDays += days;
                 valid++;
+                String bucketKey;
+                if (days < 1.0) {
+                    bucketKey = "UNDER_1_DAY";
+                } else if (days < 4.0) {
+                    bucketKey = "DAYS_1_3";
+                } else if (days < 8.0) {
+                    bucketKey = "DAYS_4_7";
+                } else {
+                    bucketKey = "DAYS_8_PLUS";
+                }
+                buckets.merge(bucketKey, 1L, Long::sum);
             }
         }
         if (valid == 0) {
-            return new ResolutionStats(null, 0);
+            return new ResolutionStats(null, 0, buckets);
         }
         double avg = Math.round((totalDays / valid) * 10.0) / 10.0;
-        return new ResolutionStats(avg, valid);
+        return new ResolutionStats(avg, valid, buckets);
     }
 
     private Map<String, Long> queryFeedbackByType(

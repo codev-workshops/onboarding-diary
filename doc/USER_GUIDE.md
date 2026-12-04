@@ -28,10 +28,10 @@ Every signed-in user can search across **Tasks**, **Issues**, **Feedback**, and 
 
 ### Dashboard & Analytics
 Your **Dashboard** gives a live view of your onboarding progress:
-- **KPI cards & pie charts:** total tasks, completion %, drafts, blocked tasks, overdue tasks, priority/severity distributions, and recent entries.
+- **KPI cards & pie charts:** total tasks, completion %, drafts, blocked tasks, overdue tasks, **Tasks by Priority**, **Blocked Tasks by Priority**, and **Open Issues by Severity** pie charts, and recent entries.
 - **Checklist Progress cards:** each onboarding checklist run assigned to you shows completed vs. assigned tasks, estimated hours, logged hours, and overdue count. Clicking a checklist card opens the Task Log pre-filtered to that checklist.
 - **Tag Cloud, Tasks by Category & Overdue by Days:** click any tag or category bar to jump directly to matching records.
-- **Time-Series Trends:** directly below the dedicated **Date Range** filter (defaulting to rolling **Last 12 Months**, with **All Time** and custom From/To options), view **Task completion velocity** and **Issue trend** charts at Day, Week, or Month granularity. Every chart includes a **View as table** toggle for accessible inspection.
+- **Time-Series Trends:** directly below the dedicated **Date Range** filter (defaulting to rolling **Last 12 Months**, with **All Time** and custom From/To options), view **Task Trend** (created vs. completed tasks) and **Issue Trend** (published vs. resolved issues) dual-series line charts at Day, Week, or Month granularity. Every chart includes a **View as table** toggle and hides the chart with an empty-state message when no data exists in range.
 
 ![Recruit Dashboard](screenshots/recruit-dashboard.png)
 
@@ -73,7 +73,7 @@ Open **Reports** to access four V3 management reports (plus V1/V2 log CSV export
 1. **Team / Manager Rollup:** one row per recruit currently assigned to you with tasks completed, blocked, overdue, open high/critical issues, checklist completion %, and last activity date. Click a recruit name to open their Progress Summary.
 2. **Open Blockers & High-Severity Issues:** all open `HIGH`/`CRITICAL` issues and `BLOCKED` tasks across your team.
 3. **Feedback Themes Summary:** counts of submitted/acknowledged feedback by type (`POSITIVE`, `SUGGESTION`, `CONCERN`) within the selected date range.
-4. **Recruit Progress Summary (`/reports/progress/:recruitId`):** comprehensive single-recruit dossier covering KPIs, checklist runs, tasks by category and priority, issues by severity/status, resolution time, and feedback breakdown. Click **Print / Save PDF** to print a clean A4 layout with repeating page headers and no navigation chrome.
+4. **Recruit Progress Summary (`/reports/progress/:recruitId`):** comprehensive single-recruit dossier covering KPIs, checklist runs, tasks by category (bar) and priority (pie), issues by severity / status / resolution-time buckets (three pies with average days to resolve), and feedback by type (pie). Click **Export PDF** to print a clean A4 layout with repeating page headers and no navigation chrome.
 
 All four management reports support **Export CSV** using the active filters.
 

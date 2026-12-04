@@ -54,7 +54,16 @@ const recruitUser: UserProfile = {
 };
 
 const summary: DashboardSummary = {
-  tasks: { total: 3, completed: 1, completionPercent: 33, drafts: 1, blocked: 1, overdue: 2, byPriority: { HIGH: 2, MEDIUM: 1, LOW: 0 } },
+  tasks: {
+    total: 3,
+    completed: 1,
+    completionPercent: 33,
+    drafts: 1,
+    blocked: 1,
+    overdue: 2,
+    byPriority: { HIGH: 2, MEDIUM: 1, LOW: 0 },
+    blockedByPriority: { HIGH: 1, MEDIUM: 0, LOW: 0 },
+  },
   issues: { total: 3, open: 2, drafts: 1, openBySeverity: { CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 1 } },
   feedback: { total: 1, drafts: 1 },
   notes: { total: 1, drafts: 2 },
@@ -129,6 +138,9 @@ describe('DashboardPage (US-23..US-25)', () => {
     expect(screen.getByLabelText('Open Issues by Severity High')).toHaveTextContent('0');
     expect(
       screen.getByRole('group', { name: 'Tasks by Priority: High 2, Medium 1, Low 0' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: 'Blocked Tasks by Priority: High 1, Medium 0, Low 0' })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('group', { name: 'Open Issues by Severity: Critical 1, High 0, Medium 0, Low 1' })
@@ -225,7 +237,14 @@ describe('DashboardPage (US-23..US-25)', () => {
     mockUseAuth.mockReturnValue({ user: recruitUser });
     mockGetDashboard.mockResolvedValue({
       ...summary,
-      tasks: { ...summary.tasks, total: 0, completed: 0, completionPercent: 0, byPriority: { HIGH: 0, MEDIUM: 0, LOW: 0 } },
+      tasks: {
+        ...summary.tasks,
+        total: 0,
+        completed: 0,
+        completionPercent: 0,
+        byPriority: { HIGH: 0, MEDIUM: 0, LOW: 0 },
+        blockedByPriority: { HIGH: 0, MEDIUM: 0, LOW: 0 },
+      },
       issues: { ...summary.issues, open: 0, openBySeverity: {} },
     });
     renderPage();

@@ -21,7 +21,6 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { BarChart } from '@mui/x-charts/BarChart';
 import { LineChart } from '@mui/x-charts/LineChart';
 import {
   getDashboardTrends,
@@ -225,7 +224,7 @@ export function TrendChartsSection({
 
   const velocityPoints = velocity.data?.taskCompletion ?? [];
   const issuePoints = issueTrend.data?.issueTrend ?? [];
-  const hasVelocityData = velocityPoints.some((p) => p.completedCount > 0);
+  const hasVelocityData = velocityPoints.some((p) => p.createdCount > 0 || p.completedCount > 0);
   const hasIssueData = issuePoints.some((p) => p.openedCount > 0 || p.resolvedCount > 0);
 
   return (
@@ -299,7 +298,7 @@ export function TrendChartsSection({
               sx={{ mb: 1 }}
             >
               <Typography variant="subtitle1" fontWeight={700}>
-                Task Completion Velocity
+                Task Trend
               </Typography>
               <Stack direction="row" spacing={1} alignItems="center">
                 <ToggleButtonGroup
@@ -346,14 +345,15 @@ export function TrendChartsSection({
               <Alert severity="info">{velocity.error}</Alert>
             ) : !hasVelocityData ? (
               <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                No completed tasks in range.
+                No tasks in range.
               </Typography>
             ) : velocityAsTable ? (
               <TableContainer sx={{ maxHeight: 280 }}>
-                <Table size="small" stickyHeader aria-label="Task completion velocity table">
+                <Table size="small" stickyHeader aria-label="Task trend table">
                   <TableHead>
                     <TableRow>
                       <TableCell>Period</TableCell>
+                      <TableCell align="right">Created</TableCell>
                       <TableCell align="right">Completed</TableCell>
                       <TableCell>Note</TableCell>
                     </TableRow>
@@ -362,6 +362,7 @@ export function TrendChartsSection({
                     {velocityPoints.map((p) => (
                       <TableRow key={p.periodStart}>
                         <TableCell>{p.label}</TableCell>
+                        <TableCell align="right">{p.createdCount}</TableCell>
                         <TableCell align="right">{p.completedCount}</TableCell>
                         <TableCell>{p.partial ? 'Partial' : ''}</TableCell>
                       </TableRow>
@@ -371,24 +372,28 @@ export function TrendChartsSection({
               </TableContainer>
             ) : (
               <Box sx={{ width: '100%', overflowX: 'auto' }}>
-                <BarChart
+                <LineChart
                   height={240}
-                  margin={{ left: 44, right: 16, top: 16, bottom: 40 }}
+                  margin={{ left: 44, right: 36, top: 24, bottom: 40 }}
                   xAxis={[
                     {
-                      scaleType: 'band',
+                      scaleType: 'point',
                       data: velocityPoints.map((p) => periodAxisLabel(p.label, p.partial)),
                     },
                   ]}
                   yAxis={[{ tickMinStep: 1 }]}
                   series={[
                     {
+                      data: velocityPoints.map((p) => p.createdCount),
+                      label: 'Created',
+                      color: theme.palette.primary.main,
+                    },
+                    {
                       data: velocityPoints.map((p) => p.completedCount),
-                      label: 'Completed tasks',
+                      label: 'Completed',
                       color: theme.palette.success.main,
                     },
                   ]}
-                  slotProps={{ legend: { hidden: true } }}
                 />
                 {velocityPoints.some((p) => p.partial) && (
                   <Typography variant="caption" color="text.secondary">
@@ -497,7 +502,7 @@ export function TrendChartsSection({
               <Box sx={{ width: '100%', overflowX: 'auto' }}>
                 <LineChart
                   height={240}
-                  margin={{ left: 44, right: 16, top: 24, bottom: 40 }}
+                  margin={{ left: 44, right: 36, top: 24, bottom: 40 }}
                   xAxis={[
                     {
                       scaleType: 'point',

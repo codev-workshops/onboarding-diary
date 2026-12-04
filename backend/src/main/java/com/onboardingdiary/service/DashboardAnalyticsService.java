@@ -108,6 +108,13 @@ public class DashboardAnalyticsService {
         Instant startInstant = periodBucketer.rangeStartInstant(from, zone);
         Instant endExclusiveInstant = periodBucketer.rangeEndExclusiveInstant(to, zone);
 
+        Map<LocalDate, Long> taskCreatedCounts = new HashMap<>();
+        for (Instant createdAt : findTimestampsInRange(
+                Task.class, publishedTaskScope, "createdAt", startInstant, endExclusiveInstant)) {
+            LocalDate key = periodBucketer.bucketKey(createdAt, zone, resolvedGranularity);
+            taskCreatedCounts.merge(key, 1L, Long::sum);
+        }
+
         Map<LocalDate, Long> taskCompletedCounts = new HashMap<>();
         for (Instant completedAt : findTimestampsInRange(
                 Task.class, publishedTaskScope, "completedAt", startInstant, endExclusiveInstant)) {
@@ -146,6 +153,7 @@ public class DashboardAnalyticsService {
                     bucket.periodEnd(),
                     bucket.label(),
                     bucket.partial(),
+                    taskCreatedCounts.getOrDefault(key, 0L),
                     taskCompletedCounts.getOrDefault(key, 0L)
             ));
             issuePoints.add(new IssueTrendPoint(
@@ -357,11 +365,15 @@ public class DashboardAnalyticsService {
             Specification<Issue> issueScope,
             ZoneId zone
     ) {
+        Instant minTaskCreated = findMinTimestamp(Task.class, taskScope, "createdAt");
         Instant minCompleted = findMinTimestamp(Task.class, taskScope, "completedAt");
         Instant minPublished = findMinTimestamp(Issue.class, issueScope, "publishedAt");
         Instant minResolved = findMinTimestamp(Issue.class, issueScope, "resolvedAt");
 
-        Instant earliest = minInstant(minCompleted, minInstant(minPublished, minResolved));
+        Instant earliest = minInstant(
+                minInstant(minTaskCreated, minCompleted),
+                minInstant(minPublished, minResolved)
+        );
         return earliest != null ? earliest.atZone(zone).toLocalDate() : null;
     }
 

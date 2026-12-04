@@ -446,6 +446,11 @@ export function DashboardPage() {
                 emptyText="No tasks"
               />
               <BreakdownPieChart
+                title="Blocked Tasks by Priority"
+                slices={toSlices(PRIORITIES, summary.tasks.blockedByPriority ?? {}, levelColors)}
+                emptyText="No blocked tasks"
+              />
+              <BreakdownPieChart
                 title="Open Issues by Severity"
                 slices={toSlices(SEVERITIES, summary.issues.openBySeverity, levelColors)}
                 emptyText="No open issues"
