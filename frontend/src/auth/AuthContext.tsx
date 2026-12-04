@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { apiClient, getStoredToken, registerUnauthorizedHandler, setStoredToken } from '../api/client';
 import type { UserProfile } from '../api/types';
 
@@ -28,17 +29,24 @@ export function AuthProvider({
   const [user, setUser] = useState<UserProfile | null>(initialUser);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(token && !initialUser));
 
+  const queryClient = useContext(QueryClientContext);
+
   const clearSession = useCallback(() => {
     setStoredToken(null);
     setToken(null);
     setUser(null);
-  }, []);
+    queryClient?.clear();
+  }, [queryClient]);
 
-  const setSession = useCallback((nextToken: string, nextUser: UserProfile) => {
-    setStoredToken(nextToken);
-    setToken(nextToken);
-    setUser(nextUser);
-  }, []);
+  const setSession = useCallback(
+    (nextToken: string, nextUser: UserProfile) => {
+      queryClient?.clear();
+      setStoredToken(nextToken);
+      setToken(nextToken);
+      setUser(nextUser);
+    },
+    [queryClient],
+  );
 
   const refreshProfile = useCallback(async () => {
     const activeToken = getStoredToken();

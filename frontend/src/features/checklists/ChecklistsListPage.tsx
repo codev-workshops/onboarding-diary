@@ -68,7 +68,7 @@ export function ChecklistsListPage() {
   });
 
   const checklistsQuery = useQuery({
-    queryKey: ['checklists', departmentId, mode, status],
+    queryKey: ['checklists', user?.id, departmentId, mode, status],
     queryFn: () =>
       listChecklists({
         department_id: departmentId || undefined,
