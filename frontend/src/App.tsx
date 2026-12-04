@@ -73,6 +73,7 @@ export function AppRoutes() {
           <Route element={<RequireRole allowedRoles={['RECRUIT', 'MANAGER', 'ADMIN']} />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/tasks" element={<TaskLogPage />} />
+            <Route path="/tasks/board" element={<TaskLogPage />} />
             <Route path="/tasks/:id" element={<TaskDetailPage />} />
             <Route path="/issues" element={<IssueLogPage />} />
             <Route path="/issues/:id" element={<IssueDetailPage />} />
