@@ -1,0 +1,202 @@
+name: Delete Stale Branches
+
+on:
+  schedule:
+    # Run weekly on Friday night at 22:00 UTC
+    - cron: '0 22 * * 5'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview branches to delete without deleting them'
+        type: boolean
+        default: true
+      stale_days:
+        description: 'Delete branches whose tip commit is older than this many days'
+        type: number
+        default: 30
+  workflow_call:
+    inputs:
+      dry_run:
+        description: 'Preview branches to delete without deleting them'
+        type: boolean
+        default: false
+      stale_days:
+        description: 'Delete branches whose tip commit is older than this many days'
+        type: number
+        default: 30
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: delete-stale-branches-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  delete-stale-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete stale branches
+        uses: actions/github-script@v7
+        env:
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          STALE_DAYS: ${{ inputs.stale_days || '30' }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const dryRun = process.env.DRY_RUN === 'true';
+            const staleDays = Number(process.env.STALE_DAYS);
+
+            if (!Number.isFinite(staleDays) || staleDays <= 0) {
+              core.setFailed(`Invalid stale_days value: "${process.env.STALE_DAYS}"`);
+              return;
+            }
+
+            const { data: repoData } = await github.rest.repos.get({ owner, repo });
+            const defaultBranch = repoData.default_branch;
+
+            function isProtectedBranchName(name) {
+              return (
+                name === defaultBranch ||
+                name === 'main' ||
+                name === 'master' ||
+                name.startsWith('develop') ||
+                name.startsWith('release')
+              );
+            }
+
+            const openPrs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const branchesWithOpenPr = new Set();
+            for (const pr of openPrs) {
+              if (pr.head?.ref && pr.head.repo?.full_name === repoData.full_name) {
+                branchesWithOpenPr.add(pr.head.ref);
+              }
+              if (pr.base?.ref) {
+                branchesWithOpenPr.add(pr.base.ref);
+              }
+            }
+
+            const branches = await github.paginate(github.rest.repos.listBranches, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+
+            const nowMs = Date.now();
+            const cutoffMs = nowMs - staleDays * 24 * 60 * 60 * 1000;
+
+            const deleted = [];
+            const failed = [];
+            let protectedCount = 0;
+            let openPrCount = 0;
+            let activeCount = 0;
+
+            for (const branch of branches) {
+              const name = branch.name;
+
+              if (isProtectedBranchName(name)) {
+                protectedCount++;
+                continue;
+              }
+
+              if (branchesWithOpenPr.has(name)) {
+                openPrCount++;
+                continue;
+              }
+
+              const { data: commitData } = await github.rest.repos.getCommit({
+                owner,
+                repo,
+                ref: branch.commit.sha,
+              });
+
+              const commitDateStr =
+                commitData.commit?.committer?.date || commitData.commit?.author?.date;
+
+              if (!commitDateStr) {
+                core.warning(`Skipping "${name}": could not determine tip commit date.`);
+                continue;
+              }
+
+              const commitMs = Date.parse(commitDateStr);
+              if (Number.isNaN(commitMs) || commitMs >= cutoffMs) {
+                activeCount++;
+                continue;
+              }
+
+              const ageDays = Math.floor((nowMs - commitMs) / (24 * 60 * 60 * 1000));
+
+              if (dryRun) {
+                core.info(`[DRY RUN] Would delete "${name}" (tip commit ${ageDays}d old, ${commitDateStr})`);
+                deleted.push({ name, ageDays, commitDateStr });
+              } else {
+                try {
+                  const encodedRef = name
+                    .split('/')
+                    .map((segment) => encodeURIComponent(segment))
+                    .join('/');
+                  await github.rest.git.deleteRef({
+                    owner,
+                    repo,
+                    ref: `heads/${encodedRef}`,
+                  });
+                  core.info(`Deleted "${name}" (tip commit ${ageDays}d old, ${commitDateStr})`);
+                  deleted.push({ name, ageDays, commitDateStr });
+                } catch (err) {
+                  core.warning(`Failed to delete "${name}": ${err.message}`);
+                  failed.push({ name, error: err.message });
+                }
+              }
+            }
+
+            const modeLabel = dryRun ? 'Dry Run' : 'Live';
+            const actionLabel = dryRun ? 'Would delete' : 'Deleted';
+
+            core.info(
+              `Summary (${modeLabel}): ${branches.length} total, ` +
+              `${protectedCount} protected, ${openPrCount} with open PR, ` +
+              `${activeCount} active (<=${staleDays}d), ` +
+              `${deleted.length} ${actionLabel.toLowerCase()}, ${failed.length} failed.`
+            );
+
+            await core.summary
+              .addHeading(`Stale Branch Cleanup (${modeLabel})`)
+              .addList([
+                `Threshold: tip commit > ${staleDays} days old`,
+                `Total branches: ${branches.length}`,
+                `Skipped (protected pattern / default): ${protectedCount}`,
+                `Skipped (open PR): ${openPrCount}`,
+                `Skipped (active <= ${staleDays}d): ${activeCount}`,
+                `${actionLabel}: ${deleted.length}`,
+                `Failed: ${failed.length}`,
+              ]);
+
+            if (deleted.length > 0) {
+              core.summary.addTable([
+                [
+                  { data: 'Branch', header: true },
+                  { data: 'Age (days)', header: true },
+                  { data: 'Tip Commit Date', header: true },
+                ],
+                ...deleted.map((b) => [b.name, String(b.ageDays), b.commitDateStr]),
+              ]);
+            }
+
+            if (failed.length > 0) {
+              core.summary.addTable([
+                [
+                  { data: 'Failed Branch', header: true },
+                  { data: 'Error', header: true },
+                ],
+                ...failed.map((f) => [f.name, f.error]),
+              ]);
+            }
+
+            await core.summary.write();
