@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { Alert, Button, Modal, Select, Spinner, Textarea, type SelectOption } from "@/components/ui";
 import type { UserProfile } from "@/features/auth/useAuth";
 import { applyFieldErrors, errorMessage } from "@/lib/api/errors";
@@ -27,6 +27,8 @@ type GiveFeedbackModalProps = {
 export function GiveFeedbackModal({ open, user, onClose, onCreated }: GiveFeedbackModalProps) {
   const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const anonymousCheckboxId = useId();
+  const anonymousHintId = useId();
 
   const isManager = user.role === "MANAGER";
   const isRecruit = user.role === "RECRUIT";
@@ -54,6 +56,7 @@ export function GiveFeedbackModal({ open, user, onClose, onCreated }: GiveFeedba
       recipientId: recruitDefaultRecipient,
       rating: "",
       body: "",
+      anonymous: false,
     }),
     [recruitDefaultRecipient],
   );
@@ -78,7 +81,7 @@ export function GiveFeedbackModal({ open, user, onClose, onCreated }: GiveFeedba
       onClose();
     },
     onError: (error) => {
-      if (!applyFieldErrors(error, form.setError, ["recipientId", "rating", "body"])) {
+      if (!applyFieldErrors(error, form.setError, ["recipientId", "rating", "body", "anonymous"])) {
         setSubmitError(errorMessage(error));
       }
     },
@@ -90,6 +93,7 @@ export function GiveFeedbackModal({ open, user, onClose, onCreated }: GiveFeedba
       recipientId: Number(values.recipientId),
       rating: values.rating ? Number(values.rating) : null,
       body: values.body.trim(),
+      anonymous: isRecruit ? values.anonymous : false,
     });
   });
 
@@ -201,6 +205,33 @@ export function GiveFeedbackModal({ open, user, onClose, onCreated }: GiveFeedba
           data-testid="give-feedback-body"
           {...form.register("body")}
         />
+
+        {isRecruit ? (
+          <div className="rounded-control border-border bg-neutral-soft flex flex-col gap-1.5 border p-3">
+            <label
+              htmlFor={anonymousCheckboxId}
+              className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium"
+            >
+              <input
+                id={anonymousCheckboxId}
+                type="checkbox"
+                aria-describedby={anonymousHintId}
+                className="accent-primary focus-visible:outline-primary size-4 rounded focus-visible:outline-2 focus-visible:outline-offset-2"
+                data-testid="feedback-anonymous-checkbox"
+                {...form.register("anonymous")}
+              />
+              <span>Submit anonymously</span>
+            </label>
+            <p id={anonymousHintId} className="text-muted text-xs" data-testid="feedback-anonymous-hint">
+              Managers only see anonymous feedback in an aggregated summary for groups of 3 or more recruits.
+            </p>
+            {errors.anonymous?.message ? (
+              <p role="alert" className="text-danger text-xs" data-testid="feedback-anonymous-error">
+                {errors.anonymous.message}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </form>
     </Modal>
   );

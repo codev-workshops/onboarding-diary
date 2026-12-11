@@ -19,6 +19,7 @@ export const createFeedbackSchema = z.object({
     .trim()
     .min(1, "Feedback is required")
     .max(FEEDBACK_BODY_MAX_LENGTH, `Feedback must be ${FEEDBACK_BODY_MAX_LENGTH} characters or fewer`),
+  anonymous: z.boolean(),
 });
 
 export type CreateFeedbackFormValues = z.infer<typeof createFeedbackSchema>;

@@ -23,6 +23,7 @@ import { useDashboardRecruits } from "@/features/dashboard/useDashboard";
 import { errorMessage } from "@/lib/api/errors";
 import {
   downloadReportCsv,
+  type AnonymousFeedbackSummary,
   type FeedbackSummaryRow,
   type IssueAgingRow,
   type RecruitProgressRow,
@@ -158,6 +159,86 @@ const FEEDBACK_REPORT_COLUMNS: TableColumn<FeedbackSummaryRow>[] = [
       ),
   },
 ];
+
+function ReportAnonymousSummary({
+  summary,
+  filteredByRecruit,
+}: {
+  summary: AnonymousFeedbackSummary;
+  filteredByRecruit: boolean;
+}) {
+  const isSuppressed = filteredByRecruit || !summary.eligible;
+
+  return (
+    <Card data-testid="report-anonymous-summary">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">Anonymous cohort summary</h2>
+            <p className="text-muted text-xs">
+              Aggregated anonymous recruit feedback for the selected scope with identities removed.
+            </p>
+          </div>
+          <Badge tone={isSuppressed ? "neutral" : "info"} data-testid="report-anonymous-cohort">
+            Cohort: {summary.cohortSize} {summary.cohortSize === 1 ? "recruit" : "recruits"}
+          </Badge>
+        </div>
+
+        {isSuppressed ? (
+          <Alert tone="info" title="Anonymous feedback suppressed" data-testid="report-anonymous-summary-suppressed">
+            {filteredByRecruit
+              ? "Anonymous feedback is suppressed when filtering by a single recruit to protect privacy."
+              : `Anonymous feedback is only shown for groups of ${summary.minCohortSize} or more recruits (currently ${summary.cohortSize}).`}
+          </Alert>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-control border-border bg-neutral-soft border p-3">
+                <dt className="text-muted text-xs font-medium">Cohort size</dt>
+                <dd className="mt-1 text-lg font-semibold" data-testid="report-anonymous-cohort-size">
+                  {summary.cohortSize}
+                </dd>
+              </div>
+              <div className="rounded-control border-border bg-neutral-soft border p-3">
+                <dt className="text-muted text-xs font-medium">Anonymous submissions</dt>
+                <dd className="mt-1 text-lg font-semibold" data-testid="report-anonymous-count">
+                  {summary.feedbackCount ?? 0}
+                </dd>
+              </div>
+              <div className="rounded-control border-border bg-neutral-soft border p-3">
+                <dt className="text-muted text-xs font-medium">Average rating</dt>
+                <dd className="mt-1 text-lg font-semibold" data-testid="report-anonymous-rating">
+                  {summary.averageRating !== null ? `${summary.averageRating.toFixed(1)} / 5` : "No ratings"}
+                </dd>
+              </div>
+            </dl>
+
+            {summary.comments.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <h3 className="text-sm font-medium">Anonymous comments</h3>
+                <ul className="flex flex-col gap-2" data-testid="report-anonymous-comments">
+                  {summary.comments.map((comment, index) => (
+                    <li
+                      key={`${index}-${comment.slice(0, 24)}`}
+                      className="rounded-control border-border bg-neutral-soft border p-3 text-sm whitespace-pre-wrap"
+                      data-testid="anonymous-comment-item"
+                    >
+                      {comment}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-muted text-sm" data-testid="report-anonymous-comments-empty">
+                No anonymous feedback recorded for this period.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 function ReportPanelState({
   isPending,
@@ -407,24 +488,33 @@ export function ReportsView() {
       id: "feedback",
       label: "Feedback summary",
       content: (
-        <ReportPanelState
-          isPending={feedbackQuery.isPending}
-          isError={feedbackQuery.isError}
-          error={feedbackQuery.error}
-          onRetry={() => feedbackQuery.refetch()}
-          isEmpty={(feedbackQuery.data?.items.length ?? 0) === 0}
-          hasFilters={hasFilters}
-          onResetFilters={resetFilters}
-        >
-          <Table
-            columns={FEEDBACK_REPORT_COLUMNS}
-            rows={feedbackQuery.data?.items ?? []}
-            rowKey={(row) => row.recruitId}
-            rowTestId={(row) => `report-feedback-row-${row.recruitId}`}
-            caption="Feedback summary report"
-            data-testid="report-table-feedback"
-          />
-        </ReportPanelState>
+        <div className="flex flex-col gap-6">
+          <ReportPanelState
+            isPending={feedbackQuery.isPending}
+            isError={feedbackQuery.isError}
+            error={feedbackQuery.error}
+            onRetry={() => feedbackQuery.refetch()}
+            isEmpty={(feedbackQuery.data?.items.length ?? 0) === 0}
+            hasFilters={hasFilters}
+            onResetFilters={resetFilters}
+          >
+            <Table
+              columns={FEEDBACK_REPORT_COLUMNS}
+              rows={feedbackQuery.data?.items ?? []}
+              rowKey={(row) => row.recruitId}
+              rowTestId={(row) => `report-feedback-row-${row.recruitId}`}
+              caption="Feedback summary report"
+              data-testid="report-table-feedback"
+            />
+          </ReportPanelState>
+
+          {!feedbackQuery.isPending && !feedbackQuery.isError && feedbackQuery.data?.anonymousSummary ? (
+            <ReportAnonymousSummary
+              summary={feedbackQuery.data.anonymousSummary}
+              filteredByRecruit={filters.recruitId !== undefined}
+            />
+          ) : null}
+        </div>
       ),
     },
   ];

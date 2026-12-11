@@ -1,12 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetFeedbackMocks } from "@/mocks/handlers/feedback";
 import { server } from "@/mocks/server";
 import { routerMock, setLocation } from "@/test/navigation";
 import { renderWithProviders, signInAs } from "@/test/render";
-import type { FeedbackItem } from "./api";
+import type { CreateFeedbackRequest, FeedbackItem } from "./api";
 import { FeedbackView } from "./FeedbackView";
 
 afterEach(() => {
@@ -70,6 +70,7 @@ describe("FeedbackView", () => {
       direction: "MANAGER_TO_RECRUIT",
       rating: 4,
       body: `Feedback entry #${index + 1}`,
+      anonymous: false,
       createdAt: new Date(Date.UTC(2026, 1, 20 - index, 10, 0, 0)).toISOString(),
     }));
     resetFeedbackMocks(manyItems);
@@ -244,5 +245,168 @@ describe("FeedbackView", () => {
     await user.click(within(modal).getByTestId("feedback-delete-confirm"));
 
     expect(await within(modal).findByTestId("feedback-delete-error")).toHaveTextContent("Something went wrong");
+  });
+
+  it("allows a recruit to submit anonymous feedback, sends anonymous: true, and shows Anonymous badge", async () => {
+    const user = userEvent.setup();
+    let capturedPayload: CreateFeedbackRequest | null = null;
+    server.use(
+      http.post("*/api/v1/feedback", async ({ request }) => {
+        capturedPayload = (await request.json()) as CreateFeedbackRequest;
+        return HttpResponse.json<FeedbackItem>(
+          {
+            id: 250,
+            authorId: 3,
+            authorName: "Riley Recruit",
+            recipientId: capturedPayload.recipientId,
+            recipientName: "Morgan Manager",
+            direction: "RECRUIT_TO_MANAGER",
+            rating: capturedPayload.rating ?? null,
+            body: capturedPayload.body,
+            anonymous: Boolean(capturedPayload.anonymous),
+            createdAt: "2026-02-15T12:00:00Z",
+          },
+          { status: 201 },
+        );
+      }),
+    );
+
+    setLocation("/feedback");
+    signInAs("RECRUIT");
+    renderWithProviders(<FeedbackView />);
+
+    await screen.findByTestId("feedback-list");
+    // Recruits do not see the manager/admin anonymous summary card.
+    expect(screen.queryByTestId("anonymous-feedback-summary")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("give-feedback-button"));
+    const modal = await screen.findByTestId("give-feedback-modal");
+    const checkbox = within(modal).getByTestId("feedback-anonymous-checkbox");
+    expect(checkbox).not.toBeChecked();
+    expect(within(modal).getByLabelText("Submit anonymously")).toBe(checkbox);
+    expect(within(modal).getByTestId("feedback-anonymous-hint")).toHaveTextContent("groups of 3 or more recruits");
+
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+    await user.selectOptions(within(modal).getByTestId("give-feedback-rating"), "4");
+    await user.type(within(modal).getByTestId("give-feedback-body"), "More pairing time in week one would help.");
+    await user.click(within(modal).getByTestId("give-feedback-submit"));
+
+    expect(await screen.findByTestId("feedback-status-message")).toHaveTextContent("Feedback submitted.");
+    expect(capturedPayload).toEqual({
+      recipientId: 2,
+      rating: 4,
+      body: "More pairing time in week one would help.",
+      anonymous: true,
+    });
+
+    // Verify Anonymous badge renders on recruit's own anonymous feedback card.
+    server.resetHandlers();
+    resetFeedbackMocks([
+      {
+        id: 250,
+        authorId: 3,
+        authorName: "Riley Recruit",
+        recipientId: 2,
+        recipientName: "Morgan Manager",
+        direction: "RECRUIT_TO_MANAGER",
+        rating: 4,
+        body: "More pairing time in week one would help.",
+        anonymous: true,
+        createdAt: "2026-02-15T12:00:00Z",
+      },
+    ]);
+    renderWithProviders(<FeedbackView />);
+
+    const anonCard = await screen.findByTestId("feedback-item-250");
+    expect(within(anonCard).getByTestId("feedback-anonymous-badge")).toHaveTextContent("Anonymous");
+  });
+
+  it("hides anonymous checkbox for MANAGER and shows suppressed summary when cohort < 3", async () => {
+    const user = userEvent.setup();
+    setLocation("/feedback");
+    signInAs("MANAGER");
+    renderWithProviders(<FeedbackView />);
+
+    const summary = await screen.findByTestId("anonymous-feedback-summary");
+    expect(await within(summary).findByTestId("anonymous-summary-suppressed")).toHaveTextContent(
+      "groups of 3 or more recruits (currently 2)",
+    );
+    expect(within(summary).queryByTestId("anonymous-comment-item")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("give-feedback-button"));
+    const modal = await screen.findByTestId("give-feedback-modal");
+    await within(modal).findByTestId("give-feedback-recipient");
+    expect(within(modal).queryByTestId("feedback-anonymous-checkbox")).not.toBeInTheDocument();
+  });
+
+  it("renders eligible anonymous summary for MANAGER when cohort >= 3 without author names or timestamps", async () => {
+    resetFeedbackMocks(
+      [
+        {
+          id: 401,
+          authorId: 3,
+          authorName: "Riley Recruit",
+          recipientId: 2,
+          recipientName: "Morgan Manager",
+          direction: "RECRUIT_TO_MANAGER",
+          rating: 5,
+          body: "Standups are crisp and well-structured.",
+          anonymous: true,
+          createdAt: "2026-02-11T10:00:00Z",
+        },
+        {
+          id: 402,
+          authorId: 104,
+          authorName: "Jordan Recruit",
+          recipientId: 2,
+          recipientName: "Morgan Manager",
+          direction: "RECRUIT_TO_MANAGER",
+          rating: 4,
+          body: "Architecture walkthroughs in week one would be great.",
+          anonymous: true,
+          createdAt: "2026-02-12T15:30:00Z",
+        },
+      ],
+      { cohortSize: 3 },
+    );
+
+    setLocation("/feedback");
+    signInAs("MANAGER");
+    renderWithProviders(<FeedbackView />);
+
+    const summary = await screen.findByTestId("anonymous-feedback-summary");
+    expect(await within(summary).findByTestId("anonymous-summary-cohort-size")).toHaveTextContent("3");
+    expect(within(summary).getByTestId("anonymous-summary-count")).toHaveTextContent("2");
+    expect(within(summary).getByTestId("anonymous-summary-rating")).toHaveTextContent("4.5 / 5");
+
+    const commentItems = within(summary).getAllByTestId("anonymous-comment-item");
+    expect(commentItems).toHaveLength(2);
+    expect(commentItems[0]).toHaveTextContent("Standups are crisp and well-structured.");
+    expect(commentItems[1]).toHaveTextContent("Architecture walkthroughs in week one would be great.");
+    expect(summary).not.toHaveTextContent("Riley Recruit");
+    expect(summary).not.toHaveTextContent("Jordan Recruit");
+    expect(summary).not.toHaveTextContent("2026-02-11");
+  });
+
+  it("highlights and scrolls to matching feedback card when ?highlight=<id> is present", async () => {
+    const scrollSpy = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      setLocation("/feedback?highlight=102");
+      signInAs("MANAGER");
+      renderWithProviders(<FeedbackView />);
+
+      const highlightedCard = await screen.findByTestId("feedback-item-102");
+      expect(highlightedCard).toHaveAttribute("data-highlighted", "true");
+      expect(screen.getByTestId("feedback-item-101")).not.toHaveAttribute("data-highlighted");
+      await waitFor(() => {
+        expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+      });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 });

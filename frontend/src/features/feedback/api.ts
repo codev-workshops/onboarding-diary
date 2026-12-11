@@ -7,13 +7,14 @@ export type FeedbackDirection = "MANAGER_TO_RECRUIT" | "RECRUIT_TO_MANAGER";
 
 export type FeedbackItem = {
   id: number;
-  authorId: number;
+  authorId: number | null;
   authorName: string;
   recipientId: number;
   recipientName: string;
   direction: FeedbackDirection;
   rating: number | null;
   body: string;
+  anonymous: boolean;
   createdAt: string;
 };
 
@@ -21,6 +22,22 @@ export type CreateFeedbackRequest = {
   recipientId: number;
   body: string;
   rating?: number | null;
+  anonymous?: boolean;
+};
+
+export interface AnonymousFeedbackSummary {
+  eligible: boolean;
+  minCohortSize: number;
+  cohortSize: number;
+  feedbackCount: number | null;
+  ratedFeedbackCount: number | null;
+  averageRating: number | null;
+  comments: string[];
+}
+
+export type AnonymousSummaryParams = {
+  from?: string;
+  to?: string;
 };
 
 export type PageResponse<T> = {
@@ -61,6 +78,18 @@ export type FeedbackPaths = {
         401: { content: { "application/problem+json": ProblemDetail } };
         403: { content: { "application/problem+json": ProblemDetail } };
         404: { content: { "application/problem+json": ProblemDetail } };
+      };
+    };
+  };
+  "/api/v1/feedback/anonymous-summary": {
+    get: {
+      parameters: {
+        query?: AnonymousSummaryParams;
+      };
+      responses: {
+        200: { content: { "application/json": AnonymousFeedbackSummary } };
+        401: { content: { "application/problem+json": ProblemDetail } };
+        403: { content: { "application/problem+json": ProblemDetail } };
       };
     };
   };
@@ -128,6 +157,10 @@ export function createFeedback(body: CreateFeedbackRequest) {
 
 export function deleteFeedback(id: number) {
   return unwrap(feedbackClient.DELETE("/api/v1/feedback/{id}", { params: { path: { id } } }));
+}
+
+export function getAnonymousFeedbackSummary(params: AnonymousSummaryParams = {}) {
+  return unwrap(feedbackClient.GET("/api/v1/feedback/anonymous-summary", { params: { query: params } }));
 }
 
 export function listTeamRecruits() {
