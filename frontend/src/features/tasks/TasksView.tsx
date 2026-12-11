@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Badge,
@@ -115,6 +115,9 @@ export function TasksView() {
   const [deletingTask, setDeletingTask] = useState<TaskResponse | null>(null);
   const [pendingStatusTaskId, setPendingStatusTaskId] = useState<number | null>(null);
 
+  const highlightParam = Number(searchParams.get("highlight") ?? "");
+  const highlightId = Number.isInteger(highlightParam) && highlightParam > 0 ? highlightParam : null;
+
   const isManagerOrAdmin = user?.role === "MANAGER" || user?.role === "ADMIN";
 
   const updateFilters = (patch: Partial<Filters>) => {
@@ -151,6 +154,14 @@ export function TasksView() {
     queryFn: () => listTasks(queryParams),
     enabled: Boolean(user),
   });
+
+  useEffect(() => {
+    if (!highlightId || !tasksQuery.data?.items.some((task) => task.id === highlightId)) return;
+    const row = document.querySelector(`[data-testid="task-row-${highlightId}"]`);
+    if (row && typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [highlightId, tasksQuery.data]);
 
   const recruitsQuery = useQuery({
     queryKey: ["users", "recruits"],
@@ -214,7 +225,12 @@ export function TasksView() {
       key: "title",
       header: "Task",
       cell: (task) => (
-        <div className="min-w-44">
+        <div
+          className={`min-w-44 ${
+            task.id === highlightId ? "bg-primary-soft/60 ring-primary/40 rounded-control px-2 py-1 ring-1" : ""
+          }`}
+          data-highlighted={task.id === highlightId ? "true" : undefined}
+        >
           <p className="text-foreground font-medium" data-testid={`task-title-${task.id}`}>
             {task.title}
           </p>

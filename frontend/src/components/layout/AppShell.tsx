@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Badge, Button } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
+import { GlobalSearchBox } from "@/features/search/GlobalSearchBox";
 import { isActive, navItemsFor } from "./navigation";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -31,6 +32,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           {user ? (
             <>
+              <div className="order-3 w-full md:order-none md:w-auto">
+                <GlobalSearchBox />
+              </div>
               <Button
                 variant="secondary"
                 className="md:hidden"

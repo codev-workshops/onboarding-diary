@@ -81,6 +81,9 @@ export function NotesView() {
   const [viewingNote, setViewingNote] = useState<Note | null>(null);
   const [deletingNote, setDeletingNote] = useState<Note | null>(null);
 
+  const highlightParam = Number(searchParams.get("highlight") ?? "");
+  const highlightId = Number.isInteger(highlightParam) && highlightParam > 0 ? highlightParam : null;
+
   if (searchParamsKey !== syncedSearchKey) {
     const next = parseFilters(new URLSearchParams(searchParamsKey));
     setSyncedSearchKey(searchParamsKey);
@@ -111,6 +114,14 @@ export function NotesView() {
       }),
     enabled: Boolean(user),
   });
+
+  useEffect(() => {
+    if (!highlightId || !notesQuery.data?.items.some((note) => note.id === highlightId)) return;
+    const row = document.querySelector(`[data-testid="note-row-${highlightId}"]`);
+    if (row && typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [highlightId, notesQuery.data]);
 
   const saveMutation = useMutation({
     mutationFn: ({ values, existingId }: { values: NoteRequest; existingId: number | null }) =>
@@ -195,7 +206,12 @@ export function NotesView() {
       key: "title",
       header: "Note",
       cell: (note) => (
-        <div className="min-w-48">
+        <div
+          className={`min-w-48 ${
+            note.id === highlightId ? "bg-primary-soft/60 ring-primary/40 rounded-control px-2 py-1 ring-1" : ""
+          }`}
+          data-highlighted={note.id === highlightId ? "true" : undefined}
+        >
           <button
             type="button"
             onClick={() => setViewingNote(note)}

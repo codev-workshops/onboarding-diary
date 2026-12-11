@@ -4,6 +4,7 @@ import { feedbackHandlers } from "./feedback";
 import { healthHandlers } from "./health";
 import { issuesHandlers } from "./issues";
 import { notesHandlers } from "./notes";
+import { searchHandlers } from "./search";
 import { tasksHandlers } from "./tasks";
 import { usersHandlers } from "./users";
 
@@ -17,4 +18,5 @@ export const handlers = [
   ...feedbackHandlers,
   ...notesHandlers,
   ...dashboardHandlers,
+  ...searchHandlers,
 ];
