@@ -1,0 +1,2869 @@
+openapi: 3.1.0
+info:
+  title: Onboarding Diary API
+  version: 0.2.0
+  description: |
+    Machine-readable API contract. Update this file (and docs/api-spec.md) before changing API code.
+    Public endpoints: `GET /api/health`, `POST /api/v1/auth/login`, `POST /api/v1/auth/signup`,
+    `POST /api/v1/auth/refresh`, `POST /api/v1/auth/password/forgot` and `POST /api/v1/auth/password/reset`.
+    Every other endpoint requires a Bearer access token and a role check. Errors use application/problem+json.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      tags:
+        - health
+      summary: Service health check
+      description: 'Public. Roles: none required.'
+      security: []
+      responses:
+        '200':
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags:
+        - auth
+      summary: Log in with email and password
+      description: Public. Inactive accounts and wrong credentials get the same 401.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Tokens and the caller's profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/signup:
+    post:
+      operationId: signup
+      tags:
+        - auth
+      summary: Self-signup as a recruit
+      description: Public. Creates an active RECRUIT (mustChangePassword=false) and logs them in.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: Account created; tokens and profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshToken
+      tags:
+        - auth
+      summary: Exchange a refresh token for new tokens
+      description: 'Public. Rotates the refresh token: the one sent is revoked.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: New access and refresh tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags:
+        - auth
+      summary: Log out
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Revokes the refresh token when sent; the client discards both tokens.'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Logged out
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentUser
+      tags:
+        - auth
+      summary: Current user profile
+      description: 'Roles: RECRUIT, MANAGER, ADMIN.'
+      responses:
+        '200':
+          description: The caller's profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      operationId: updateCurrentUser
+      tags:
+        - auth
+      summary: Update own profile
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Only `fullName` can be changed.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/auth/password/change:
+    post:
+      operationId: changePassword
+      tags:
+        - auth
+      summary: Change own password
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Requires the current password; clears mustChangePassword.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      tags:
+        - auth
+      summary: Request a password reset link
+      description: Public. Always 202, whether or not the email exists. The link is delivered by ResetTokenSender.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '202':
+          description: Request accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/auth/password/reset:
+    post:
+      operationId: resetPassword
+      tags:
+        - auth
+      summary: Set a new password with a reset token
+      description: Public. Tokens are single use and expire after RESET_TOKEN_TTL_MINUTES.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Password reset
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      tags:
+        - users
+      summary: List users
+      description: 'Roles: ADMIN, MANAGER. ADMIN sees all users; MANAGER sees team recruits (manager_id = caller).'
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: managerId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search across fullName and email.
+          schema:
+            type: string
+            maxLength: 255
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          description: Sorting criteria in the format property(,asc|desc).
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: Paged list of users in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createUser
+      tags:
+        - users
+      summary: Create a user
+      description: >-
+        Roles: ADMIN. Creates an active user with mustChangePassword=true; managerId is only allowed for RECRUIT and
+        must reference an active MANAGER.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/users/{id}:
+    get:
+      operationId: getUser
+      tags:
+        - users
+      summary: Get user by id
+      description: >-
+        Roles: ADMIN, MANAGER, RECRUIT. ADMIN sees all; MANAGER sees self and team recruits; RECRUIT sees self.
+        Out-of-scope returns 404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateUser
+      tags:
+        - users
+      summary: Update user details
+      description: 'Roles: ADMIN. Updates fullName, email, role and startDate. Clears managerId when role is not RECRUIT.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/users/{id}/manager:
+    put:
+      operationId: assignUserManager
+      tags:
+        - users
+      summary: Assign or unassign a recruit's manager
+      description: 'Roles: ADMIN. Target must be a RECRUIT; non-null managerId must reference an active MANAGER.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignManagerRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/users/{id}/status:
+    put:
+      operationId: updateUserStatus
+      tags:
+        - users
+      summary: Activate or deactivate a user
+      description: 'Roles: ADMIN. Prevents an admin from deactivating their own account.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/users/{id}/password-reset:
+    post:
+      operationId: triggerUserPasswordReset
+      tags:
+        - users
+      summary: Trigger a password reset for a user
+      description: 'Roles: ADMIN. Issues a reset token via PasswordResetToken and delivers it via ResetTokenSender (G10).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '202':
+          description: Password reset initiated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tasks:
+    get:
+      operationId: listTasks
+      tags:
+        - tasks
+      summary: List onboarding tasks in caller's scope
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Scope: RECRUIT sees own tasks, MANAGER sees team recruits' tasks, ADMIN sees
+        all.
+      parameters:
+        - name: recruitId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TaskCategory'
+        - name: dueBefore
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: overdue
+          in: query
+          required: false
+          description: Filter by overdue state (dueDate < today and status != DONE).
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          description: Sort criterion in the format property,(asc|desc), e.g. dueDate,asc.
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: Paged tasks in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createTask
+      tags:
+        - tasks
+      summary: Create an onboarding task
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. RECRUIT creates for self; MANAGER for an assigned recruit; ADMIN for any recruit
+        (G15). Out-of-scope recruitId returns 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{id}:
+    get:
+      operationId: getTask
+      tags:
+        - tasks
+      summary: Get a single task by id
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Out-of-scope tasks return 404.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateTask
+      tags:
+        - tasks
+      summary: Update a task's editable fields
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. RECRUIT may edit only tasks they created; MANAGER may edit team tasks; ADMIN may
+        edit all.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteTask
+      tags:
+        - tasks
+      summary: Delete a task
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Same ownership rule as PUT: RECRUIT may delete only tasks they created; MANAGER
+        team; ADMIN all.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Task deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{id}/status:
+    patch:
+      operationId: updateTaskStatus
+      tags:
+        - tasks
+      summary: Transition a task's status
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Any in-scope user may transition status per G5 (TODO->IN_PROGRESS|BLOCKED,
+        IN_PROGRESS->DONE|BLOCKED, BLOCKED->IN_PROGRESS, DONE->IN_PROGRESS). Entering DONE sets completedAt; leaving
+        DONE clears it. Invalid transitions return 409.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskStatusRequest'
+      responses:
+        '200':
+          description: Task with updated status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/issues:
+    get:
+      operationId: listIssues
+      tags:
+        - issues
+      summary: List issues in caller's scope
+      description: 'Roles: ADMIN, MANAGER, RECRUIT. RECRUIT sees own issues, MANAGER sees team issues, ADMIN sees all.'
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/IssueStatus'
+        - name: priority
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/IssuePriority'
+        - name: reporterId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            examples:
+              - createdAt,desc
+      responses:
+        '200':
+          description: Paged list of issues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuePageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createIssue
+      tags:
+        - issues
+      summary: Report a new issue
+      description: 'Roles: RECRUIT. Sets reporterId to caller and assigneeId to caller''s manager.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueRequest'
+      responses:
+        '201':
+          description: Issue created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/issues/{id}:
+    get:
+      operationId: getIssue
+      tags:
+        - issues
+      summary: Get an issue by ID
+      description: >-
+        Roles: ADMIN, MANAGER, RECRUIT. Participants only (reporter, reporter's manager, admin); out-of-scope returns
+        404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Issue details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateIssue
+      tags:
+        - issues
+      summary: Update an issue
+      description: 'Roles: ADMIN, RECRUIT. RECRUIT may edit only own issues while status is OPEN; ADMIN may edit any.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueRequest'
+      responses:
+        '200':
+          description: Updated issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteIssue
+      tags:
+        - issues
+      summary: Delete an issue
+      description: 'Roles: ADMIN.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Issue deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/issues/{id}/status:
+    patch:
+      operationId: updateIssueStatus
+      tags:
+        - issues
+      summary: Transition an issue's status
+      description: >-
+        Roles: ADMIN, MANAGER, RECRUIT. Allowed transitions: OPEN->IN_PROGRESS->RESOLVED->CLOSED, RESOLVED->OPEN.
+        RECRUIT may only transition own issues from RESOLVED to CLOSED or OPEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueStatusRequest'
+      responses:
+        '200':
+          description: Updated issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/issues/{id}/comments:
+    get:
+      operationId: listIssueComments
+      tags:
+        - issues
+      summary: List comments on an issue
+      description: 'Roles: ADMIN, MANAGER, RECRUIT. Participants only; ordered oldest first.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            examples:
+              - createdAt,asc
+      responses:
+        '200':
+          description: Paged list of comments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueCommentPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createIssueComment
+      tags:
+        - issues
+      summary: Add a comment to an issue
+      description: 'Roles: ADMIN, MANAGER, RECRUIT. Participants only.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueCommentRequest'
+      responses:
+        '201':
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueCommentDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/issues/{id}/comments/{commentId}:
+    put:
+      operationId: updateIssueComment
+      tags:
+        - issues
+      summary: Edit a comment on an issue
+      description: 'Roles: ADMIN, MANAGER, RECRUIT. Comment author only.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIssueCommentRequest'
+      responses:
+        '200':
+          description: Comment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueCommentDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteIssueComment
+      tags:
+        - issues
+      summary: Delete a comment on an issue
+      description: 'Roles: ADMIN, MANAGER, RECRUIT. Comment author or ADMIN only.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Comment deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/feedback:
+    get:
+      operationId: listFeedback
+      tags:
+        - feedback
+      summary: List feedback in the caller's scope
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Returns feedback given or received by the caller (MANAGER also sees team
+        recruits' feedback; ADMIN sees all).
+      parameters:
+        - name: direction
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/FeedbackDirection'
+        - name: recipientId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: authorId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            default: createdAt,desc
+      responses:
+        '200':
+          description: Paginated feedback list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createFeedback
+      tags:
+        - feedback
+      summary: Create feedback for a recruit or assigned manager
+      description: >-
+        Roles: MANAGER, RECRUIT. MANAGER gives feedback to an assigned recruit (MANAGER_TO_RECRUIT); RECRUIT gives
+        feedback to their assigned manager (RECRUIT_TO_MANAGER). Direction is derived by the server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFeedbackRequest'
+      responses:
+        '201':
+          description: Feedback created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/feedback/{id}:
+    get:
+      operationId: getFeedback
+      tags:
+        - feedback
+      summary: Get a single feedback entry
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Visible to the author, the recipient, the recipient's manager, or any ADMIN.
+        Out-of-scope records return 404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: The requested feedback entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteFeedback
+      tags:
+        - feedback
+      summary: Delete a feedback entry (moderation)
+      description: 'Roles: ADMIN. Moderation delete; feedback is immutable (no edit).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Feedback deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/notes:
+    get:
+      operationId: listNotes
+      tags:
+        - notes
+      summary: List visible diary notes
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Returns the caller's own notes (private and shared); MANAGER also sees shared
+        (isPrivate=false) notes authored by their assigned recruits. Private notes of other users are never returned,
+        including to ADMIN and MANAGER (G9).
+      parameters:
+        - name: authorId
+          in: query
+          required: false
+          description: Filter by note author id (intersected with caller visibility scope).
+          schema:
+            type: integer
+            format: int64
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound for entryDate (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Inclusive upper bound for entryDate (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search term matched against title and body.
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          description: 0-based page index.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Page size (max 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          description: Sort criteria in the format `property(,asc|desc)` (default `entryDate,desc`).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paged list of visible notes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotePageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createNote
+      tags:
+        - notes
+      summary: Create a diary note
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Defaults entryDate to today and isPrivate to true (G9).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNoteRequest'
+      responses:
+        '201':
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/notes/{id}:
+    get:
+      operationId: getNote
+      tags:
+        - notes
+      summary: Get a single diary note
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Accessible by the author, or by the author's MANAGER when isPrivate is false.
+        Private notes of other users and out-of-scope notes return 404 (G9, G17).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: The requested note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateNote
+      tags:
+        - notes
+      summary: Update a diary note
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNoteRequest'
+      responses:
+        '200':
+          description: Updated note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteNote
+      tags:
+        - notes
+      summary: Delete a diary note
+      description: 'Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Note deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags:
+        - dashboard
+      summary: Role-shaped dashboard summary counts
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Scope: RECRUIT own; MANAGER team; ADMIN all (private notes excluded for other
+        users).
+      responses:
+        '200':
+          description: Dashboard summary counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/dashboard/recruits:
+    get:
+      operationId: getDashboardRecruits
+      tags:
+        - dashboard
+      summary: Per-recruit onboarding progress for dashboard
+      description: 'Roles: MANAGER, ADMIN. Scope: MANAGER assigned recruits; ADMIN all recruits.'
+      responses:
+        '200':
+          description: Per-recruit progress metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardRecruitsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/reports/recruit-progress:
+    get:
+      operationId: getRecruitProgressReport
+      tags:
+        - reports
+      summary: Recruit progress report
+      description: >-
+        Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when
+        Accept: text/csv.
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+        - $ref: '#/components/parameters/ReportRecruitId'
+      responses:
+        '200':
+          description: Recruit progress report in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecruitProgressReportResponse'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/reports/tasks:
+    get:
+      operationId: getTasksReport
+      tags:
+        - reports
+      summary: Task counts by category and status report
+      description: >-
+        Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when
+        Accept: text/csv.
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+        - $ref: '#/components/parameters/ReportRecruitId'
+      responses:
+        '200':
+          description: Task counts by category and status in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskReportResponse'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/reports/issues:
+    get:
+      operationId: getIssuesReport
+      tags:
+        - reports
+      summary: Open issues by age bucket and priority report
+      description: >-
+        Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Age buckets: 0-2d, 3-7d, 8+d. Returns
+        JSON by default or CSV when Accept: text/csv.
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+        - $ref: '#/components/parameters/ReportRecruitId'
+      responses:
+        '200':
+          description: Open issue aging buckets by priority in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueAgingReportResponse'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/reports/feedback:
+    get:
+      operationId: getFeedbackReport
+      tags:
+        - reports
+      summary: Feedback count and average rating per recruit report
+      description: >-
+        Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when
+        Accept: text/csv.
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+        - $ref: '#/components/parameters/ReportRecruitId'
+      responses:
+        '200':
+          description: Feedback summary per recruit in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackReportResponse'
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/search:
+    get:
+      operationId: globalSearch
+      tags:
+        - search
+      summary: Global search across tasks, issues, feedback and notes
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Searches matching records within the caller's role scope
+        (private notes visible only to their author; anonymous feedback excluded for non-authors).
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search query (trimmed length 2..100).
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: types
+          in: query
+          required: false
+          description: Optional entity types to search; defaults to all four when omitted or empty.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SearchEntityType'
+        - name: from
+          in: query
+          required: false
+          description: Inclusive start date (YYYY-MM-DD, UTC).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Inclusive end date (YYYY-MM-DD, UTC).
+          schema:
+            type: string
+            format: date
+        - name: limitPerType
+          in: query
+          required: false
+          description: Maximum hits returned per entity type (default 5, range 1..20).
+          schema:
+            type: integer
+            format: int32
+            default: 5
+            minimum: 1
+            maximum: 20
+      responses:
+        '200':
+          description: Grouped search results with plain-text snippets and highlight spans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HS256 access token from login, signup or refresh.
+  responses:
+    BadRequest:
+      description: Validation failed or the request is invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: Missing, invalid or expired credentials, or an inactive account
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: Authenticated but missing the required role
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Not found or outside the caller's scope
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: Conflicts with existing data or an invalid state transition
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          examples:
+            - UP
+    Role:
+      type: string
+      enum:
+        - ADMIN
+        - MANAGER
+        - RECRUIT
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 72
+    SignupRequest:
+      type: object
+      required:
+        - email
+        - password
+        - fullName
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+    RefreshRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+    UpdateProfileRequest:
+      type: object
+      required:
+        - fullName
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 72
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+    ForgotPasswordRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+    ResetPasswordRequest:
+      type: object
+      required:
+        - token
+        - newPassword
+      properties:
+        token:
+          type: string
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+    UserProfile:
+      type: object
+      required:
+        - id
+        - email
+        - fullName
+        - role
+        - active
+        - mustChangePassword
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        managerId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        managerName:
+          type:
+            - string
+            - 'null'
+        startDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        active:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+    AuthResponse:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresIn
+        - user
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          examples:
+            - Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          description: Access token lifetime in seconds.
+        user:
+          $ref: '#/components/schemas/UserProfile'
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: array
+          description: Field validation errors (400 only).
+          items:
+            $ref: '#/components/schemas/FieldError'
+    PageMeta:
+      type: object
+      description: Paging fields of every list response (`PageResponse<T>` = `items` plus these).
+      required:
+        - page
+        - size
+        - totalElements
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+        - fullName
+        - role
+        - temporaryPassword
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role:
+          $ref: '#/components/schemas/Role'
+        managerId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        startDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        temporaryPassword:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+    UpdateUserRequest:
+      type: object
+      required:
+        - email
+        - fullName
+        - role
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role:
+          $ref: '#/components/schemas/Role'
+        startDate:
+          type:
+            - string
+            - 'null'
+          format: date
+    AssignManagerRequest:
+      type: object
+      properties:
+        managerId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+    UpdateUserStatusRequest:
+      type: object
+      required:
+        - active
+      properties:
+        active:
+          type: boolean
+    UserPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserProfile'
+    TaskCategory:
+      type: string
+      enum:
+        - ORIENTATION
+        - TRAINING
+        - ACCESS_SETUP
+        - DOCUMENTATION
+        - MEETING
+        - PROJECT
+        - OTHER
+    TaskStatus:
+      type: string
+      enum:
+        - TODO
+        - IN_PROGRESS
+        - BLOCKED
+        - DONE
+    CreateTaskRequest:
+      type: object
+      required:
+        - title
+        - category
+      properties:
+        recruitId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          description: Optional for RECRUIT (defaults to caller); required for MANAGER and ADMIN.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 4000
+        category:
+          $ref: '#/components/schemas/TaskCategory'
+        dueDate:
+          type:
+            - string
+            - 'null'
+          format: date
+    UpdateTaskRequest:
+      type: object
+      required:
+        - title
+        - category
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 4000
+        category:
+          $ref: '#/components/schemas/TaskCategory'
+        dueDate:
+          type:
+            - string
+            - 'null'
+          format: date
+    UpdateTaskStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+    TaskDto:
+      type: object
+      required:
+        - id
+        - recruitId
+        - recruitName
+        - createdBy
+        - title
+        - category
+        - status
+        - overdue
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        recruitId:
+          type: integer
+          format: int64
+        recruitName:
+          type: string
+        createdBy:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        category:
+          $ref: '#/components/schemas/TaskCategory'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        dueDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        overdue:
+          type: boolean
+        completedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TaskPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/TaskDto'
+    IssueStatus:
+      type: string
+      enum:
+        - OPEN
+        - IN_PROGRESS
+        - RESOLVED
+        - CLOSED
+    IssuePriority:
+      type: string
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+    CreateIssueRequest:
+      type: object
+      required:
+        - title
+        - description
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        priority:
+          $ref: '#/components/schemas/IssuePriority'
+        taskId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+    UpdateIssueRequest:
+      type: object
+      required:
+        - title
+        - description
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        priority:
+          $ref: '#/components/schemas/IssuePriority'
+        taskId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+    UpdateIssueStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/IssueStatus'
+    IssueDto:
+      type: object
+      required:
+        - id
+        - reporterId
+        - reporterName
+        - title
+        - description
+        - priority
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        reporterId:
+          type: integer
+          format: int64
+        reporterName:
+          type: string
+        assigneeId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        assigneeName:
+          type:
+            - string
+            - 'null'
+        taskId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          $ref: '#/components/schemas/IssuePriority'
+        status:
+          $ref: '#/components/schemas/IssueStatus'
+        resolvedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    IssuePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/IssueDto'
+    CreateIssueCommentRequest:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    UpdateIssueCommentRequest:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    IssueCommentDto:
+      type: object
+      required:
+        - id
+        - issueId
+        - authorId
+        - authorName
+        - body
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        issueId:
+          type: integer
+          format: int64
+        authorId:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    IssueCommentPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/IssueCommentDto'
+    FeedbackDirection:
+      type: string
+      enum:
+        - MANAGER_TO_RECRUIT
+        - RECRUIT_TO_MANAGER
+    CreateFeedbackRequest:
+      type: object
+      required:
+        - recipientId
+        - body
+      properties:
+        recipientId:
+          type: integer
+          format: int64
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        rating:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 5
+    FeedbackDto:
+      type: object
+      required:
+        - id
+        - authorId
+        - authorName
+        - recipientId
+        - recipientName
+        - direction
+        - body
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        authorId:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        recipientId:
+          type: integer
+          format: int64
+        recipientName:
+          type: string
+        direction:
+          $ref: '#/components/schemas/FeedbackDirection'
+        rating:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 5
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    FeedbackPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/FeedbackDto'
+    CreateNoteRequest:
+      type: object
+      required:
+        - title
+        - body
+      properties:
+        entryDate:
+          type: string
+          format: date
+          description: Local date for the diary entry; defaults to today when omitted.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        isPrivate:
+          type: boolean
+          default: true
+          description: Defaults to true when omitted (G9).
+    UpdateNoteRequest:
+      type: object
+      required:
+        - title
+        - body
+      properties:
+        entryDate:
+          type: string
+          format: date
+          description: Local date for the diary entry; keeps existing value when omitted.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        isPrivate:
+          type: boolean
+          description: Keeps existing visibility when omitted.
+    NoteDto:
+      type: object
+      required:
+        - id
+        - authorId
+        - authorName
+        - entryDate
+        - title
+        - body
+        - isPrivate
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        authorId:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        entryDate:
+          type: string
+          format: date
+        title:
+          type: string
+        body:
+          type: string
+        isPrivate:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NotePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteDto'
+    TaskStatusCounts:
+      type: object
+      required:
+        - todo
+        - inProgress
+        - blocked
+        - done
+        - total
+      properties:
+        todo:
+          type: integer
+          format: int64
+        inProgress:
+          type: integer
+          format: int64
+        blocked:
+          type: integer
+          format: int64
+        done:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    DashboardSummaryResponse:
+      type: object
+      required:
+        - role
+        - tasksByStatus
+        - overdueTasks
+        - openIssues
+        - feedbackCount
+        - notesCount
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        tasksByStatus:
+          $ref: '#/components/schemas/TaskStatusCounts'
+        overdueTasks:
+          type: integer
+          format: int64
+        openIssues:
+          type: integer
+          format: int64
+        feedbackCount:
+          type: integer
+          format: int64
+        notesCount:
+          type: integer
+          format: int64
+        activeRecruits:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          description: Active recruits in scope (populated for MANAGER and ADMIN; null for RECRUIT).
+        activeManagers:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          description: Active managers across the organization (populated for ADMIN; null otherwise).
+    RecruitProgressItem:
+      type: object
+      required:
+        - recruitId
+        - fullName
+        - email
+        - active
+        - tasksDone
+        - tasksTotal
+        - completionPercent
+        - overdueTasks
+        - openIssues
+      properties:
+        recruitId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        email:
+          type: string
+        managerId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        managerName:
+          type:
+            - string
+            - 'null'
+        startDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        active:
+          type: boolean
+        tasksDone:
+          type: integer
+          format: int64
+        tasksTotal:
+          type: integer
+          format: int64
+        completionPercent:
+          type: number
+          format: double
+        overdueTasks:
+          type: integer
+          format: int64
+        openIssues:
+          type: integer
+          format: int64
+    DashboardRecruitsResponse:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecruitProgressItem'
+    RecruitProgressReportResponse:
+      type: object
+      required:
+        - items
+      properties:
+        from:
+          type:
+            - string
+            - 'null'
+          format: date
+        to:
+          type:
+            - string
+            - 'null'
+          format: date
+        recruitId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecruitProgressItem'
+    TaskCategoryStatusItem:
+      type: object
+      required:
+        - category
+        - status
+        - count
+      properties:
+        category:
+          type: string
+          enum:
+            - ORIENTATION
+            - TRAINING
+            - ACCESS_SETUP
+            - DOCUMENTATION
+            - MEETING
+            - PROJECT
+            - OTHER
+        status:
+          type: string
+          enum:
+            - TODO
+            - IN_PROGRESS
+            - BLOCKED
+            - DONE
+        count:
+          type: integer
+          format: int64
+    TaskReportResponse:
+      type: object
+      required:
+        - totalTasks
+        - items
+      properties:
+        from:
+          type:
+            - string
+            - 'null'
+          format: date
+        to:
+          type:
+            - string
+            - 'null'
+          format: date
+        recruitId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        totalTasks:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskCategoryStatusItem'
+    IssueAgingBucketItem:
+      type: object
+      required:
+        - ageBucket
+        - priority
+        - count
+      properties:
+        ageBucket:
+          type: string
+          enum:
+            - 0-2d
+            - 3-7d
+            - 8+d
+        priority:
+          type: string
+          enum:
+            - HIGH
+            - MEDIUM
+            - LOW
+        count:
+          type: integer
+          format: int64
+    IssueAgingReportResponse:
+      type: object
+      required:
+        - totalOpenIssues
+        - items
+      properties:
+        from:
+          type:
+            - string
+            - 'null'
+          format: date
+        to:
+          type:
+            - string
+            - 'null'
+          format: date
+        recruitId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        totalOpenIssues:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssueAgingBucketItem'
+    FeedbackSummaryItem:
+      type: object
+      required:
+        - recruitId
+        - fullName
+        - email
+        - feedbackCount
+        - ratedFeedbackCount
+      properties:
+        recruitId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        email:
+          type: string
+        feedbackCount:
+          type: integer
+          format: int64
+        ratedFeedbackCount:
+          type: integer
+          format: int64
+        averageRating:
+          type:
+            - number
+            - 'null'
+          format: double
+    FeedbackReportResponse:
+      type: object
+      required:
+        - items
+      properties:
+        from:
+          type:
+            - string
+            - 'null'
+          format: date
+        to:
+          type:
+            - string
+            - 'null'
+          format: date
+        recruitId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedbackSummaryItem'
+    SearchEntityType:
+      type: string
+      enum:
+        - TASK
+        - ISSUE
+        - FEEDBACK
+        - NOTE
+    HighlightSpan:
+      type: object
+      required:
+        - start
+        - end
+      properties:
+        start:
+          type: integer
+          format: int32
+          minimum: 0
+        end:
+          type: integer
+          format: int32
+          minimum: 0
+    SearchHitDto:
+      type: object
+      required:
+        - id
+        - type
+        - title
+        - snippet
+        - titleHighlights
+        - snippetHighlights
+        - timestamp
+        - targetUrl
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          $ref: '#/components/schemas/SearchEntityType'
+        title:
+          type: string
+        snippet:
+          type: string
+        titleHighlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/HighlightSpan'
+        snippetHighlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/HighlightSpan'
+        timestamp:
+          type: string
+          format: date-time
+        targetUrl:
+          type: string
+        subtitle:
+          type:
+            - string
+            - 'null'
+    SearchGroupDto:
+      type: object
+      required:
+        - type
+        - totalCount
+        - items
+      properties:
+        type:
+          $ref: '#/components/schemas/SearchEntityType'
+        totalCount:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHitDto'
+    SearchResponse:
+      type: object
+      required:
+        - query
+        - totalMatches
+        - groups
+      properties:
+        query:
+          type: string
+        from:
+          type:
+            - string
+            - 'null'
+          format: date
+        to:
+          type:
+            - string
+            - 'null'
+          format: date
+        totalMatches:
+          type: integer
+          format: int64
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchGroupDto'
+  parameters:
+    ReportFrom:
+      name: from
+      in: query
+      required: false
+      description: Inclusive start date (YYYY-MM-DD, UTC).
+      schema:
+        type: string
+        format: date
+    ReportTo:
+      name: to
+      in: query
+      required: false
+      description: Inclusive end date (YYYY-MM-DD, UTC).
+      schema:
+        type: string
+        format: date
+    ReportRecruitId:
+      name: recruitId
+      in: query
+      required: false
+      description: Filter report to a single recruit within the caller's scope.
+      schema:
+        type: integer
+        format: int64
+security:
+  - bearerAuth: []
