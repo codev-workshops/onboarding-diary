@@ -102,23 +102,44 @@ class UsersAuthApiTestSuite {
 
     @AfterEach
     void tearDown() {
-        if (createdEmails.isEmpty()) {
-            return;
-        }
-        String placeholders = String.join(",", createdEmails.stream().map(e -> "?").toList());
-        Object[] args = createdEmails.toArray();
-        jdbcTemplate.update("UPDATE users SET manager_id = NULL WHERE email IN (" + placeholders + ")", args);
+        String nonSeeded = "SELECT id FROM users WHERE LOWER(email) NOT IN (?, ?, ?)";
+        Object[] seeded = new Object[] {ADMIN, MANAGER, RECRUIT};
+        jdbcTemplate.update("UPDATE users SET manager_id = NULL WHERE manager_id IN (" + nonSeeded + ")", seeded);
+        jdbcTemplate.update("UPDATE users SET manager_id = NULL WHERE LOWER(email) NOT IN (?, ?, ?)", seeded);
         jdbcTemplate.update(
-                "DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE email IN ("
-                        + placeholders
+                "DELETE FROM issue_comments WHERE author_id IN ("
+                        + nonSeeded
+                        + ") OR issue_id IN (SELECT id FROM issues WHERE reporter_id IN ("
+                        + nonSeeded
                         + "))",
-                args);
+                ADMIN,
+                MANAGER,
+                RECRUIT,
+                ADMIN,
+                MANAGER,
+                RECRUIT);
+        jdbcTemplate.update("UPDATE issues SET assignee_id = NULL WHERE assignee_id IN (" + nonSeeded + ")", seeded);
+        jdbcTemplate.update("DELETE FROM issues WHERE reporter_id IN (" + nonSeeded + ")", seeded);
         jdbcTemplate.update(
-                "DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email IN ("
-                        + placeholders
-                        + "))",
-                args);
-        jdbcTemplate.update("DELETE FROM users WHERE email IN (" + placeholders + ")", args);
+                "DELETE FROM feedback WHERE author_id IN (" + nonSeeded + ") OR recipient_id IN (" + nonSeeded + ")",
+                ADMIN,
+                MANAGER,
+                RECRUIT,
+                ADMIN,
+                MANAGER,
+                RECRUIT);
+        jdbcTemplate.update("DELETE FROM notes WHERE author_id IN (" + nonSeeded + ")", seeded);
+        jdbcTemplate.update(
+                "DELETE FROM tasks WHERE recruit_id IN (" + nonSeeded + ") OR created_by IN (" + nonSeeded + ")",
+                ADMIN,
+                MANAGER,
+                RECRUIT,
+                ADMIN,
+                MANAGER,
+                RECRUIT);
+        jdbcTemplate.update("DELETE FROM password_reset_tokens WHERE user_id IN (" + nonSeeded + ")", seeded);
+        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id IN (" + nonSeeded + ")", seeded);
+        jdbcTemplate.update("DELETE FROM users WHERE LOWER(email) NOT IN (?, ?, ?)", seeded);
         createdEmails.clear();
     }
 
