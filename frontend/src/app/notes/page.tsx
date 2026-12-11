@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { RequireAuth } from "@/components/auth";
-import { FeaturePlaceholder } from "@/components/layout/FeaturePlaceholder";
+import { NotesView } from "@/features/notes/NotesView";
 
 export const metadata: Metadata = { title: "Notes" };
 
 export default function NotesPage() {
   return (
     <RequireAuth>
-      <FeaturePlaceholder title="Notes" description="Your daily diary notes." testId="notes-page" />
+      <Suspense>
+        <NotesView />
+      </Suspense>
     </RequireAuth>
   );
 }
