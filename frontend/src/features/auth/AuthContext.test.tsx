@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { MOCK_PASSWORD } from "@/mocks/handlers/auth";
+import { server } from "@/mocks/server";
 import { session } from "@/lib/auth/session";
 import { renderWithProviders, signInAs } from "@/test/render";
 import { useAuth } from "./AuthContext";
@@ -47,6 +48,33 @@ describe("AuthProvider", () => {
     await user.click(screen.getByRole("button", { name: "logout" }));
     expect(await screen.findByText("unauthenticated")).toBeInTheDocument();
     expect(session.hasTokens()).toBe(false);
+  });
+
+  it("revokes a refresh token rotated during logout", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Probe />);
+    await screen.findByText("unauthenticated");
+    await user.click(screen.getByRole("button", { name: "login" }));
+    await screen.findByText("manager@onboarding.local");
+    const original = session.getRefreshToken();
+    session.save({ accessToken: "expired", refreshToken: original! });
+    const revoked: (string | undefined)[] = [];
+    server.events.on("request:start", async ({ request }) => {
+      if (request.url.endsWith("/api/v1/auth/logout")) {
+        const text = await request.clone().text();
+        revoked.push(text ? (JSON.parse(text) as { refreshToken?: string }).refreshToken : undefined);
+      }
+    });
+
+    await user.click(screen.getByRole("button", { name: "logout" }));
+    await screen.findByText("unauthenticated");
+    server.events.removeAllListeners();
+
+    // 401 → refresh → retry with the original token, then the rotated token is revoked as well.
+    expect(revoked).toHaveLength(3);
+    expect(revoked.slice(0, 2)).toEqual([original, original]);
+    expect(revoked[2]).toMatch(/^mock-refresh-/);
+    expect(revoked[2]).not.toBe(original);
   });
 
   it("signs out when the session expires", async () => {

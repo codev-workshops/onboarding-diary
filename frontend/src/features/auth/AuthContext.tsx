@@ -78,6 +78,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refreshToken = session.getRefreshToken();
     try {
       await apiClient.POST("/api/v1/auth/logout", { body: refreshToken ? { refreshToken } : {} });
+      // An expired access token makes the client refresh (rotate) mid-logout; revoke the replacement too.
+      const rotated = session.getRefreshToken();
+      if (rotated && rotated !== refreshToken) {
+        await apiClient.POST("/api/v1/auth/logout", { body: { refreshToken: rotated } });
+      }
     } catch {
       // Signing out locally must work even when the backend is unreachable.
     } finally {
