@@ -150,4 +150,22 @@ describe("ReportsView", () => {
     await user.click(screen.getByTestId("report-retry"));
     expect(await screen.findByTestId("report-table-recruit-progress")).toBeInTheDocument();
   });
+
+  it("resets filters and tab when URL query params are cleared by navigation", async () => {
+    setLocation("/reports?tab=issues&from=2026-02-01&recruitId=3");
+    signInAs("MANAGER");
+    const { rerender } = renderWithProviders(<ReportsView />);
+
+    expect(await screen.findByTestId("report-table-issues")).toBeInTheDocument();
+    await screen.findByRole("option", { name: "Riley Recruit" });
+    expect(screen.getByTestId("report-filter-from")).toHaveValue("2026-02-01");
+    expect(screen.getByTestId("report-filter-recruit")).toHaveValue("3");
+
+    setLocation("/reports");
+    rerender(<ReportsView />);
+
+    expect(await screen.findByTestId("report-table-recruit-progress")).toBeInTheDocument();
+    expect(screen.getByTestId("report-filter-from")).toHaveValue("");
+    expect(screen.getByTestId("report-filter-recruit")).toHaveValue("");
+  });
 });

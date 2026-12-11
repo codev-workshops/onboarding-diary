@@ -229,6 +229,8 @@ export function ReportsView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const searchKey = searchParams.toString();
+  const [syncedSearch, setSyncedSearch] = useState(searchKey);
   const [activeTab, setActiveTab] = useState<ReportTabId>(() => parseTab(searchParams.get("tab")));
   const [from, setFrom] = useState(() => searchParams.get("from") ?? "");
   const [to, setTo] = useState(() => searchParams.get("to") ?? "");
@@ -237,6 +239,16 @@ export function ReportsView() {
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  if (searchKey !== syncedSearch) {
+    setSyncedSearch(searchKey);
+    setActiveTab(parseTab(searchParams.get("tab")));
+    setFrom(searchParams.get("from") ?? "");
+    setTo(searchParams.get("to") ?? "");
+    setRecruitIdRaw(searchParams.get("recruitId") ?? "");
+    setExportStatus(null);
+    setExportError(null);
+  }
 
   const filters: ReportFilters = {
     ...(from ? { from } : {}),
