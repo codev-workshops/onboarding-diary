@@ -25,9 +25,16 @@ Rules for every human and AI contributor. Read before changing anything.
 - Load (`load/`): k6 scripts with checks and thresholds (p95 < 500 ms, < 1% errors).
 
 ## API rules
-- Every API endpoint requires login and a role check (`@PreAuthorize` with `RoleExpressions`). The only public endpoint is `GET /api/health` (plus `GET /actuator/health`).
+- Every API endpoint requires login and a role check (`@PreAuthorize` with `RoleExpressions`). The only public endpoints are
+  `GET /api/health`, `GET /actuator/health`, `POST /api/v1/auth/login`, `POST /api/v1/auth/signup`,
+  `POST /api/v1/auth/refresh`, `POST /api/v1/auth/password/forgot` and `POST /api/v1/auth/password/reset`.
+- Reuse the shared foundation: `com.codev.diary.common` (`AuditableEntity`, `PageResponse`, exceptions handled by
+  `GlobalExceptionHandler`), `com.codev.diary.security` (`@CurrentUser AuthenticatedUser`, `AccessScopeService`) and
+  `com.codev.diary.users` (`User`, `UserRepository`).
 - Update `docs/api-spec.md` and `docs/openapi.yaml` before changing API code; the backend contract test fails if they drift.
 
 ## Scope
-- The bootstrap contains only health/security scaffolding and a placeholder UI. Do not implement product features in bootstrap PRs.
+- Auth and the shared foundation (backend `common`/`security`/`users`, frontend auth context, guards, `src/components/ui`,
+  `AppShell`, modular MSW handlers in `src/mocks/handlers/`) are in place. Feature PRs add their own package/pages and
+  `src/mocks/handlers/<feature>.ts`; they do not re-implement shared pieces.
 - Preserve existing workflows (e.g. `.github/workflows/delete-stale-branches.yml`) unless intentionally replaced in a dedicated PR.

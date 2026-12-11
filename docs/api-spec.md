@@ -6,25 +6,42 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 
 ## Conventions
 - Base path: `/api`. JSON in and out.
-- Authentication: required for every endpoint except health. Login/token issuance is not built yet (next session); the
-  contract declares a bearer scheme as the planned mechanism.
-- Authorization: role check on every endpoint via `@PreAuthorize` (`RoleExpressions`). Roles: `RECRUIT`, `MANAGER`, `ADMIN`.
+- Authentication: `Authorization: Bearer <JWT>` (HS256 access token, `JWT_TTL_MINUTES`, default 60) issued by login,
+  signup and refresh. Refresh tokens are opaque random strings (stored as SHA-256 hashes, `REFRESH_TOKEN_TTL_DAYS`,
+  default 7) and are rotated on every refresh. Every authenticated request re-checks `users.active`; an inactive
+  user gets `401`.
+- Public endpoints (no token): `GET /api/health`, `GET /actuator/health`, `POST /api/v1/auth/login`,
+  `POST /api/v1/auth/signup`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/password/forgot`,
+  `POST /api/v1/auth/password/reset` (G13).
+- Authorization: role check on every other endpoint via `@PreAuthorize` (`RoleExpressions`). Roles: `RECRUIT`, `MANAGER`, `ADMIN`.
 - Errors: `application/problem+json` (RFC 9457) with `type`, `title`, `status`, `detail`, `instance`.
-  - `401 Unauthorized` — no or invalid credentials.
+  - `400 Bad Request` — validation failed; `errors: [{field, message}]` lists the fields.
+  - `401 Unauthorized` — no, invalid or expired credentials, or inactive account.
   - `403 Forbidden` — authenticated but wrong role.
+  - `404 Not Found` — not found or outside the caller's scope (G17).
+  - `409 Conflict` — duplicate data or invalid status transition.
+- Lists: `?page=0&size=20&sort=field,dir` (max size 100) → `{ items, page, size, totalElements }` (`PageResponse<T>`).
 
-## Current endpoints (bootstrap, implemented)
+## Current endpoints (implemented)
 
-| Method | Path              | Auth | Roles                    | Response                      |
-| ------ | ----------------- | ---- | ------------------------ | ----------------------------- |
-| GET    | `/api/health`     | No   | —                        | `200 {"status":"UP"}`         |
-| GET    | `/api/ping`       | Yes  | RECRUIT, MANAGER, ADMIN  | `200 {"status":"ok","user"}`  |
-| GET    | `/api/admin/ping` | Yes  | ADMIN                    | `200 {"status":"ok","user"}`  |
+| Method | Path | Auth | Roles | Request → response |
+| ------ | ---- | ---- | ----- | ------------------ |
+| GET | `/api/health` | No | — | `200 {"status":"UP"}` |
+| POST | `/api/v1/auth/login` | No | — | `{email, password}` → `200 AuthResponse`; `401` bad/inactive credentials |
+| POST | `/api/v1/auth/signup` | No | — | `{email, password, fullName}` → `201 AuthResponse` (active `RECRUIT`); `409` duplicate email; `400` password policy (G11) |
+| POST | `/api/v1/auth/refresh` | No | — | `{refreshToken}` → `200 AuthResponse` (old token revoked); `401` invalid/expired/revoked token or inactive user |
+| POST | `/api/v1/auth/logout` | Yes | RECRUIT, MANAGER, ADMIN | optional `{refreshToken}` → `204` (token revoked) |
+| GET | `/api/v1/auth/me` | Yes | RECRUIT, MANAGER, ADMIN | `200 UserProfile` |
+| PUT | `/api/v1/auth/me` | Yes | RECRUIT, MANAGER, ADMIN | `{fullName}` → `200 UserProfile` |
+| POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
+| POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
+| POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
 
-`/api/ping` and `/api/admin/ping` are placeholders that prove the role-check plumbing; they will be removed once real
-endpoints exist. `GET /actuator/health` is also public for infrastructure probes.
+`AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
+`UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
+the password hash. `GET /actuator/health` is also public for infrastructure probes.
 
-Interactive docs (requires login once auth exists): `http://localhost:8080/swagger-ui.html`.
+Interactive docs (requires a token): `http://localhost:8080/swagger-ui.html`.
 
 ## Planned endpoints — `/api/v1` (design, not implemented)
 
@@ -34,7 +51,7 @@ Design for the MVP features in [user-stories.md](./user-stories.md); defaults re
 
 - Base path `/api/v1`; JSON; errors `application/problem+json` (`400` validation with field errors, `401`, `403`,
   `404`, `409` conflict / invalid status transition).
-- Auth: `Authorization: Bearer <JWT>` (G12). **Public** rows are the only unauthenticated endpoints (G13).
+- Auth: `Authorization: Bearer <JWT>` (G12). Only the public endpoints listed under Conventions skip it (G13).
 - **Roles** is the `@PreAuthorize` check. **Scope** is the row-level rule applied in the service layer (G17):
   *own* = records the caller owns; *team* = own + records of recruits where `users.manager_id = caller`; *all* = no
   filter (private notes excepted). Out-of-scope IDs return `404`.
@@ -42,14 +59,7 @@ Design for the MVP features in [user-stories.md](./user-stories.md); defaults re
 
 ### Auth
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| POST | `/api/v1/auth/login` | Public | Body `{email, password}` → `{accessToken, expiresIn, user}`; `401` on bad/inactive credentials |
-| POST | `/api/v1/auth/logout` | ADMIN, MANAGER, RECRUIT | `204`; client discards token (stateless) |
-| GET | `/api/v1/auth/me` | ADMIN, MANAGER, RECRUIT | Current user profile incl. `mustChangePassword`, manager |
-| POST | `/api/v1/auth/password/change` | ADMIN, MANAGER, RECRUIT | `{currentPassword, newPassword}` → `204` (G11) |
-| POST | `/api/v1/auth/password/forgot` | Public | `{email}` → always `202` (G10) |
-| POST | `/api/v1/auth/password/reset` | Public | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Users
 

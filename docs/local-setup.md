@@ -34,9 +34,9 @@ cd backend
 ```
 
 Expected:
-- `./mvnw test` → `Tests run: 17, Failures: 0, Errors: 0`, `All coverage checks have been met.`, `BUILD SUCCESS`.
+- `./mvnw test` → `Tests run: 58, Failures: 0, Errors: 0`, `All coverage checks have been met.`, `BUILD SUCCESS`.
 - `./mvnw package` → `BUILD SUCCESS`; coverage report at `backend/target/site/jacoco/index.html`.
-- `spring-boot:run` logs `Successfully applied 1 migration to schema "PUBLIC", now at version v1` (Flyway on H2) and
+- `spring-boot:run` logs `Successfully applied 2 migrations to schema "PUBLIC", now at version v2` (Flyway on H2) and
   `Tomcat started on port 8080`.
 
 Verify (in another terminal):
@@ -46,11 +46,33 @@ curl -i http://localhost:8080/api/health
 # HTTP/1.1 200
 # {"status":"UP"}
 
-curl -i http://localhost:8080/api/ping
+curl -i http://localhost:8080/api/v1/auth/me
 # HTTP/1.1 401
 # Content-Type: application/problem+json
-# {"detail":"Authentication is required.","instance":"/api/ping","status":401,"title":"Unauthorized"}
+# {"detail":"Authentication is required.","instance":"/api/v1/auth/me","status":401,"title":"Unauthorized"}
+
+curl -s -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"recruit@onboarding.local","password":"<dev password>"}'
+# {"accessToken":"eyJ…","refreshToken":"…","tokenType":"Bearer","expiresIn":3600,"user":{"role":"RECRUIT",…}}
 ```
+
+### Dev accounts
+
+`V2__users_and_auth.sql` seeds three active accounts (BCrypt hashes only). They exist for local development and tests
+only — never deploy the seed data to a shared environment without changing these passwords.
+
+| Email | Role | Notes |
+| ----- | ---- | ----- |
+| `admin@onboarding.local` | `ADMIN` | Sees everything |
+| `manager@onboarding.local` | `MANAGER` | Manager of the recruit below |
+| `recruit@onboarding.local` | `RECRUIT` | Assigned to the manager |
+
+The dev password for all three is `Password` followed by `123` (no space). Anyone can also self-register a `RECRUIT`
+at `/signup`. Forgot-password links are written to the backend log (`Password reset link for user …`) instead of being
+emailed.
+
+Auth settings (`.env.example`): `JWT_SECRET` (≥ 32 bytes; the default is a local-only placeholder), `JWT_TTL_MINUTES`
+(60), `REFRESH_TOKEN_TTL_DAYS` (7), `RESET_TOKEN_TTL_MINUTES` (30).
 
 ## 2. Frontend (port 3000)
 
@@ -65,8 +87,8 @@ npm run build          # ✓ Compiled successfully … Route (app) ┌ ○ /
 npm run dev            # http://localhost:3000
 ```
 
-Open http://localhost:3000 → header "Onboarding Diary", heading "Welcome to Onboarding Diary" and an **API status** card
-showing `UP` (requests to `/api/*` are rewritten to `BACKEND_URL`, default `http://localhost:8080`). The rewrite is
+Open http://localhost:3000 → redirected to `/login`. Sign in with a [dev account](#dev-accounts) → `/dashboard` with the
+role-aware navigation and an **API status** card showing `UP` (requests to `/api/*` are rewritten to `BACKEND_URL`, default `http://localhost:8080`). The rewrite is
 fixed when `npm run build` (or `npm run dev`) starts, so rebuild after changing `BACKEND_URL`; setting it only for
 `npm run start` has no effect.
 
@@ -75,6 +97,8 @@ Without a backend, run against MSW mocks instead:
 ```bash
 NEXT_PUBLIC_API_MOCKING=enabled npm run dev
 ```
+
+The mocks accept the same dev accounts and password (handlers in `src/mocks/handlers/<feature>.ts`).
 
 After changing `docs/openapi.yaml`, regenerate the typed client: `npm run generate:api`.
 
@@ -90,7 +114,7 @@ npm run test:smoke -- --project=chromium
 Playwright reuses a backend/frontend that is already running on 8080/3000; otherwise it starts both itself
 (backend via `./mvnw spring-boot:run`, frontend via `npm run build && npm run start`).
 
-Expected: `4 passed` (TC-SMOKE-001 … TC-SMOKE-004). HTML report: `npx playwright show-report`.
+Expected: `6 passed` (TC-SMOKE-001 … TC-SMOKE-006). HTML report: `npx playwright show-report`.
 
 ## 4. Load scripts (k6, optional)
 

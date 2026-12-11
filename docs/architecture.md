@@ -49,6 +49,7 @@ The frontend calls the API only through the typed `openapi-fetch` client generat
 erDiagram
     users ||--o{ users : "manages (manager_id)"
     users ||--o{ password_reset_tokens : has
+    users ||--o{ refresh_tokens : has
     users ||--o{ tasks : "owns (recruit_id)"
     users ||--o{ tasks : "creates (created_by)"
     users ||--o{ issues : "reports (reporter_id)"
@@ -79,6 +80,14 @@ erDiagram
         CHAR token_hash UK
         TIMESTAMP expires_at
         TIMESTAMP used_at
+        TIMESTAMP created_at
+    }
+    refresh_tokens {
+        BIGINT id PK
+        BIGINT user_id FK
+        CHAR token_hash UK
+        TIMESTAMP expires_at
+        TIMESTAMP revoked_at
         TIMESTAMP created_at
     }
     tasks {
@@ -158,7 +167,8 @@ sequenceDiagram
         FE-->>U: Show error
     else valid
         BE->>BE: BCrypt match, sign JWT (sub=userId, role, exp=60 min)
-        BE-->>FE: 200 {accessToken, expiresIn, user}
+        BE->>DB: INSERT refresh_tokens (SHA-256 hash)
+        BE-->>FE: 200 {accessToken, refreshToken, expiresIn, user}
         FE->>FE: Keep token in memory/sessionStorage
         alt user.mustChangePassword
             FE-->>U: Redirect to change-password
@@ -173,7 +183,14 @@ sequenceDiagram
     SEC->>DB: Check users.active
     alt token invalid/expired or user inactive
         SEC-->>FE: 401 problem+json
-        FE-->>U: Clear token, redirect /login?expired=1
+        FE->>BE: POST /api/v1/auth/refresh {refreshToken} (once)
+        alt refresh ok
+            BE-->>FE: 200 new tokens (old refresh token revoked)
+            FE->>BE: Retry original request
+        else refresh rejected
+            BE-->>FE: 401 problem+json
+            FE-->>U: Clear tokens, redirect /login?expired=1
+        end
     else role not allowed by @PreAuthorize
         SEC-->>FE: 403 problem+json
     else allowed
@@ -232,5 +249,5 @@ sequenceDiagram
 | Errors | `ProblemDetail` (`application/problem+json`) everywhere, incl. 401/403 from `ProblemDetailSecurityHandler`; validation errors list fields. |
 | Validation | Bean Validation on request records; Zod schemas mirror them in forms. |
 | Contract | `openapi.yaml` first → generated TS types; `OpenApiContractTest` blocks drift. |
-| Config | Env vars with safe defaults (`.env.example`); new: `JWT_SECRET`, `JWT_TTL_MINUTES`, `RESET_TOKEN_TTL_MINUTES`. |
+| Config | Env vars with safe defaults (`.env.example`); new: `JWT_SECRET`, `JWT_TTL_MINUTES`, `REFRESH_TOKEN_TTL_DAYS`, `RESET_TOKEN_TTL_MINUTES`. |
 | Observability | `/actuator/health`; structured request logs without passwords or raw tokens. |

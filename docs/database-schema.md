@@ -15,6 +15,7 @@ rows are mutable). JPA entities are never returned from the API (DTO records onl
 | ------------ | ---------- | --------- | ----- |
 | `users.manager_id` | `users.id` | RESTRICT | Recruit → manager (G2). |
 | `password_reset_tokens.user_id` | `users.id` | CASCADE | |
+| `refresh_tokens.user_id` | `users.id` | CASCADE | |
 | `tasks.recruit_id` | `users.id` | RESTRICT | Task owner (a recruit). |
 | `tasks.created_by` | `users.id` | RESTRICT | Recruit, their manager, or admin (G15). |
 | `issues.reporter_id` | `users.id` | RESTRICT | Recruit who raised it. |
@@ -59,6 +60,18 @@ Indexes: `ux_users_email`, `ix_users_manager_id`, `ix_users_role`.
 | `created_at` | TIMESTAMP | NOT NULL, default now |
 
 Indexes: `ux_prt_token_hash`, `ix_prt_user_id`.
+
+### `refresh_tokens`
+| Column | Type | Constraints / notes |
+| ------ | ---- | ------------------- |
+| `id` | BIGINT | PK, identity |
+| `user_id` | BIGINT | NOT NULL, FK → `users.id` ON DELETE CASCADE |
+| `token_hash` | CHAR(64) | NOT NULL, UNIQUE — SHA-256 hex of the raw token; raw token never stored (G12) |
+| `expires_at` | TIMESTAMP | NOT NULL — `created_at + REFRESH_TOKEN_TTL_DAYS` |
+| `revoked_at` | TIMESTAMP | NULL — set on rotation or logout; revoked or expired tokens are rejected |
+| `created_at` | TIMESTAMP | NOT NULL, default now |
+
+Indexes: `ux_rt_token_hash`, `ix_rt_user_id`.
 
 ### `tasks`
 | Column | Type | Constraints / notes |
@@ -139,7 +152,7 @@ Indexes: `ix_notes_author_date (author_id, entry_date)`.
 
 | Version | Script | Creates |
 | ------- | ------ | ------- |
-| 2 | `V2__users_and_auth.sql` | `users`, `password_reset_tokens`, seed admin (password hash only, `must_change_password=TRUE`) |
+| 2 | `V2__users_and_auth.sql` | `users`, `password_reset_tokens`, `refresh_tokens`; seed dev/test accounts admin, manager, recruit (BCrypt hashes only, see [local-setup.md](./local-setup.md#dev-accounts)) |
 | 3 | `V3__tasks.sql` | `tasks` |
 | 4 | `V4__issues.sql` | `issues`, `issue_comments` |
 | 5 | `V5__feedback.sql` | `feedback` |
