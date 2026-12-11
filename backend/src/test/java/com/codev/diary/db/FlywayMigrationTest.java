@@ -22,7 +22,7 @@ class FlywayMigrationTest {
     void migrationsAreAppliedToH2() {
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("2");
+        assertThat(current.getVersion().getVersion()).isEqualTo("2.1");
         assertThat(current.getState().isApplied()).isTrue();
 
         String databaseProduct = jdbcTemplate.execute(

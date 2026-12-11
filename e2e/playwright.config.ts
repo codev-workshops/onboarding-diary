@@ -25,7 +25,7 @@ export default defineConfig({
   // Starts both servers unless already running locally; CI overrides the commands to reuse built artifacts.
   webServer: [
     {
-      command: process.env.E2E_BACKEND_CMD ?? "../backend/mvnw -f ../backend/pom.xml -q spring-boot:run",
+      command: process.env.E2E_BACKEND_CMD ?? "../backend/mvnw -f ../backend/pom.xml -q spring-boot:run -Dspring-boot.run.profiles=dev",
       url: `${BACKEND_URL}/api/health`,
       reuseExistingServer: !isCI,
       timeout: 180_000,

@@ -1,4 +1,4 @@
-/** Seeded dev accounts from V2__users_and_auth.sql (see docs/local-setup.md). */
+/** Seeded dev accounts from db/dev/V2_1__dev_seed_accounts.sql (dev profile) (see docs/local-setup.md). */
 export const DEV_PASSWORD = process.env.E2E_PASSWORD ?? ["Password", "123"].join("");
 
 export const ACCOUNTS = {

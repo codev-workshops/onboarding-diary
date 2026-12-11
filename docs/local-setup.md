@@ -30,13 +30,13 @@ nvm use            # picks Node 26 from .nvmrc
 cd backend
 ./mvnw test        # unit + integration + contract tests and the 80% coverage gate
 ./mvnw package     # builds target/onboarding-diary-backend-0.0.1-SNAPSHOT.jar
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 Expected:
 - `./mvnw test` → `Tests run: 58, Failures: 0, Errors: 0`, `All coverage checks have been met.`, `BUILD SUCCESS`.
 - `./mvnw package` → `BUILD SUCCESS`; coverage report at `backend/target/site/jacoco/index.html`.
-- `spring-boot:run` logs `Successfully applied 2 migrations to schema "PUBLIC", now at version v2` (Flyway on H2) and
+- `spring-boot:run` logs `Successfully applied 3 migrations to schema "PUBLIC", now at version v2.1` (Flyway on H2) and
   `Tomcat started on port 8080`.
 
 Verify (in another terminal):
@@ -58,8 +58,9 @@ curl -s -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: applic
 
 ### Dev accounts
 
-`V2__users_and_auth.sql` seeds three active accounts (BCrypt hashes only). They exist for local development and tests
-only — never deploy the seed data to a shared environment without changing these passwords.
+The `dev` profile (used above, by tests and by CI) applies `db/dev/V2_1__dev_seed_accounts.sql`, which seeds three active
+accounts (BCrypt hashes only). Without the profile no accounts are seeded, `JWT_SECRET` is required, and reset links are
+never logged. Never enable `dev` in a shared environment.
 
 | Email | Role | Notes |
 | ----- | ---- | ----- |
@@ -68,10 +69,10 @@ only — never deploy the seed data to a shared environment without changing the
 | `recruit@onboarding.local` | `RECRUIT` | Assigned to the manager |
 
 The dev password for all three is `Password` followed by `123` (no space). Anyone can also self-register a `RECRUIT`
-at `/signup`. Forgot-password links are written to the backend log (`Password reset link for user …`) instead of being
-emailed.
+at `/signup`. With the `dev` profile, forgot-password links are written to the backend log (`Password reset link for user …`)
+instead of being emailed.
 
-Auth settings (`.env.example`): `JWT_SECRET` (≥ 32 bytes; the default is a local-only placeholder), `JWT_TTL_MINUTES`
+Auth settings (`.env.example`): `JWT_SECRET` (≥ 32 bytes; required outside the `dev` profile, which has a local-only placeholder), `JWT_TTL_MINUTES`
 (60), `REFRESH_TOKEN_TTL_DAYS` (7), `RESET_TOKEN_TTL_MINUTES` (30).
 
 ## 2. Frontend (port 3000)
@@ -112,7 +113,7 @@ npm run test:smoke -- --project=chromium
 ```
 
 Playwright reuses a backend/frontend that is already running on 8080/3000; otherwise it starts both itself
-(backend via `./mvnw spring-boot:run`, frontend via `npm run build && npm run start`).
+(backend via `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`, frontend via `npm run build && npm run start`).
 
 Expected: `6 passed` (TC-SMOKE-001 … TC-SMOKE-006). HTML report: `npx playwright show-report`.
 

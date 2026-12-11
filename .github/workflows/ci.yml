@@ -102,7 +102,7 @@ jobs:
       - name: Run Playwright smoke (starts backend + frontend)
         working-directory: e2e
         env:
-          E2E_BACKEND_CMD: java -jar ../backend/target/onboarding-diary-backend-0.0.1-SNAPSHOT.jar
+          E2E_BACKEND_CMD: java -jar ../backend/target/onboarding-diary-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
           E2E_FRONTEND_CMD: npm --prefix ../frontend run start
         run: npx playwright test --project=chromium --grep @smoke
       - name: Upload Playwright report

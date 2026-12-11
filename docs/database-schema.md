@@ -152,7 +152,8 @@ Indexes: `ix_notes_author_date (author_id, entry_date)`.
 
 | Version | Script | Creates |
 | ------- | ------ | ------- |
-| 2 | `V2__users_and_auth.sql` | `users`, `password_reset_tokens`, `refresh_tokens`; seed dev/test accounts admin, manager, recruit (BCrypt hashes only, see [local-setup.md](./local-setup.md#dev-accounts)) |
+| 2 | `V2__users_and_auth.sql` | `users`, `password_reset_tokens`, `refresh_tokens` |
+| 2.1 | `db/dev/V2_1__dev_seed_accounts.sql` | `dev` profile only: seed dev/test accounts admin, manager, recruit (BCrypt hashes only, see [local-setup.md](./local-setup.md#dev-accounts)) |
 | 3 | `V3__tasks.sql` | `tasks` |
 | 4 | `V4__issues.sql` | `issues`, `issue_comments` |
 | 5 | `V5__feedback.sql` | `feedback` |
