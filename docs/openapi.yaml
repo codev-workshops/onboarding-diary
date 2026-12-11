@@ -1,0 +1,680 @@
+openapi: 3.1.0
+info:
+  title: Onboarding Diary API
+  version: 0.2.0
+  description: |
+    Machine-readable API contract. Update this file (and docs/api-spec.md) before changing API code.
+    Public endpoints: `GET /api/health`, `POST /api/v1/auth/login`, `POST /api/v1/auth/signup`,
+    `POST /api/v1/auth/refresh`, `POST /api/v1/auth/password/forgot` and `POST /api/v1/auth/password/reset`.
+    Every other endpoint requires a Bearer access token and a role check. Errors use application/problem+json.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Service health check
+      description: "Public. Roles: none required."
+      security: []
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in with email and password
+      description: "Public. Inactive accounts and wrong credentials get the same 401."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Tokens and the caller's profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/signup:
+    post:
+      operationId: signup
+      tags: [auth]
+      summary: Self-signup as a recruit
+      description: "Public. Creates an active RECRUIT (mustChangePassword=false) and logs them in."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupRequest"
+      responses:
+        "201":
+          description: Account created; tokens and profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshToken
+      tags: [auth]
+      summary: Exchange a refresh token for new tokens
+      description: "Public. Rotates the refresh token: the one sent is revoked."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New access and refresh tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Log out
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Revokes the refresh token when sent; the client discards both tokens."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+      responses:
+        "204":
+          description: Logged out
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [auth]
+      summary: Current user profile
+      description: "Roles: RECRUIT, MANAGER, ADMIN."
+      responses:
+        "200":
+          description: The caller's profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      operationId: updateCurrentUser
+      tags: [auth]
+      summary: Update own profile
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Only `fullName` can be changed."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/auth/password/change:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      summary: Change own password
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Requires the current password; clears mustChangePassword."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password changed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      summary: Request a password reset link
+      description: "Public. Always 202, whether or not the email exists. The link is delivered by ResetTokenSender."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "202":
+          description: Request accepted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/v1/auth/password/reset:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      summary: Set a new password with a reset token
+      description: "Public. Tokens are single use and expire after RESET_TOKEN_TTL_MINUTES."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "204":
+          description: Password reset
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/v1/notes:
+    get:
+      operationId: listNotes
+      tags: [notes]
+      summary: List visible diary notes
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Returns the caller's own notes (private and shared);
+        MANAGER also sees shared (isPrivate=false) notes authored by their assigned recruits.
+        Private notes of other users are never returned, including to ADMIN and MANAGER (G9).
+      parameters:
+        - name: authorId
+          in: query
+          required: false
+          description: Filter by note author id (intersected with caller visibility scope).
+          schema:
+            type: integer
+            format: int64
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound for entryDate (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Inclusive upper bound for entryDate (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search term matched against title and body.
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          description: 0-based page index.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Page size (max 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          description: Sort criteria in the format `property(,asc|desc)` (default `entryDate,desc`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paged list of visible notes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotePageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createNote
+      tags: [notes]
+      summary: Create a diary note
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Defaults entryDate to today and isPrivate to true (G9)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNoteRequest"
+      responses:
+        "201":
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteDto"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/notes/{id}:
+    get:
+      operationId: getNote
+      tags: [notes]
+      summary: Get a single diary note
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Accessible by the author, or by the author's MANAGER
+        when isPrivate is false. Private notes of other users and out-of-scope notes return 404 (G9, G17).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The requested note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteDto"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateNote
+      tags: [notes]
+      summary: Update a diary note
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNoteRequest"
+      responses:
+        "200":
+          description: Updated note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteDto"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteNote
+      tags: [notes]
+      summary: Delete a diary note
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Note deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HS256 access token from login, signup or refresh.
+  responses:
+    BadRequest:
+      description: Validation failed or the request is invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Unauthorized:
+      description: Missing, invalid or expired credentials, or an inactive account
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Forbidden:
+      description: Authenticated but missing the required role
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    NotFound:
+      description: Not found or outside the caller's scope
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Conflict:
+      description: Conflicts with existing data or an invalid state transition
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: [UP]
+    Role:
+      type: string
+      enum: [ADMIN, MANAGER, RECRUIT]
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 72
+    SignupRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+    UpdateProfileRequest:
+      type: object
+      required: [fullName]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 72
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit.
+    UserProfile:
+      type: object
+      required: [id, email, fullName, role, active, mustChangePassword]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        managerId:
+          type: [integer, "null"]
+          format: int64
+        managerName:
+          type: [string, "null"]
+        startDate:
+          type: [string, "null"]
+          format: date
+        active:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+    AuthResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          examples: [Bearer]
+        expiresIn:
+          type: integer
+          format: int64
+          description: Access token lifetime in seconds.
+        user:
+          $ref: "#/components/schemas/UserProfile"
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: array
+          description: Field validation errors (400 only).
+          items:
+            $ref: "#/components/schemas/FieldError"
+    PageMeta:
+      type: object
+      description: Paging fields of every list response (`PageResponse<T>` = `items` plus these).
+      required: [page, size, totalElements]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+    CreateNoteRequest:
+      type: object
+      required: [title, body]
+      properties:
+        entryDate:
+          type: string
+          format: date
+          description: Local date for the diary entry; defaults to today when omitted.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        isPrivate:
+          type: boolean
+          default: true
+          description: Defaults to true when omitted (G9).
+    UpdateNoteRequest:
+      type: object
+      required: [title, body]
+      properties:
+        entryDate:
+          type: string
+          format: date
+          description: Local date for the diary entry; keeps existing value when omitted.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        isPrivate:
+          type: boolean
+          description: Keeps existing visibility when omitted.
+    NoteDto:
+      type: object
+      required: [id, authorId, authorName, entryDate, title, body, isPrivate, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        authorId:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        entryDate:
+          type: string
+          format: date
+        title:
+          type: string
+        body:
+          type: string
+        isPrivate:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NotePageResponse:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/NoteDto"
+security:
+  - bearerAuth: []
