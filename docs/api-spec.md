@@ -36,6 +36,16 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 | POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
 | POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
 | POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+| GET | `/api/v1/issues` | Yes | ADMIN, MANAGER, RECRUIT | `?status=&priority=&reporterId=&page=&size=&sort=` → `200 PageResponse<IssueDto>` (own / team / all) |
+| POST | `/api/v1/issues` | Yes | RECRUIT | `{title, description, priority?, taskId?}` → `201 IssueDto`; `assigneeId` = caller's manager |
+| GET | `/api/v1/issues/{id}` | Yes | ADMIN, MANAGER, RECRUIT | `200 IssueDto`; participants only (G7); out-of-scope → `404` |
+| PUT | `/api/v1/issues/{id}` | Yes | ADMIN, RECRUIT | `{title, description, priority?, taskId?}` → `200 IssueDto`; RECRUIT only if reporter while `OPEN` (`409` otherwise); ADMIN any |
+| PATCH | `/api/v1/issues/{id}/status` | Yes | ADMIN, MANAGER, RECRUIT | `{status}` → `200 IssueDto`; G6 transitions (`409` invalid); RECRUIT own `RESOLVED`→`CLOSED`/`OPEN` only (`403` otherwise); entering `RESOLVED` sets `resolvedAt` |
+| DELETE | `/api/v1/issues/{id}` | Yes | ADMIN | `204`; `404` if not found |
+| GET | `/api/v1/issues/{id}/comments` | Yes | ADMIN, MANAGER, RECRUIT | `?page=&size=&sort=` → `200 PageResponse<IssueCommentDto>`; participants only, oldest first |
+| POST | `/api/v1/issues/{id}/comments` | Yes | ADMIN, MANAGER, RECRUIT | `{body}` → `201 IssueCommentDto`; participants only |
+| PUT | `/api/v1/issues/{id}/comments/{commentId}` | Yes | ADMIN, MANAGER, RECRUIT | `{body}` → `200 IssueCommentDto`; comment author only (`403` otherwise) |
+| DELETE | `/api/v1/issues/{id}/comments/{commentId}` | Yes | ADMIN, MANAGER, RECRUIT | `204`; comment author or ADMIN only (`403` otherwise) |
 
 `AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
 `UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
@@ -86,18 +96,7 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Issues and comments
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/issues` | ADMIN, MANAGER, RECRUIT | own / team / all. Filters `status`, `priority`, `reporterId` |
-| POST | `/api/v1/issues` | RECRUIT | `{title, description, priority, taskId?}`; assignee = caller's manager |
-| GET | `/api/v1/issues/{id}` | ADMIN, MANAGER, RECRUIT | Participants (G7) |
-| PUT | `/api/v1/issues/{id}` | ADMIN, RECRUIT | RECRUIT: reporter while `OPEN`; ADMIN any |
-| PATCH | `/api/v1/issues/{id}/status` | ADMIN, MANAGER, RECRUIT | `{status}`; MANAGER team / ADMIN any transition; RECRUIT own `RESOLVED`→`CLOSED`/`OPEN` (G6) |
-| DELETE | `/api/v1/issues/{id}` | ADMIN | `204` |
-| GET | `/api/v1/issues/{id}/comments` | ADMIN, MANAGER, RECRUIT | Participants; oldest first |
-| POST | `/api/v1/issues/{id}/comments` | ADMIN, MANAGER, RECRUIT | Participants; `{body}` → `201` |
-| PUT | `/api/v1/issues/{id}/comments/{commentId}` | ADMIN, MANAGER, RECRUIT | Comment author only |
-| DELETE | `/api/v1/issues/{id}/comments/{commentId}` | ADMIN, MANAGER, RECRUIT | Author, or any ADMIN → `204` |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Feedback
 
