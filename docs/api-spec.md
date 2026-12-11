@@ -36,6 +36,10 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 | POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
 | POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
 | POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+| GET | `/api/v1/feedback` | Yes | RECRUIT, MANAGER, ADMIN | Filters `direction`, `recipientId`, `authorId` → `200 PageResponse<FeedbackDto>` (given/received by caller; MANAGER also team; ADMIN all) |
+| POST | `/api/v1/feedback` | Yes | MANAGER, RECRUIT | `{recipientId, body, rating?}` → `201 FeedbackDto`; direction derived by server (G8); self-feedback `400`, out-of-scope recipient `404` |
+| GET | `/api/v1/feedback/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `200 FeedbackDto` (author, recipient, recipient's manager, or ADMIN; out-of-scope `404`) |
+| DELETE | `/api/v1/feedback/{id}` | Yes | ADMIN | Moderation delete → `204` (feedback is immutable: no PUT/PATCH) |
 
 `AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
 `UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
@@ -101,12 +105,7 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Feedback
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/feedback` | ADMIN, MANAGER, RECRUIT | Given or received by caller (MANAGER also team); ADMIN all. Filters `direction`, `recipientId`, `authorId` |
-| POST | `/api/v1/feedback` | MANAGER, RECRUIT | `{recipientId, body, rating?}`; MANAGER → team recruit, RECRUIT → own manager; direction set by server (G8) |
-| GET | `/api/v1/feedback/{id}` | ADMIN, MANAGER, RECRUIT | Author, recipient, recipient's manager, ADMIN |
-| DELETE | `/api/v1/feedback/{id}` | ADMIN | Moderation only; feedback is immutable → `204` |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Notes
 

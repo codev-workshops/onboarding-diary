@@ -1,2 +1,2 @@
-/** Placeholder for the feedback feature (entity, repository, service, controller, DTOs). Not implemented yet. */
+/** Feedback feature: immutable manager-recruit feedback entries, queries, and moderation delete. */
 package com.codev.diary.feedback;
