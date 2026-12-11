@@ -304,27 +304,21 @@ class SearchControllerTest {
         long recruitId = userIdByEmail(RECRUIT);
         LocalDateTime ts = LocalDateTime.of(2026, 5, 16, 12, 0);
 
-        jdbcTemplate.execute("ALTER TABLE feedback ADD COLUMN is_anonymous BOOLEAN DEFAULT FALSE NOT NULL");
-        try {
-            long anonFb = insertFeedback(recruitId, managerId, "RECRUIT_TO_MANAGER", 2, "Stealth anonymous concern", ts);
-            jdbcTemplate.update("UPDATE feedback SET is_anonymous = TRUE WHERE id = ?", anonFb);
-            long normalFb = insertFeedback(recruitId, managerId, "RECRUIT_TO_MANAGER", 5, "Stealth public praise", ts);
+        long anonFb = insertFeedback(recruitId, managerId, "RECRUIT_TO_MANAGER", 2, "Stealth anonymous concern", ts);
+        jdbcTemplate.update("UPDATE feedback SET is_anonymous = TRUE WHERE id = ?", anonFb);
+        long normalFb = insertFeedback(recruitId, managerId, "RECRUIT_TO_MANAGER", 5, "Stealth public praise", ts);
 
-            // Recruit (author) can see both own anonymous and non-anonymous feedback
-            JsonNode recruitRes = performSearch(recruitToken, "stealth");
-            assertThat(groupIds(recruitRes, "FEEDBACK")).containsExactlyInAnyOrder(anonFb, normalFb);
+        // Recruit (author) can see both own anonymous and non-anonymous feedback
+        JsonNode recruitRes = performSearch(recruitToken, "stealth");
+        assertThat(groupIds(recruitRes, "FEEDBACK")).containsExactlyInAnyOrder(anonFb, normalFb);
 
-            // Manager (recipient, non-author) must NOT see anonymous feedback
-            JsonNode managerRes = performSearch(managerToken, "stealth");
-            assertThat(groupIds(managerRes, "FEEDBACK")).containsExactly(normalFb);
+        // Manager (recipient, non-author) must NOT see anonymous feedback
+        JsonNode managerRes = performSearch(managerToken, "stealth");
+        assertThat(groupIds(managerRes, "FEEDBACK")).containsExactly(normalFb);
 
-            // Admin must NOT see anonymous feedback
-            JsonNode adminRes = performSearch(adminToken, "stealth");
-            assertThat(groupIds(adminRes, "FEEDBACK")).containsExactly(normalFb);
-        } finally {
-            jdbcTemplate.update("DELETE FROM feedback");
-            jdbcTemplate.execute("ALTER TABLE feedback DROP COLUMN is_anonymous");
-        }
+        // Admin must NOT see anonymous feedback
+        JsonNode adminRes = performSearch(adminToken, "stealth");
+        assertThat(groupIds(adminRes, "FEEDBACK")).containsExactly(normalFb);
     }
 
     private JsonNode performSearch(String token, String q) throws Exception {
