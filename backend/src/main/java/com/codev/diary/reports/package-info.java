@@ -1,2 +1,2 @@
-/** Placeholder for the reports feature (entity, repository, service, controller, DTOs). Not implemented yet. */
+/** Reports endpoints (recruit progress, tasks, issue aging, feedback) with JSON and CSV output. */
 package com.codev.diary.reports;
