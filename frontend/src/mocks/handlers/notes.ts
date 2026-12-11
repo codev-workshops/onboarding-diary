@@ -88,7 +88,11 @@ export function resetNotesMocks(initial?: Note[]) {
 function getCaller(request: Request): MockAccount | undefined {
   const match = /^Bearer mock-access-(\d+)$/.exec(request.headers.get("Authorization") ?? "");
   if (!match) return undefined;
-  return MOCK_ACCOUNTS.find((account) => account.id === Number(match[1]));
+  const userId = Number(match[1]);
+  const seeded = MOCK_ACCOUNTS.find((account) => account.id === userId);
+  if (seeded) return seeded;
+  // Support recruits created via mock signup (id > seeded users) in auth.ts.
+  return { id: userId, fullName: `Recruit #${userId}`, role: "RECRUIT", managerId: null };
 }
 
 /** G9 visibility: own notes always; managers also see shared notes of their recruits; private notes never leak. */

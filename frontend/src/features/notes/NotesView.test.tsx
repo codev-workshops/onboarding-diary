@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
+import { session } from "@/lib/auth/session";
+import { mockAccessToken } from "@/mocks/handlers/auth";
 import { resetNotesMocks } from "@/mocks/handlers/notes";
 import { server } from "@/mocks/server";
 import { routerMock, setLocation } from "@/test/navigation";
@@ -273,6 +275,39 @@ describe("NotesView", () => {
     expect(within(table).getByTestId("note-row-5")).toBeInTheDocument();
     expect(within(table).queryByTestId("note-row-2")).not.toBeInTheDocument();
     expect(within(table).queryByTestId("note-row-4")).not.toBeInTheDocument();
+  });
+
+  it("allows a newly signed-up recruit to load and create notes", async () => {
+    server.use(
+      http.get("*/api/v1/auth/me", () =>
+        HttpResponse.json({
+          id: 4,
+          email: "new.recruit@onboarding.local",
+          fullName: "New Recruit",
+          role: "RECRUIT",
+          managerId: null,
+          managerName: null,
+          startDate: null,
+          active: true,
+          mustChangePassword: false,
+        }),
+      ),
+    );
+    session.save({ accessToken: mockAccessToken(4), refreshToken: "test-refresh-new" });
+    const user = userEvent.setup();
+    setLocation("/notes");
+    renderWithProviders(<NotesView />);
+
+    expect(await screen.findByTestId("notes-empty")).toHaveTextContent("No diary notes yet");
+
+    await user.click(screen.getByTestId("notes-empty-create"));
+    const modal = await screen.findByTestId("note-form-modal");
+    await user.type(within(modal).getByTestId("note-title-input"), "First signup note");
+    await user.type(within(modal).getByTestId("note-body-input"), "Works immediately after signup.");
+    await user.click(within(modal).getByTestId("note-form-submit"));
+
+    expect(await screen.findByTestId("notes-feedback")).toHaveTextContent("Note created.");
+    expect(await screen.findByTestId("note-row-6")).toHaveTextContent("First signup note");
   });
 
   it("renders error state with retry and empty state when no notes exist", async () => {
