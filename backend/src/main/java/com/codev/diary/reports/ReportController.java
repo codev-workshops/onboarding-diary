@@ -113,9 +113,12 @@ public class ReportController {
         double csvQuality = -1.0;
         double jsonQuality = -1.0;
         for (MediaType mt : mediaTypes) {
-            if ("text".equalsIgnoreCase(mt.getType()) && "csv".equalsIgnoreCase(mt.getSubtype())) {
+            if (mt.isWildcardType()) {
+                continue;
+            }
+            if (mt.isCompatibleWith(TEXT_CSV)) {
                 csvQuality = Math.max(csvQuality, mt.getQualityValue());
-            } else if ("application".equalsIgnoreCase(mt.getType()) && "json".equalsIgnoreCase(mt.getSubtype())) {
+            } else if (mt.isCompatibleWith(MediaType.APPLICATION_JSON)) {
                 jsonQuality = Math.max(jsonQuality, mt.getQualityValue());
             }
         }

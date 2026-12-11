@@ -61,8 +61,11 @@ class CsvFormatterTest {
         assertThat(ReportController.wantsCsv("   ")).isFalse();
         assertThat(ReportController.wantsCsv("*/*")).isFalse();
         assertThat(ReportController.wantsCsv("application/json")).isFalse();
+        assertThat(ReportController.wantsCsv("application/*")).isFalse();
         assertThat(ReportController.wantsCsv("application/json, text/csv;q=0.5")).isFalse();
         assertThat(ReportController.wantsCsv("text/csv")).isTrue();
+        assertThat(ReportController.wantsCsv("text/*")).isTrue();
+        assertThat(ReportController.wantsCsv("text/*, application/json;q=0.5")).isTrue();
         assertThat(ReportController.wantsCsv("text/csv;charset=utf-8")).isTrue();
         assertThat(ReportController.wantsCsv("text/csv, application/json;q=0.5")).isTrue();
         assertThat(ReportController.wantsCsv("text/csv, */*;q=0.8")).isTrue();
