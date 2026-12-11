@@ -36,6 +36,12 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 | POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
 | POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
 | POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+| GET | `/api/v1/tasks` | Yes | RECRUIT, MANAGER, ADMIN | Filters `recruitId`, `status`, `category`, `dueBefore`, `overdue` → `200 PageResponse<TaskDto>` (own / team / all) |
+| POST | `/api/v1/tasks` | Yes | RECRUIT, MANAGER, ADMIN | `{recruitId?, title, description?, category, dueDate?}` → `201 TaskDto`; `404` out-of-scope recruitId (G15) |
+| GET | `/api/v1/tasks/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `200 TaskDto`; `404` not found or out-of-scope |
+| PUT | `/api/v1/tasks/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `{title, description?, category, dueDate?}` → `200 TaskDto`; RECRUIT only own-created (`403` otherwise); `404` out-of-scope |
+| PATCH | `/api/v1/tasks/{id}/status` | Yes | RECRUIT, MANAGER, ADMIN | `{status}` → `200 TaskDto`; G5 transitions enforced (`409` invalid); sets/clears `completedAt` |
+| DELETE | `/api/v1/tasks/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `204`; same ownership rule as PUT |
 
 `AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
 `UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
@@ -75,14 +81,7 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Tasks
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/tasks` | ADMIN, MANAGER, RECRUIT | own / team / all. Filters `recruitId`, `status`, `category`, `dueBefore`, `overdue` |
-| POST | `/api/v1/tasks` | ADMIN, MANAGER, RECRUIT | RECRUIT: `recruitId` = self; MANAGER: team recruit; ADMIN: any recruit (G15) |
-| GET | `/api/v1/tasks/{id}` | ADMIN, MANAGER, RECRUIT | own / team / all |
-| PUT | `/api/v1/tasks/{id}` | ADMIN, MANAGER, RECRUIT | RECRUIT only tasks they created; MANAGER team; ADMIN all |
-| PATCH | `/api/v1/tasks/{id}/status` | ADMIN, MANAGER, RECRUIT | `{status}`; transitions per G5, else `409`; sets/clears `completedAt` |
-| DELETE | `/api/v1/tasks/{id}` | ADMIN, MANAGER, RECRUIT | Same rule as PUT → `204` |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Issues and comments
 

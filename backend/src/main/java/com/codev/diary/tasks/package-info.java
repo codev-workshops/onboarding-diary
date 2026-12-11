@@ -1,2 +1,2 @@
-/** Placeholder for the tasks feature (entity, repository, service, controller, DTOs). Not implemented yet. */
+/** Onboarding tasks feature: entity, repository, specifications, service, controller and DTOs. */
 package com.codev.diary.tasks;
