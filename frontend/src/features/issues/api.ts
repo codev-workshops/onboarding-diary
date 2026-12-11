@@ -27,7 +27,7 @@ export type IssueComment = {
   issueId: number;
   authorId: number;
   authorName: string;
-  authorRole: UserProfile["role"];
+  authorRole?: UserProfile["role"];
   body: string;
   createdAt: string;
   updatedAt: string;
@@ -137,7 +137,7 @@ export interface IssuesPaths {
     get: {
       parameters: { path: { id: number } };
       responses: {
-        200: { content: { "application/json": IssueComment[] } };
+        200: { content: { "application/json": PageResponse<IssueComment> | IssueComment[] } };
         401: ProblemResponse;
         404: ProblemResponse;
       };
@@ -204,8 +204,9 @@ export const issuesApi = {
   remove(id: number) {
     return unwrap(issuesClient.DELETE("/api/v1/issues/{id}", { params: { path: { id } } }));
   },
-  listComments(id: number) {
-    return unwrap(issuesClient.GET("/api/v1/issues/{id}/comments", { params: { path: { id } } }));
+  async listComments(id: number): Promise<IssueComment[]> {
+    const data = await unwrap(issuesClient.GET("/api/v1/issues/{id}/comments", { params: { path: { id } } }));
+    return Array.isArray(data) ? data : data.items;
   },
   addComment(id: number, body: CommentPayload) {
     return unwrap(issuesClient.POST("/api/v1/issues/{id}/comments", { params: { path: { id } }, body }));

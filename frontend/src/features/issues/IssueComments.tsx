@@ -120,7 +120,7 @@ export function IssueComments({ issueId, user }: { issueId: number; user: UserPr
                       <span className="font-semibold" data-testid={`comment-author-${comment.id}`}>
                         {comment.authorName}
                       </span>
-                      <Badge tone="neutral">{ROLE_LABELS[comment.authorRole]}</Badge>
+                      {comment.authorRole ? <Badge tone="neutral">{ROLE_LABELS[comment.authorRole]}</Badge> : null}
                       <span className="text-muted text-xs">{formatTimestamp(comment.createdAt)}</span>
                       {comment.updatedAt !== comment.createdAt ? (
                         <span className="text-muted text-xs">(edited)</span>
