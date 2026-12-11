@@ -25,8 +25,8 @@ const DIRECTORY: MockDirectoryUser[] = [
   { id: 1, email: "admin@onboarding.local", fullName: "Ada Admin", role: "ADMIN", managerId: null },
   { id: 2, email: "manager@onboarding.local", fullName: "Morgan Manager", role: "MANAGER", managerId: null },
   { id: 3, email: "recruit@onboarding.local", fullName: "Riley Recruit", role: "RECRUIT", managerId: 2 },
-  { id: 4, email: "alex.newhire@onboarding.local", fullName: "Alex Newhire", role: "RECRUIT", managerId: 2 },
-  { id: 5, email: "casey.other@onboarding.local", fullName: "Casey Other", role: "RECRUIT", managerId: 99 },
+  { id: 104, email: "alex.newhire@onboarding.local", fullName: "Alex Newhire", role: "RECRUIT", managerId: 2 },
+  { id: 105, email: "casey.other@onboarding.local", fullName: "Casey Other", role: "RECRUIT", managerId: 99 },
 ];
 
 const ALLOWED_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
@@ -111,7 +111,7 @@ function seedTasks(): TaskResponse[] {
     },
     {
       id: 5,
-      recruitId: 4,
+      recruitId: 104,
       createdBy: 2,
       title: "Read architecture docs",
       description: "Review docs/architecture.md and docs/api-spec.md.",
@@ -124,7 +124,7 @@ function seedTasks(): TaskResponse[] {
     },
     {
       id: 6,
-      recruitId: 5,
+      recruitId: 105,
       createdBy: 1,
       title: "Ship starter project PR",
       description: "Deliver the first small feature PR.",
@@ -156,7 +156,16 @@ export function resetTaskMocks(customTasks?: TaskResponse[]) {
 function caller(request: Request): MockDirectoryUser | undefined {
   const match = /^Bearer mock-access-(\d+)$/.exec(request.headers.get("Authorization") ?? "");
   if (!match) return undefined;
-  return DIRECTORY.find((user) => user.id === Number(match[1]));
+  const id = Number(match[1]);
+  return (
+    DIRECTORY.find((user) => user.id === id) ?? {
+      id,
+      email: `recruit-${id}@onboarding.local`,
+      fullName: `Recruit #${id}`,
+      role: "RECRUIT",
+      managerId: null,
+    }
+  );
 }
 
 function inScopeRecruitIds(user: MockDirectoryUser): Set<number> | null {
@@ -261,7 +270,10 @@ export const tasksHandlers = [
       return problem(400, "Validation failed.", [{ field: "recruitId", message: "Recruit is required." }]);
     }
 
-    const recruit = DIRECTORY.find((u) => u.id === targetRecruitId && u.role === "RECRUIT");
+    const recruit =
+      user.role === "RECRUIT" && targetRecruitId === user.id
+        ? user
+        : DIRECTORY.find((u) => u.id === targetRecruitId && u.role === "RECRUIT");
     const scoped = inScopeRecruitIds(user);
     if (!recruit || (scoped !== null && !scoped.has(recruit.id))) {
       return problem(404, "Recruit not found.");
