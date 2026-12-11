@@ -135,3 +135,9 @@ All accept `from`, `to` (dates) and `recruitId`; JSON by default, CSV with `Acce
 | GET | `/api/v1/reports/tasks` | ADMIN, MANAGER | Task counts by category × status; team / all |
 | GET | `/api/v1/reports/issues` | ADMIN, MANAGER | Open issues by age bucket and priority; team / all |
 | GET | `/api/v1/reports/feedback` | ADMIN, MANAGER | Non-anonymous feedback count and average rating per recruit (JSON & CSV) plus k-anonymous `anonymousSummary` (JSON, suppressed when `recruitId` is set); team / all |
+
+### Search
+
+| Method | Path | Roles | Scope / notes |
+| ------ | ---- | ----- | ------------- |
+| GET | `/api/v1/search` | ADMIN, MANAGER, RECRUIT | Global search across `TASK`, `ISSUE`, `FEEDBACK`, `NOTE`. Params: `q` (2..100 chars, required), `types` (optional list), `from`/`to` (dates), `limitPerType` (1..20, default 5). Returns grouped hits with plain-text snippets, 0-based `[start, end)` highlight spans, and deep-link `targetUrl`. Enforces role scoping, G9 private notes, and anonymous feedback exclusion. |

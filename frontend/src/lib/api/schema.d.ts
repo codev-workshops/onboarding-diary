@@ -497,15 +497,35 @@ export interface paths {
         };
         /**
          * List feedback in the caller's scope
-         * @description Roles: RECRUIT, MANAGER, ADMIN. Returns feedback given or received by the caller (MANAGER also sees team recruits' feedback; ADMIN sees all).
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Returns feedback given or received by the caller (MANAGER also sees team recruits' non-anonymous feedback; ADMIN sees all with anonymous authors masked). Passing authorId never returns other users' anonymous entries.
          */
         get: operations["listFeedback"];
         put?: never;
         /**
          * Create feedback for a recruit or assigned manager
-         * @description Roles: MANAGER, RECRUIT. MANAGER gives feedback to an assigned recruit (MANAGER_TO_RECRUIT); RECRUIT gives feedback to their assigned manager (RECRUIT_TO_MANAGER). Direction is derived by the server.
+         * @description Roles: MANAGER, RECRUIT. MANAGER gives feedback to an assigned recruit (MANAGER_TO_RECRUIT); RECRUIT gives feedback to their assigned manager (RECRUIT_TO_MANAGER), optionally with anonymous=true. Direction is derived by the server; MANAGER requests with anonymous=true return 400.
          */
         post: operations["createFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/anonymous-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get k-anonymous summary of anonymous feedback
+         * @description Roles: MANAGER, ADMIN. Aggregates anonymous RECRUIT_TO_MANAGER feedback in the caller's scope (MANAGER: assigned active recruits; ADMIN: all active recruits) when the active recruit cohort size is at least 3. Returns eligible=false with null counts/rating and empty comments when cohort size < 3.
+         */
+        get: operations["getAnonymousFeedbackSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -521,7 +541,7 @@ export interface paths {
         };
         /**
          * Get a single feedback entry
-         * @description Roles: RECRUIT, MANAGER, ADMIN. Visible to the author, the recipient, the recipient's manager, or any ADMIN. Out-of-scope records return 404.
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Visible to the author, the recipient, the recipient's manager, or any ADMIN. Anonymous entries return 404 to MANAGER, mask authorId/authorName for ADMIN, and remain visible to the writing RECRUIT. Out-of-scope records return 404.
          */
         get: operations["getFeedback"];
         put?: never;
@@ -697,9 +717,29 @@ export interface paths {
         };
         /**
          * Feedback count and average rating per recruit report
-         * @description Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv.
+         * @description Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Per-recruit items and CSV exclude anonymous feedback; JSON also includes anonymousSummary using the k>=3 active-recruit cohort rule (suppressed when recruitId is specified). Returns JSON by default or CSV when Accept: text/csv.
          */
         get: operations["getFeedbackReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Global search across tasks, issues, feedback and notes
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Searches matching records within the caller's role scope (private notes visible only to their author; anonymous feedback excluded for non-authors).
+         */
+        get: operations["globalSearch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -956,12 +996,17 @@ export interface components {
             recipientId: number;
             body: string;
             rating?: number | null;
+            /**
+             * @description Submit anonymously (RECRUIT only; defaults to false).
+             * @default false
+             */
+            anonymous: boolean | null;
         };
         FeedbackDto: {
             /** Format: int64 */
             id: number;
             /** Format: int64 */
-            authorId: number;
+            authorId: number | null;
             authorName: string;
             /** Format: int64 */
             recipientId: number;
@@ -969,8 +1014,23 @@ export interface components {
             direction: components["schemas"]["FeedbackDirection"];
             rating?: number | null;
             body: string;
+            anonymous: boolean;
             /** Format: date-time */
             createdAt: string;
+        };
+        AnonymousFeedbackSummaryDto: {
+            eligible: boolean;
+            /** Format: int32 */
+            minCohortSize: number;
+            /** Format: int64 */
+            cohortSize: number;
+            /** Format: int64 */
+            feedbackCount?: number | null;
+            /** Format: int64 */
+            ratedFeedbackCount?: number | null;
+            /** Format: double */
+            averageRating?: number | null;
+            comments: string[];
         };
         FeedbackPage: components["schemas"]["PageMeta"] & {
             items: components["schemas"]["FeedbackDto"][];
@@ -1145,6 +1205,44 @@ export interface components {
             /** Format: int64 */
             recruitId?: number | null;
             items: components["schemas"]["FeedbackSummaryItem"][];
+            anonymousSummary: components["schemas"]["AnonymousFeedbackSummaryDto"];
+        };
+        /** @enum {string} */
+        SearchEntityType: "TASK" | "ISSUE" | "FEEDBACK" | "NOTE";
+        HighlightSpan: {
+            /** Format: int32 */
+            start: number;
+            /** Format: int32 */
+            end: number;
+        };
+        SearchHitDto: {
+            /** Format: int64 */
+            id: number;
+            type: components["schemas"]["SearchEntityType"];
+            title: string;
+            snippet: string;
+            titleHighlights: components["schemas"]["HighlightSpan"][];
+            snippetHighlights: components["schemas"]["HighlightSpan"][];
+            /** Format: date-time */
+            timestamp: string;
+            targetUrl: string;
+            subtitle?: string | null;
+        };
+        SearchGroupDto: {
+            type: components["schemas"]["SearchEntityType"];
+            /** Format: int64 */
+            totalCount: number;
+            items: components["schemas"]["SearchHitDto"][];
+        };
+        SearchResponse: {
+            query: string;
+            /** Format: date */
+            from?: string | null;
+            /** Format: date */
+            to?: string | null;
+            /** Format: int64 */
+            totalMatches: number;
+            groups: components["schemas"]["SearchGroupDto"][];
         };
     };
     responses: {
@@ -2161,6 +2259,34 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getAnonymousFeedbackSummary: {
+        parameters: {
+            query?: {
+                /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+                to?: components["parameters"]["ReportTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description K-anonymous feedback summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymousFeedbackSummaryDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getFeedback: {
         parameters: {
             query?: never;
@@ -2522,6 +2648,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    globalSearch: {
+        parameters: {
+            query: {
+                /** @description Search query (trimmed length 2..100). */
+                q: string;
+                /** @description Optional entity types to search; defaults to all four when omitted or empty. */
+                types?: components["schemas"]["SearchEntityType"][];
+                /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+                from?: string;
+                /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+                to?: string;
+                /** @description Maximum hits returned per entity type (default 5, range 1..20). */
+                limitPerType?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grouped search results with plain-text snippets and highlight spans */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
 }
