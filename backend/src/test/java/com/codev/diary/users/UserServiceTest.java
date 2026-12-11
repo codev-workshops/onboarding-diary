@@ -195,6 +195,26 @@ class UserServiceTest {
     }
 
     @Test
+    void changingManagerRoleOrDeactivatingManagerUnassignsRecruits() {
+        AuthenticatedUser admin = new AuthenticatedUser(1L, "admin@example.test", "Admin", Role.ADMIN, null);
+        User manager = new User("m@example.test", "hash", "Manager", Role.MANAGER);
+        User recruit1 = new User("r1@example.test", "hash", "Recruit 1", Role.RECRUIT);
+        recruit1.setManagerId(2L);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(manager));
+        when(userRepository.findByManagerId(2L)).thenReturn(java.util.List.of(recruit1));
+
+        userService.updateStatus(admin, 2L, new UpdateUserStatusRequest(false));
+        assertThat(recruit1.getManagerId()).isNull();
+
+        User recruit2 = new User("r2@example.test", "hash", "Recruit 2", Role.RECRUIT);
+        recruit2.setManagerId(2L);
+        when(userRepository.findByManagerId(2L)).thenReturn(java.util.List.of(recruit2));
+
+        userService.update(2L, new UpdateUserRequest("m@example.test", "Manager", Role.ADMIN, null));
+        assertThat(recruit2.getManagerId()).isNull();
+    }
+
+    @Test
     void triggerPasswordResetDelegatesForActiveAndRejectsInactive() {
         User active = new User("a@example.test", "hash", "Active", Role.RECRUIT);
         User inactive = new User("i@example.test", "hash", "Inactive", Role.RECRUIT);

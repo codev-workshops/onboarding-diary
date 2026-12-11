@@ -94,12 +94,16 @@ public class UserService {
                 && userRepository.countByRoleAndActiveTrue(Role.ADMIN) <= 1) {
             throw InvalidRequestException.forField("role", "Cannot demote the last active administrator.");
         }
+        Role previousRole = user.getRole();
         user.setEmail(normalizedEmail);
         user.setFullName(request.fullName().trim());
         user.setRole(request.role());
         user.setStartDate(request.startDate());
         if (request.role() != Role.RECRUIT) {
             user.setManagerId(null);
+        }
+        if (previousRole == Role.MANAGER && request.role() != Role.MANAGER) {
+            clearRecruitManagerAssignments(id);
         }
         return profileMapper.toDto(user);
     }
@@ -123,6 +127,9 @@ public class UserService {
             throw InvalidRequestException.forField("active", "You cannot deactivate your own account.");
         }
         user.setActive(request.active());
+        if (user.getRole() == Role.MANAGER && Boolean.FALSE.equals(request.active())) {
+            clearRecruitManagerAssignments(id);
+        }
         return profileMapper.toDto(user);
     }
 
@@ -136,6 +143,10 @@ public class UserService {
 
     private User loadUser(Long id) {
         return userRepository.findById(id).orElseThrow(() -> ResourceNotFoundException.of("User", id));
+    }
+
+    private void clearRecruitManagerAssignments(Long managerId) {
+        userRepository.findByManagerId(managerId).forEach(recruit -> recruit.setManagerId(null));
     }
 
     private void validateManagerAssignment(Role targetRole, Long managerId) {

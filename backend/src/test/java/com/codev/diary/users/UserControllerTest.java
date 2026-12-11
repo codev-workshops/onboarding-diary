@@ -383,6 +383,19 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.active").value(true));
 
         login(mockMvc, email, "TempPass123");
+
+        // Deactivating a manager clears managerId on assigned recruits
+        long tempMgrId = createUserViaApi(uniqueEmail(), Role.MANAGER, null);
+        long assignedRecruitId = createRecruitViaApi(uniqueEmail(), tempMgrId);
+        mockMvc.perform(put("/api/v1/users/{id}/status", tempMgrId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("active", false))))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/users/{id}", assignedRecruitId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.managerId").doesNotExist());
     }
 
     @Test
@@ -433,10 +446,14 @@ class UserControllerTest {
     }
 
     private long createRecruitViaApi(String email, Long managerId) throws Exception {
+        return createUserViaApi(email, Role.RECRUIT, managerId);
+    }
+
+    private long createUserViaApi(String email, Role role, Long managerId) throws Exception {
         Map<String, Object> payload = new HashMap<>();
         payload.put("email", email);
-        payload.put("fullName", "Test Recruit");
-        payload.put("role", Role.RECRUIT.name());
+        payload.put("fullName", "Test " + role.name());
+        payload.put("role", role.name());
         payload.put("temporaryPassword", "TempPass123");
         if (managerId != null) {
             payload.put("managerId", managerId);
