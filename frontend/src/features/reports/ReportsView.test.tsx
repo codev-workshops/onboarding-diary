@@ -168,4 +168,44 @@ describe("ReportsView", () => {
     expect(screen.getByTestId("report-filter-from")).toHaveValue("");
     expect(screen.getByTestId("report-filter-recruit")).toHaveValue("");
   });
+
+  it("renders suppressed Anonymous Cohort Summary on feedback tab when manager cohort < 3", async () => {
+    setLocation("/reports?tab=feedback");
+    signInAs("MANAGER");
+    renderWithProviders(<ReportsView />);
+
+    await screen.findByTestId("report-table-feedback");
+    const anonSummary = await screen.findByTestId("report-anonymous-summary");
+    expect(within(anonSummary).getByTestId("report-anonymous-summary-suppressed")).toHaveTextContent(
+      "groups of 3 or more recruits (currently 2)",
+    );
+    expect(within(anonSummary).queryByTestId("anonymous-comment-item")).not.toBeInTheDocument();
+  });
+
+  it("renders eligible Anonymous Cohort Summary for admin and suppresses it when filtered to a single recruit", async () => {
+    setLocation("/reports?tab=feedback");
+    signInAs("ADMIN");
+    renderWithProviders(<ReportsView />);
+    const user = userEvent.setup();
+
+    await screen.findByTestId("report-table-feedback");
+    const anonSummary = await screen.findByTestId("report-anonymous-summary");
+    expect(within(anonSummary).getByTestId("report-anonymous-cohort-size")).toHaveTextContent("3");
+    expect(within(anonSummary).getByTestId("report-anonymous-count")).toHaveTextContent("2");
+    expect(within(anonSummary).getByTestId("report-anonymous-rating")).toHaveTextContent("4.5 / 5");
+
+    const comments = within(anonSummary).getAllByTestId("anonymous-comment-item");
+    expect(comments).toHaveLength(2);
+    expect(comments[0]).toHaveTextContent("More pair-programming sessions in week one would help ramp up faster.");
+
+    // Filtering by a single recruit suppresses anonymous summary for privacy.
+    await screen.findByRole("option", { name: "Riley Recruit" });
+    await user.selectOptions(screen.getByTestId("report-filter-recruit"), "3");
+
+    const updatedSummary = await screen.findByTestId("report-anonymous-summary");
+    expect(await within(updatedSummary).findByTestId("report-anonymous-summary-suppressed")).toHaveTextContent(
+      "suppressed when filtering by a single recruit",
+    );
+    expect(within(updatedSummary).queryByTestId("anonymous-comment-item")).not.toBeInTheDocument();
+  });
 });

@@ -1,7 +1,15 @@
 import { http, HttpResponse } from "msw";
-import type { CreateFeedbackRequest, FeedbackDirection, FeedbackItem, PageResponse } from "@/features/feedback/api";
+import type {
+  AnonymousFeedbackSummary,
+  CreateFeedbackRequest,
+  FeedbackDirection,
+  FeedbackItem,
+  PageResponse,
+} from "@/features/feedback/api";
 import type { components } from "@/lib/api/schema";
 import { problem } from "./problem";
+
+const MIN_ANONYMOUS_COHORT_SIZE = 3;
 
 type UserProfile = components["schemas"]["UserProfile"];
 
@@ -63,6 +71,7 @@ function seedFeedback(): FeedbackItem[] {
       direction: "MANAGER_TO_RECRUIT",
       rating: 5,
       body: "Great initiative during your first week setting up the local environment and documenting the steps.",
+      anonymous: false,
       createdAt: "2026-02-10T14:30:00Z",
     },
     {
@@ -74,6 +83,7 @@ function seedFeedback(): FeedbackItem[] {
       direction: "RECRUIT_TO_MANAGER",
       rating: 4,
       body: "The daily check-ins have been very helpful. A short architecture walkthrough would make week two even smoother.",
+      anonymous: false,
       createdAt: "2026-02-09T11:15:00Z",
     },
     {
@@ -85,6 +95,7 @@ function seedFeedback(): FeedbackItem[] {
       direction: "MANAGER_TO_RECRUIT",
       rating: null,
       body: "Solid progress on the orientation checklist. Let us review your first pull request tomorrow.",
+      anonymous: false,
       createdAt: "2026-02-08T09:00:00Z",
     },
     {
@@ -96,6 +107,7 @@ function seedFeedback(): FeedbackItem[] {
       direction: "RECRUIT_TO_MANAGER",
       rating: 5,
       body: "Clear expectations and quick answers whenever I got blocked on access setup.",
+      anonymous: false,
       createdAt: "2026-02-07T16:45:00Z",
     },
   ];
@@ -103,11 +115,13 @@ function seedFeedback(): FeedbackItem[] {
 
 let feedbackStore = seedFeedback();
 let nextFeedbackId = 200;
+let cohortSizeOverride: number | null = null;
 
 /** Restores seeded feedback entries (call between tests). */
-export function resetFeedbackMocks(items?: FeedbackItem[]) {
+export function resetFeedbackMocks(items?: FeedbackItem[], options?: { cohortSize?: number | null }) {
   feedbackStore = items ? items.map((item) => ({ ...item })) : seedFeedback();
   nextFeedbackId = Math.max(200, ...feedbackStore.map((item) => item.id + 1));
+  cohortSizeOverride = options?.cohortSize ?? null;
 }
 
 function caller(request: Request): UserProfile | undefined {
@@ -136,12 +150,31 @@ function teamRecruitIds(managerId: number): Set<number> {
 
 function inScope(user: UserProfile, item: FeedbackItem): boolean {
   if (user.role === "ADMIN") return true;
-  if (item.authorId === user.id || item.recipientId === user.id) return true;
   if (user.role === "MANAGER") {
+    if (item.anonymous) return false;
+    if (item.authorId === user.id || item.recipientId === user.id) return true;
     const recruits = teamRecruitIds(user.id);
-    return recruits.has(item.authorId) || recruits.has(item.recipientId);
+    return (item.authorId !== null && recruits.has(item.authorId)) || recruits.has(item.recipientId);
   }
-  return false;
+  return item.authorId === user.id || item.recipientId === user.id;
+}
+
+function projectForViewer(user: UserProfile, item: FeedbackItem): FeedbackItem {
+  if (item.anonymous && item.authorId !== user.id) {
+    return {
+      ...item,
+      authorId: null,
+      authorName: "Anonymous",
+    };
+  }
+  return item;
+}
+
+function inDateRange(createdAt: string, from: string | null, to: string | null): boolean {
+  const datePart = createdAt.slice(0, 10);
+  if (from && datePart < from) return false;
+  if (to && datePart > to) return false;
+  return true;
 }
 
 const unauthorized = () => problem(401, "Authentication is required.");
@@ -173,7 +206,9 @@ export const feedbackHandlers = [
       filtered = filtered.filter((item) => item.authorId === authorId);
     }
 
-    const sorted = [...filtered].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const sorted = [...filtered]
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .map((item) => projectForViewer(user, item));
     const start = page * size;
     const items = sorted.slice(start, start + size);
 
@@ -207,6 +242,11 @@ export const feedbackHandlers = [
       fieldErrors.push({ field: "rating", message: "Rating must be between 1 and 5." });
     }
 
+    const anonymous = Boolean(payload.anonymous);
+    if (anonymous && user.role !== "RECRUIT") {
+      fieldErrors.push({ field: "anonymous", message: "Only recruits can submit anonymous feedback." });
+    }
+
     if (fieldErrors.length > 0) {
       return problem(400, "Validation failed.", fieldErrors);
     }
@@ -236,10 +276,66 @@ export const feedbackHandlers = [
       direction,
       rating,
       body: trimmedBody,
+      anonymous,
       createdAt: new Date().toISOString(),
     };
     feedbackStore = [created, ...feedbackStore];
     return HttpResponse.json<FeedbackItem>(created, { status: 201 });
+  }),
+
+  http.get("*/api/v1/feedback/anonymous-summary", ({ request }) => {
+    const user = caller(request);
+    if (!user) return unauthorized();
+    if (user.role === "RECRUIT") {
+      return forbidden("Only managers and administrators can view anonymous feedback summaries.");
+    }
+
+    const url = new URL(request.url);
+    const from = url.searchParams.get("from") || null;
+    const to = url.searchParams.get("to") || null;
+
+    const cohortSize =
+      cohortSizeOverride !== null
+        ? cohortSizeOverride
+        : user.role === "ADMIN"
+          ? SEEDED_USERS.filter((u) => u.role === "RECRUIT" && u.active).length
+          : teamRecruitIds(user.id).size;
+
+    const eligible = cohortSize >= MIN_ANONYMOUS_COHORT_SIZE;
+    if (!eligible) {
+      return HttpResponse.json<AnonymousFeedbackSummary>({
+        eligible: false,
+        minCohortSize: MIN_ANONYMOUS_COHORT_SIZE,
+        cohortSize,
+        feedbackCount: null,
+        ratedFeedbackCount: null,
+        averageRating: null,
+        comments: [],
+      });
+    }
+
+    const matching = feedbackStore.filter((item) => {
+      if (!item.anonymous) return false;
+      if (!inDateRange(item.createdAt, from, to)) return false;
+      if (user.role === "ADMIN") return true;
+      return item.recipientId === user.id;
+    });
+
+    const rated = matching.filter((item) => item.rating !== null);
+    const averageRating =
+      rated.length > 0
+        ? Math.round((rated.reduce((sum, item) => sum + (item.rating ?? 0), 0) / rated.length) * 10) / 10
+        : null;
+
+    return HttpResponse.json<AnonymousFeedbackSummary>({
+      eligible: true,
+      minCohortSize: MIN_ANONYMOUS_COHORT_SIZE,
+      cohortSize,
+      feedbackCount: matching.length,
+      ratedFeedbackCount: rated.length,
+      averageRating,
+      comments: matching.map((item) => item.body),
+    });
   }),
 
   http.get("*/api/v1/feedback/:id", ({ request, params }) => {
@@ -247,7 +343,7 @@ export const feedbackHandlers = [
     if (!user) return unauthorized();
     const item = feedbackStore.find((entry) => entry.id === Number(params.id));
     if (!item || !inScope(user, item)) return notFound();
-    return HttpResponse.json<FeedbackItem>(item);
+    return HttpResponse.json<FeedbackItem>(projectForViewer(user, item));
   }),
 
   http.delete("*/api/v1/feedback/:id", ({ request, params }) => {

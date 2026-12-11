@@ -1,6 +1,9 @@
 import createClient from "openapi-fetch";
+import type { AnonymousFeedbackSummary } from "@/features/feedback/api";
 import { authFetch } from "@/lib/api/client";
 import { ApiError, unwrap, type ProblemDetail } from "@/lib/api/errors";
+
+export type { AnonymousFeedbackSummary };
 
 export type ReportTabId = "recruit-progress" | "tasks" | "issues" | "feedback";
 
@@ -61,7 +64,11 @@ export type FeedbackSummaryRow = {
 };
 
 export type FeedbackReport = {
+  from?: string | null;
+  to?: string | null;
+  recruitId?: number | null;
   items: FeedbackSummaryRow[];
+  anonymousSummary?: AnonymousFeedbackSummary | null;
 };
 
 type ReportQueryParams = {
@@ -139,7 +146,17 @@ type ReportsPaths = {
     get: {
       parameters: { query?: ReportQueryParams };
       responses: {
-        200: { content: { "application/json": { items: RawFeedbackSummaryRow[] } } };
+        200: {
+          content: {
+            "application/json": {
+              from?: string | null;
+              to?: string | null;
+              recruitId?: number | null;
+              items: RawFeedbackSummaryRow[];
+              anonymousSummary?: AnonymousFeedbackSummary | null;
+            };
+          };
+        };
         default: { content: { "application/problem+json": ProblemDetail } };
       };
     };
@@ -251,7 +268,13 @@ export async function fetchIssuesReport(filters: ReportFilters): Promise<IssuesR
 
 export async function fetchFeedbackReport(filters: ReportFilters): Promise<FeedbackReport> {
   const raw = await unwrap(reportsClient.GET("/api/v1/reports/feedback", { params: { query: toQuery(filters) } }));
-  return { items: raw.items.map(normalizeFeedbackRow) };
+  return {
+    from: raw.from ?? null,
+    to: raw.to ?? null,
+    recruitId: raw.recruitId ?? null,
+    items: raw.items.map(normalizeFeedbackRow),
+    anonymousSummary: raw.anonymousSummary ?? null,
+  };
 }
 
 function parseFilename(disposition: string | null, fallback: string): string {

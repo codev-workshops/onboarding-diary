@@ -8,6 +8,7 @@ import type {
   RecruitProgressItem,
 } from "@/features/dashboard/api";
 import type {
+  AnonymousFeedbackSummary,
   FeedbackReport,
   FeedbackSummaryRow,
   IssueAgingRow,
@@ -156,6 +157,72 @@ const MOCK_FEEDBACK_RECORDS: MockFeedbackRecord[] = [
   { recruitId: 4, recruitName: "Sam Starter", feedbackCount: 2, averageRating: 4.5, date: "2026-03-15" },
   { recruitId: 5, recruitName: "Taylor Trainee", feedbackCount: 1, averageRating: null, date: "2026-04-20" },
 ];
+
+type MockAnonymousFeedbackRecord = {
+  date: string;
+  rating: number | null;
+  body: string;
+};
+
+const MIN_ANONYMOUS_COHORT_SIZE = 3;
+
+const MOCK_ANONYMOUS_FEEDBACK: MockAnonymousFeedbackRecord[] = [
+  {
+    date: "2026-02-12",
+    rating: 4,
+    body: "More pair-programming sessions in week one would help ramp up faster.",
+  },
+  {
+    date: "2026-03-18",
+    rating: 5,
+    body: "Onboarding documentation was clear and easy to follow.",
+  },
+];
+
+function buildAnonymousSummary(role: Role, from?: string, to?: string, recruitId?: number): AnonymousFeedbackSummary {
+  if (recruitId !== undefined) {
+    const allowedCount = visibleRecruitIds(role, recruitId).size;
+    return {
+      eligible: false,
+      minCohortSize: MIN_ANONYMOUS_COHORT_SIZE,
+      cohortSize: allowedCount,
+      feedbackCount: null,
+      ratedFeedbackCount: null,
+      averageRating: null,
+      comments: [],
+    };
+  }
+
+  const cohortSize = scopedRecruits(role).length;
+  if (cohortSize < MIN_ANONYMOUS_COHORT_SIZE) {
+    return {
+      eligible: false,
+      minCohortSize: MIN_ANONYMOUS_COHORT_SIZE,
+      cohortSize,
+      feedbackCount: null,
+      ratedFeedbackCount: null,
+      averageRating: null,
+      comments: [],
+    };
+  }
+
+  const matching = MOCK_ANONYMOUS_FEEDBACK.filter((record) => inDateRange(record.date, from, to));
+  const rated = matching.filter((record) => record.rating !== null);
+  const averageRating =
+    rated.length > 0
+      ? Math.round((rated.reduce((sum, record) => sum + (record.rating ?? 0), 0) / rated.length) * 10) / 10
+      : null;
+
+  return {
+    eligible: true,
+    minCohortSize: MIN_ANONYMOUS_COHORT_SIZE,
+    cohortSize,
+    feedbackCount: matching.length,
+    ratedFeedbackCount: rated.length,
+    averageRating,
+    comments: matching.map((record) => record.body),
+  };
+}
 
 function scopedRecruits(role: Role): MockRecruit[] {
   return role === "ADMIN" ? MOCK_RECRUITS : MOCK_RECRUITS.filter((r) => r.managerId === 2);
@@ -371,6 +438,12 @@ export const dashboardHandlers = [
         items.map((r) => [r.recruitId, r.recruitName, r.feedbackCount, r.averageRating]),
       );
     }
-    return HttpResponse.json<FeedbackReport>({ items });
+    return HttpResponse.json<FeedbackReport>({
+      from: from ?? null,
+      to: to ?? null,
+      recruitId: recruitId ?? null,
+      items,
+      anonymousSummary: buildAnonymousSummary(role, from, to, recruitId),
+    });
   }),
 ];

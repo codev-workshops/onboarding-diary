@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Badge,
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui";
 import { useAuth } from "@/features/auth/useAuth";
 import { errorMessage } from "@/lib/api/errors";
+import { AnonymousSummaryCard } from "./AnonymousSummaryCard";
 import { listFeedback, type FeedbackDirection, type FeedbackItem } from "./api";
 import { DeleteFeedbackModal } from "./DeleteFeedbackModal";
 import { GiveFeedbackModal } from "./GiveFeedbackModal";
@@ -45,6 +46,12 @@ function parseDirection(value: string | null): DirectionFilter {
 function parsePage(value: string | null): number {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function parseHighlightId(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function formatTimestamp(iso: string): string {
@@ -89,6 +96,7 @@ export function FeedbackView() {
   }
 
   const { direction, page } = filterState;
+  const highlightId = parseHighlightId(searchParams.get("highlight"));
   const [giveModalOpen, setGiveModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FeedbackItem | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -107,10 +115,21 @@ export function FeedbackView() {
     enabled: Boolean(user),
   });
 
+  useEffect(() => {
+    if (highlightId === null || !feedbackQuery.data) return;
+    const exists = feedbackQuery.data.items.some((item) => item.id === highlightId);
+    if (!exists) return;
+    const element = document.querySelector(`[data-testid="feedback-item-${highlightId}"]`);
+    if (element && typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [feedbackQuery.data, highlightId]);
+
   if (!user) return null;
 
   const canGiveFeedback = user.role === "MANAGER" || user.role === "RECRUIT";
   const canDeleteFeedback = user.role === "ADMIN";
+  const canViewAnonymousSummary = user.role === "MANAGER" || user.role === "ADMIN";
 
   function updateUrl(nextDirection: DirectionFilter, nextPage: number) {
     const params = new URLSearchParams(searchParams.toString());
@@ -215,15 +234,25 @@ export function FeedbackView() {
         <ul className="flex flex-col gap-4" data-testid="feedback-list">
           {data.items.map((item) => {
             const badge = DIRECTION_BADGE[item.direction];
+            const isHighlighted = highlightId === item.id;
             return (
               <li key={item.id}>
-                <Card data-testid={`feedback-item-${item.id}`}>
+                <Card
+                  className={isHighlighted ? "border-primary ring-primary ring-2" : ""}
+                  data-highlighted={isHighlighted ? "true" : undefined}
+                  data-testid={`feedback-item-${item.id}`}
+                >
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone={badge.tone} data-testid={`feedback-direction-${item.id}`}>
                           {badge.label}
                         </Badge>
+                        {item.anonymous ? (
+                          <Badge tone="neutral" data-testid="feedback-anonymous-badge">
+                            Anonymous
+                          </Badge>
+                        ) : null}
                         {item.rating !== null ? <RatingBadge id={item.id} rating={item.rating} /> : null}
                       </div>
                       <div className="flex items-center gap-3">
@@ -308,6 +337,8 @@ export function FeedbackView() {
           {statusMessage}
         </Alert>
       ) : null}
+
+      {canViewAnonymousSummary ? <AnonymousSummaryCard /> : null}
 
       <Tabs
         label="Filter feedback by direction"
