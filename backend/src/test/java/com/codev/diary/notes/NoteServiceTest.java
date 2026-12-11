@@ -202,7 +202,10 @@ class NoteServiceTest {
     @SuppressWarnings("unchecked")
     void listReturnsEmptyPageWithoutLoadingAuthorNames() {
         Pageable pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "entryDate"));
-        when(noteRepository.findAll(any(Specification.class), eq(pageable))).thenReturn(Page.empty(pageable));
+        Pageable expectedPageable = PageRequest.of(
+                0, 20, Sort.by(Sort.Direction.DESC, "entryDate").and(Sort.by(Sort.Direction.DESC, "id")));
+        when(noteRepository.findAll(any(Specification.class), eq(expectedPageable)))
+                .thenReturn(Page.empty(expectedPageable));
 
         PageResponse<NoteDto> response = noteService.list(RECRUIT, null, null, null, null, pageable);
 
@@ -214,7 +217,7 @@ class NoteServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void listLoadsTeamIdsOnlyForManager() {
-        Pageable pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "entryDate"));
+        Pageable pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "id"));
         Note note = note(40L, RECRUIT.id(), false);
         User recruitUser = new User(RECRUIT.email(), "hash", RECRUIT.fullName(), Role.RECRUIT);
         ReflectionTestUtils.setField(recruitUser, "id", RECRUIT.id());

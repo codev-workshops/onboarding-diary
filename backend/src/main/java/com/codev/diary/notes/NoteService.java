@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -43,7 +44,7 @@ public class NoteService {
         List<Long> teamRecruitIds = caller.isManager() ? userRepository.findIdsByManagerId(caller.id()) : List.of();
         Specification<Note> spec = NoteSpecifications.filter(caller.id(), teamRecruitIds, authorId, from, to, q);
 
-        Page<Note> page = noteRepository.findAll(spec, pageable);
+        Page<Note> page = noteRepository.findAll(spec, withDeterministicTieBreaker(pageable));
         Map<Long, String> authorNames = loadAuthorNames(page.getContent());
         return PageResponse.from(page, note -> toDto(note, authorNames.getOrDefault(note.getAuthorId(), "")));
     }
@@ -118,6 +119,14 @@ public class NoteService {
         }
         return userRepository.findAllById(authorIds).stream()
                 .collect(Collectors.toMap(User::getId, User::getFullName));
+    }
+
+    private static Pageable withDeterministicTieBreaker(Pageable pageable) {
+        if (pageable.isUnpaged() || pageable.getSort().getOrderFor("id") != null) {
+            return pageable;
+        }
+        Sort stableSort = pageable.getSort().and(Sort.by(Sort.Direction.DESC, "id"));
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), stableSort);
     }
 
     private static void validateSort(Sort sort) {

@@ -297,6 +297,30 @@ class NoteControllerTest {
     }
 
     @Test
+    void listUsesDeterministicIdTieBreakerAcrossPagesWhenEntryDatesMatch() throws Exception {
+        JsonNode first = createNote(recruitToken, "2026-07-01", "Note 1", "Body 1", true);
+        JsonNode second = createNote(recruitToken, "2026-07-01", "Note 2", "Body 2", true);
+        JsonNode third = createNote(recruitToken, "2026-07-01", "Note 3", "Body 3", true);
+
+        mockMvc.perform(get("/api/v1/notes")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[0].id").value(third.get("id").asLong()))
+                .andExpect(jsonPath("$.items[1].id").value(second.get("id").asLong()));
+
+        mockMvc.perform(get("/api/v1/notes")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].id").value(first.get("id").asLong()));
+    }
+
+    @Test
     void updateAndDeleteAreAuthorOnlyAndReturn404ForNonAuthors() throws Exception {
         JsonNode created = createNote(recruitToken, "2026-06-01", "Initial", "Body v1", false);
         long noteId = created.get("id").asLong();
