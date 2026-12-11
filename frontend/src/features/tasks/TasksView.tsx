@@ -118,16 +118,14 @@ export function TasksView() {
   const isManagerOrAdmin = user?.role === "MANAGER" || user?.role === "ADMIN";
 
   const updateFilters = (patch: Partial<Filters>) => {
-    setFilters((current) => {
-      const next: Filters = {
-        ...current,
-        ...patch,
-        page: patch.page !== undefined ? patch.page : 0,
-      };
-      const qs = buildSearchString(next);
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-      return next;
-    });
+    const next: Filters = {
+      ...filters,
+      ...patch,
+      page: patch.page !== undefined ? patch.page : 0,
+    };
+    setFilters(next);
+    const qs = buildSearchString(next);
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
   const clearFilters = () => {
