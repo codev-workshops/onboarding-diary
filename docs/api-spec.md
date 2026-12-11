@@ -36,6 +36,13 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 | POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
 | POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
 | POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+| GET | `/api/v1/users` | Yes | ADMIN, MANAGER | Filters `role`, `active`, `managerId`, `q`; paged `200 PageResponse<UserProfile>` (ADMIN all; MANAGER team recruits) |
+| POST | `/api/v1/users` | Yes | ADMIN | `{email, fullName, role, managerId?, startDate?, temporaryPassword}` → `201 UserProfile` (`mustChangePassword=true`); `409` duplicate email; `400` policy/manager validation |
+| GET | `/api/v1/users/{id}` | Yes | ADMIN, MANAGER, RECRUIT | `200 UserProfile` (ADMIN all; MANAGER self + team; RECRUIT self; out-of-scope → `404`) |
+| PUT | `/api/v1/users/{id}` | Yes | ADMIN | `{email, fullName, role, startDate?}` → `200 UserProfile`; `409` duplicate email; clears `managerId` if `role != RECRUIT` |
+| PUT | `/api/v1/users/{id}/manager` | Yes | ADMIN | `{managerId}` (nullable) → `200 UserProfile`; target must be RECRUIT, non-null manager an active MANAGER (`400` otherwise) (G2) |
+| PUT | `/api/v1/users/{id}/status` | Yes | ADMIN | `{active}` → `200 UserProfile`; deactivate / reactivate (prevents admin self-deactivation → `400`) (G3) |
+| POST | `/api/v1/users/{id}/password-reset` | Yes | ADMIN | Issues reset token via `PasswordResetToken` + `ResetTokenSender` → `202` (`400` if inactive) (G10) |
 
 `AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
 `UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
@@ -63,15 +70,7 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Users
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/users` | ADMIN, MANAGER | ADMIN all; MANAGER team recruits. Filters `role`, `active`, `managerId`, `q` |
-| POST | `/api/v1/users` | ADMIN | `{email, fullName, role, managerId?, startDate?, temporaryPassword}` → `201` |
-| GET | `/api/v1/users/{id}` | ADMIN, MANAGER, RECRUIT | ADMIN all; MANAGER self + team; RECRUIT self |
-| PUT | `/api/v1/users/{id}` | ADMIN | Update name, email, role, start date |
-| PUT | `/api/v1/users/{id}/manager` | ADMIN | `{managerId}` (or `null`); target must be RECRUIT, manager an active MANAGER (G2) |
-| PUT | `/api/v1/users/{id}/status` | ADMIN | `{active}` — deactivate / reactivate (G3) |
-| POST | `/api/v1/users/{id}/password-reset` | ADMIN | Issues a reset token for the user → `202` (G10) |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Tasks
 
