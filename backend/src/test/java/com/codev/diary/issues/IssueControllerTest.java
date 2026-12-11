@@ -504,6 +504,18 @@ class IssueControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(c3));
+
+        // Unsupported sort fields return 400 problem+json
+        mockMvc.perform(get("/api/v1/issues")
+                        .param("sort", "reporterName,asc")
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(get("/api/v1/issues/{id}/comments", issueId)
+                        .param("sort", "authorName,asc")
+                        .header("Authorization", bearer(adminToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
     private long createIssue(String token, String title, String description, String priority, Long taskId)

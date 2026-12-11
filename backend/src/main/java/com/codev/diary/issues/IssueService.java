@@ -1,6 +1,7 @@
 package com.codev.diary.issues;
 
 import com.codev.diary.common.ConflictException;
+import com.codev.diary.common.InvalidRequestException;
 import com.codev.diary.common.InvalidTransitionException;
 import com.codev.diary.common.PageResponse;
 import com.codev.diary.common.ResourceNotFoundException;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,18 @@ public class IssueService {
 
     private static final String ISSUE_RESOURCE = "Issue";
     private static final String COMMENT_RESOURCE = "IssueComment";
+    private static final Set<String> ALLOWED_ISSUE_SORTS = Set.of(
+            "id",
+            "reporterId",
+            "assigneeId",
+            "taskId",
+            "title",
+            "priority",
+            "status",
+            "resolvedAt",
+            "createdAt",
+            "updatedAt");
+    private static final Set<String> ALLOWED_COMMENT_SORTS = Set.of("id", "authorId", "createdAt", "updatedAt");
 
     private final IssueRepository issueRepository;
     private final IssueCommentRepository commentRepository;
@@ -50,6 +64,7 @@ public class IssueService {
             IssuePriority priority,
             Long reporterId,
             Pageable pageable) {
+        validateSort(pageable.getSort(), ALLOWED_ISSUE_SORTS);
         AccessScope scope = accessScopeService.scopeFor(caller);
         Page<Issue> page = issueRepository.findAll(
                 IssueSpecifications.matching(scope, status, priority, reporterId), pageable);
@@ -129,6 +144,7 @@ public class IssueService {
 
     @Transactional(readOnly = true)
     public PageResponse<IssueCommentDto> listComments(AuthenticatedUser caller, Long issueId, Pageable pageable) {
+        validateSort(pageable.getSort(), ALLOWED_COMMENT_SORTS);
         loadInScope(caller, issueId);
         Page<IssueComment> page = commentRepository.findByIssueId(issueId, pageable);
         Map<Long, String> names = loadUserNamesForComments(page.getContent());
@@ -167,6 +183,14 @@ public class IssueService {
             throw new AccessDeniedException("Only the comment author or an admin may delete this comment.");
         }
         commentRepository.delete(comment);
+    }
+
+    private static void validateSort(Sort sort, Set<String> allowed) {
+        for (Sort.Order order : sort) {
+            if (!allowed.contains(order.getProperty())) {
+                throw new InvalidRequestException("Unsupported sort field: " + order.getProperty());
+            }
+        }
     }
 
     private Issue loadInScope(AuthenticatedUser caller, Long issueId) {
