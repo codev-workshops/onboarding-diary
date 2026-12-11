@@ -8,6 +8,7 @@ import static com.codev.diary.support.AuthTestSupport.accessToken;
 import static com.codev.diary.support.AuthTestSupport.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -262,9 +263,14 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.items[0].recruitId").value(recruitId))
                 .andExpect(jsonPath("$.items[0].feedbackCount").value(3))
                 .andExpect(jsonPath("$.items[0].ratedFeedbackCount").value(2))
-                .andExpect(jsonPath("$.items[0].averageRating").value(4.5));
+                .andExpect(jsonPath("$.items[0].averageRating").value(4.5))
+                .andExpect(jsonPath("$.anonymousSummary.eligible").value(false))
+                .andExpect(jsonPath("$.anonymousSummary.minCohortSize").value(3))
+                .andExpect(jsonPath("$.anonymousSummary.cohortSize").value(1))
+                .andExpect(jsonPath("$.anonymousSummary.feedbackCount").value(nullValue()))
+                .andExpect(jsonPath("$.anonymousSummary.comments", hasSize(0)));
 
-        // Formula recruit has no feedback -> averageRating is null
+        // Formula recruit has no feedback -> averageRating is null; recruitId suppresses anonymousSummary (cohort=1)
         mockMvc.perform(get("/api/v1/reports/feedback")
                         .param("recruitId", String.valueOf(formulaRecruitId))
                         .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
@@ -272,7 +278,66 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].feedbackCount").value(0))
                 .andExpect(jsonPath("$.items[0].ratedFeedbackCount").value(0))
-                .andExpect(jsonPath("$.items[0].averageRating").value(nullValue()));
+                .andExpect(jsonPath("$.items[0].averageRating").value(nullValue()))
+                .andExpect(jsonPath("$.anonymousSummary.eligible").value(false))
+                .andExpect(jsonPath("$.anonymousSummary.minCohortSize").value(3))
+                .andExpect(jsonPath("$.anonymousSummary.cohortSize").value(1))
+                .andExpect(jsonPath("$.anonymousSummary.feedbackCount").value(nullValue()))
+                .andExpect(jsonPath("$.anonymousSummary.comments", hasSize(0)));
+    }
+
+    @Test
+    void feedbackReportIncludesKAnonymousSummaryAndExcludesAnonymousFromItemsAndCsv() throws Exception {
+        String hash = passwordEncoder.encode(DEV_PASSWORD);
+        // Add a 3rd active recruit to otherManagerId so otherManagerId's cohort size == 3
+        Long thirdRecruitId = insertUser(
+                "recruit3@report-test.local", hash, "Sam Third", "RECRUIT", otherManagerId, null, true);
+        Instant oneDayAgo = Instant.now().minus(1, ChronoUnit.DAYS);
+        insertAnonymousFeedback(otherRecruitId, otherManagerId, 5, "Secret anonymous praise", oneDayAgo);
+        insertAnonymousFeedback(thirdRecruitId, otherManagerId, 3, "Secret anonymous critique", oneDayAgo);
+
+        String otherManagerToken = accessToken(mockMvc, "manager2@report-test.local");
+
+        // Manager with cohortSize=3 gets eligible anonymousSummary while per-recruit items exclude anonymous rows
+        mockMvc.perform(get("/api/v1/reports/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(otherManagerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(3)))
+                .andExpect(jsonPath("$.items[?(@.recruitId==" + otherRecruitId + ")].feedbackCount")
+                        .value(contains(1)))
+                .andExpect(jsonPath("$.items[?(@.recruitId==" + thirdRecruitId + ")].feedbackCount")
+                        .value(contains(0)))
+                .andExpect(jsonPath("$.anonymousSummary.eligible").value(true))
+                .andExpect(jsonPath("$.anonymousSummary.minCohortSize").value(3))
+                .andExpect(jsonPath("$.anonymousSummary.cohortSize").value(3))
+                .andExpect(jsonPath("$.anonymousSummary.feedbackCount").value(2))
+                .andExpect(jsonPath("$.anonymousSummary.ratedFeedbackCount").value(2))
+                .andExpect(jsonPath("$.anonymousSummary.averageRating").value(4.0))
+                .andExpect(jsonPath(
+                        "$.anonymousSummary.comments",
+                        containsInAnyOrder("Secret anonymous praise", "Secret anonymous critique")));
+
+        // Filtering by single recruitId suppresses anonymousSummary even for cohortSize=3 manager
+        mockMvc.perform(get("/api/v1/reports/feedback")
+                        .param("recruitId", String.valueOf(otherRecruitId))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(otherManagerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anonymousSummary.eligible").value(false))
+                .andExpect(jsonPath("$.anonymousSummary.cohortSize").value(1))
+                .andExpect(jsonPath("$.anonymousSummary.comments", hasSize(0)));
+
+        // CSV export never leaks anonymous comments or counts
+        String csv = mockMvc.perform(get("/api/v1/reports/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(otherManagerToken))
+                        .header(HttpHeaders.ACCEPT, "text/csv"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(csv)
+                .doesNotContain("Secret anonymous praise")
+                .doesNotContain("Secret anonymous critique")
+                .contains(",Sam Third,recruit3@report-test.local,0,0,\r\n");
     }
 
     @Test
@@ -407,6 +472,19 @@ class ReportControllerTest {
                 authorId,
                 recipientId,
                 direction,
+                rating,
+                body,
+                utcTime);
+    }
+
+    private void insertAnonymousFeedback(
+            Long authorId, Long recipientId, Integer rating, String body, Instant createdAt) {
+        LocalDateTime utcTime = LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC);
+        jdbc.update(
+                "INSERT INTO feedback (author_id, recipient_id, direction, rating, body, is_anonymous, created_at) "
+                        + "VALUES (?, ?, 'RECRUIT_TO_MANAGER', ?, ?, TRUE, ?)",
+                authorId,
+                recipientId,
                 rating,
                 body,
                 utcTime);

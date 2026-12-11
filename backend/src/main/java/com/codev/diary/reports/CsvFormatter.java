@@ -76,6 +76,7 @@ public final class CsvFormatter {
         return sb.toString();
     }
 
+    /** Formats per-recruit non-anonymous feedback rows only (anonymous feedback is never exported per recruit). */
     public static String formatFeedback(FeedbackReportResponse report) {
         StringBuilder sb = new StringBuilder();
         sb.append("recruitId,fullName,email,feedbackCount,ratedFeedbackCount,averageRating")

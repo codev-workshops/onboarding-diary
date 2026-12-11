@@ -1079,7 +1079,8 @@ paths:
       summary: List feedback in the caller's scope
       description: >-
         Roles: RECRUIT, MANAGER, ADMIN. Returns feedback given or received by the caller (MANAGER also sees team
-        recruits' feedback; ADMIN sees all).
+        recruits' non-anonymous feedback; ADMIN sees all with anonymous authors masked). Passing authorId never
+        returns other users' anonymous entries.
       parameters:
         - name: direction
           in: query
@@ -1139,7 +1140,8 @@ paths:
       summary: Create feedback for a recruit or assigned manager
       description: >-
         Roles: MANAGER, RECRUIT. MANAGER gives feedback to an assigned recruit (MANAGER_TO_RECRUIT); RECRUIT gives
-        feedback to their assigned manager (RECRUIT_TO_MANAGER). Direction is derived by the server.
+        feedback to their assigned manager (RECRUIT_TO_MANAGER), optionally with anonymous=true. Direction is derived
+        by the server; MANAGER requests with anonymous=true return 400.
       requestBody:
         required: true
         content:
@@ -1161,6 +1163,32 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/feedback/anonymous-summary:
+    get:
+      operationId: getAnonymousFeedbackSummary
+      tags:
+        - feedback
+      summary: Get k-anonymous summary of anonymous feedback
+      description: >-
+        Roles: MANAGER, ADMIN. Aggregates anonymous RECRUIT_TO_MANAGER feedback in the caller's scope (MANAGER:
+        assigned active recruits; ADMIN: all active recruits) when the active recruit cohort size is at least 3.
+        Returns eligible=false with null counts/rating and empty comments when cohort size < 3.
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: K-anonymous feedback summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnonymousFeedbackSummaryDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/feedback/{id}:
     get:
       operationId: getFeedback
@@ -1169,7 +1197,8 @@ paths:
       summary: Get a single feedback entry
       description: >-
         Roles: RECRUIT, MANAGER, ADMIN. Visible to the author, the recipient, the recipient's manager, or any ADMIN.
-        Out-of-scope records return 404.
+        Anonymous entries return 404 to MANAGER, mask authorId/authorName for ADMIN, and remain visible to the writing
+        RECRUIT. Out-of-scope records return 404.
       parameters:
         - name: id
           in: path
@@ -1535,8 +1564,9 @@ paths:
         - reports
       summary: Feedback count and average rating per recruit report
       description: >-
-        Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when
-        Accept: text/csv.
+        Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Per-recruit items and CSV exclude
+        anonymous feedback; JSON also includes anonymousSummary using the k>=3 active-recruit cohort rule (suppressed
+        when recruitId is specified). Returns JSON by default or CSV when Accept: text/csv.
       parameters:
         - $ref: '#/components/parameters/ReportFrom'
         - $ref: '#/components/parameters/ReportTo'
@@ -2235,6 +2265,12 @@ components:
             - 'null'
           minimum: 1
           maximum: 5
+        anonymous:
+          type:
+            - boolean
+            - 'null'
+          default: false
+          description: Submit anonymously (RECRUIT only; defaults to false).
     FeedbackDto:
       type: object
       required:
@@ -2245,13 +2281,16 @@ components:
         - recipientName
         - direction
         - body
+        - anonymous
         - createdAt
       properties:
         id:
           type: integer
           format: int64
         authorId:
-          type: integer
+          type:
+            - integer
+            - 'null'
           format: int64
         authorName:
           type: string
@@ -2270,9 +2309,46 @@ components:
           maximum: 5
         body:
           type: string
+        anonymous:
+          type: boolean
         createdAt:
           type: string
           format: date-time
+    AnonymousFeedbackSummaryDto:
+      type: object
+      required:
+        - eligible
+        - minCohortSize
+        - cohortSize
+        - comments
+      properties:
+        eligible:
+          type: boolean
+        minCohortSize:
+          type: integer
+          format: int32
+        cohortSize:
+          type: integer
+          format: int64
+        feedbackCount:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        ratedFeedbackCount:
+          type:
+            - integer
+            - 'null'
+          format: int64
+        averageRating:
+          type:
+            - number
+            - 'null'
+          format: double
+        comments:
+          type: array
+          items:
+            type: string
     FeedbackPage:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
@@ -2656,6 +2732,7 @@ components:
       type: object
       required:
         - items
+        - anonymousSummary
       properties:
         from:
           type:
@@ -2676,6 +2753,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeedbackSummaryItem'
+        anonymousSummary:
+          $ref: '#/components/schemas/AnonymousFeedbackSummaryDto'
   parameters:
     ReportFrom:
       name: from

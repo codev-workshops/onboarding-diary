@@ -11,6 +11,9 @@ import static com.codev.diary.support.AuthTestSupport.read;
 import static com.codev.diary.support.AuthTestSupport.signup;
 import static com.codev.diary.support.AuthTestSupport.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -323,6 +326,187 @@ class FeedbackControllerTest {
         mockMvc.perform(delete("/api/v1/feedback/{id}", saved.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anonymousFeedbackCreationVisibilityAndAuthorIdAntiProbe() throws Exception {
+        // Manager cannot submit anonymous feedback -> 400 problem+json on field anonymous
+        mockMvc.perform(post("/api/v1/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(managerToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of(
+                                "recipientId", recruitUser.getId(),
+                                "body", "Manager anonymous attempt",
+                                "anonymous", true))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[0].field").value("anonymous"));
+
+        // Recruit submits non-anonymous and anonymous feedback to assigned manager
+        Feedback named = feedbackRepository.save(new Feedback(
+                recruitUser.getId(),
+                managerUser.getId(),
+                FeedbackDirection.RECRUIT_TO_MANAGER,
+                (short) 5,
+                "Public praise"));
+
+        String anonResp = mockMvc.perform(post("/api/v1/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of(
+                                "recipientId", managerUser.getId(),
+                                "body", "Candid anonymous note",
+                                "rating", 3,
+                                "anonymous", true))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.anonymous").value(true))
+                .andExpect(jsonPath("$.authorId").value(recruitUser.getId()))
+                .andExpect(jsonPath("$.authorName").value("Riley Recruit"))
+                .andExpect(jsonPath("$.direction").value("RECRUIT_TO_MANAGER"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        Long anonId = read(anonResp).get("id").asLong();
+
+        // Writing recruit sees both entries (including own anonymous with own identity)
+        mockMvc.perform(get("/api/v1/feedback")
+                        .param("authorId", recruitUser.getId().toString())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/v1/feedback/{id}", anonId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anonymous").value(true))
+                .andExpect(jsonPath("$.authorId").value(recruitUser.getId()))
+                .andExpect(jsonPath("$.authorName").value("Riley Recruit"));
+
+        // Manager list excludes anonymous completely; GET /{id} returns 404 (no 403 oracle)
+        mockMvc.perform(get("/api/v1/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(named.getId()));
+
+        mockMvc.perform(get("/api/v1/feedback/{id}", anonId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(managerToken)))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        // Admin sees anonymous entry masked in list and GET /{id}
+        mockMvc.perform(get("/api/v1/feedback/{id}", anonId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anonymous").value(true))
+                .andExpect(jsonPath("$.authorId").value(nullValue()))
+                .andExpect(jsonPath("$.authorName").value("Anonymous"));
+
+        // Probing by authorId as ADMIN or MANAGER never reveals anonymous rows
+        mockMvc.perform(get("/api/v1/feedback")
+                        .param("authorId", recruitUser.getId().toString())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(named.getId()));
+
+        mockMvc.perform(get("/api/v1/feedback")
+                        .param("authorId", recruitUser.getId().toString())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(managerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(named.getId()));
+    }
+
+    @Test
+    void anonymousSummaryEnforcesAuthThresholdAndDateFilter() throws Exception {
+        // Auth checks: 401 unauthenticated, 403 recruit
+        mockMvc.perform(get("/api/v1/feedback/anonymous-summary")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/feedback/anonymous-summary")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
+                .andExpect(status().isForbidden());
+
+        // Invalid date range -> 400 on field from
+        mockMvc.perform(get("/api/v1/feedback/anonymous-summary")
+                        .param("from", "2026-07-10")
+                        .param("to", "2026-07-01")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(managerToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[0].field").value("from"));
+
+        User cohortMgr = createUser(uniqueEmail(), "Cohort Manager", Role.MANAGER, null);
+        User r1 = createUser(uniqueEmail(), "Cohort R1", Role.RECRUIT, cohortMgr.getId());
+        User r2 = createUser(uniqueEmail(), "Cohort R2", Role.RECRUIT, cohortMgr.getId());
+        User inactive = createUser(uniqueEmail(), "Inactive R", Role.RECRUIT, cohortMgr.getId());
+        inactive.setActive(false);
+        userRepository.save(inactive);
+        User r3 = null;
+        try {
+            String cohortMgrToken = accessToken(mockMvc, cohortMgr.getEmail());
+
+            feedbackRepository.save(new Feedback(
+                    r1.getId(), cohortMgr.getId(), FeedbackDirection.RECRUIT_TO_MANAGER, (short) 5, "Anon one", true));
+            feedbackRepository.save(new Feedback(
+                    r2.getId(), cohortMgr.getId(), FeedbackDirection.RECRUIT_TO_MANAGER, (short) 4, "Anon two", true));
+
+            // 2 active recruits (+ 1 inactive) < 3 -> suppressed
+            mockMvc.perform(get("/api/v1/feedback/anonymous-summary")
+                            .header(HttpHeaders.AUTHORIZATION, bearer(cohortMgrToken)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.eligible").value(false))
+                    .andExpect(jsonPath("$.minCohortSize").value(3))
+                    .andExpect(jsonPath("$.cohortSize").value(2))
+                    .andExpect(jsonPath("$.feedbackCount").value(nullValue()))
+                    .andExpect(jsonPath("$.ratedFeedbackCount").value(nullValue()))
+                    .andExpect(jsonPath("$.averageRating").value(nullValue()))
+                    .andExpect(jsonPath("$.comments", hasSize(0)));
+
+            // Add 3rd active recruit -> eligible
+            r3 = createUser(uniqueEmail(), "Cohort R3", Role.RECRUIT, cohortMgr.getId());
+            feedbackRepository.save(new Feedback(
+                    r3.getId(), cohortMgr.getId(), FeedbackDirection.RECRUIT_TO_MANAGER, null, "Anon three", true));
+
+            mockMvc.perform(get("/api/v1/feedback/anonymous-summary")
+                            .header(HttpHeaders.AUTHORIZATION, bearer(cohortMgrToken)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.eligible").value(true))
+                    .andExpect(jsonPath("$.minCohortSize").value(3))
+                    .andExpect(jsonPath("$.cohortSize").value(3))
+                    .andExpect(jsonPath("$.feedbackCount").value(3))
+                    .andExpect(jsonPath("$.ratedFeedbackCount").value(2))
+                    .andExpect(jsonPath("$.averageRating").value(4.5))
+                    .andExpect(jsonPath("$.comments", containsInAnyOrder("Anon one", "Anon two", "Anon three")));
+
+            // Future date filter yields 0 feedback
+            mockMvc.perform(get("/api/v1/feedback/anonymous-summary")
+                            .param("from", "2099-01-01")
+                            .param("to", "2099-01-31")
+                            .header(HttpHeaders.AUTHORIZATION, bearer(cohortMgrToken)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.eligible").value(true))
+                    .andExpect(jsonPath("$.feedbackCount").value(0))
+                    .andExpect(jsonPath("$.ratedFeedbackCount").value(0))
+                    .andExpect(jsonPath("$.averageRating").value(nullValue()))
+                    .andExpect(jsonPath("$.comments", hasSize(0)));
+
+            // Admin sees org-wide anonymous summary
+            mockMvc.perform(get("/api/v1/feedback/anonymous-summary")
+                            .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.eligible").value(true))
+                    .andExpect(jsonPath("$.feedbackCount").value(3))
+                    .andExpect(jsonPath("$.comments", containsInAnyOrder("Anon one", "Anon two", "Anon three")));
+        } finally {
+            feedbackRepository.deleteAll();
+            if (r3 != null) {
+                userRepository.deleteById(r3.getId());
+            }
+            userRepository.deleteById(inactive.getId());
+            userRepository.deleteById(r2.getId());
+            userRepository.deleteById(r1.getId());
+            userRepository.deleteById(cohortMgr.getId());
+        }
     }
 
     private User createUser(String email, String fullName, Role role, Long managerId) {

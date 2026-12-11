@@ -3,6 +3,8 @@ package com.codev.diary.reports;
 import com.codev.diary.common.InvalidRequestException;
 import com.codev.diary.common.ResourceNotFoundException;
 import com.codev.diary.dashboard.RecruitProgressItem;
+import com.codev.diary.feedback.AnonymousFeedbackSummaryDto;
+import com.codev.diary.feedback.FeedbackService;
 import com.codev.diary.security.AuthenticatedUser;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,9 +26,11 @@ public class ReportService {
     static final List<String> PRIORITIES = List.of("HIGH", "MEDIUM", "LOW");
 
     private final ReportQueryRepository repository;
+    private final FeedbackService feedbackService;
 
-    public ReportService(ReportQueryRepository repository) {
+    public ReportService(ReportQueryRepository repository, FeedbackService feedbackService) {
         this.repository = repository;
+        this.feedbackService = feedbackService;
     }
 
     public RecruitProgressReportResponse getRecruitProgress(
@@ -75,7 +79,10 @@ public class ReportService {
         Long managerFilter = validateAndResolveScope(caller, from, to, recruitId);
         List<FeedbackSummaryItem> items = repository.findFeedbackSummary(
                 managerFilter, recruitId, toFromTimestamp(from), toToExclusiveTimestamp(to));
-        return new FeedbackReportResponse(from, to, recruitId, items);
+        AnonymousFeedbackSummaryDto anonymousSummary = recruitId != null
+                ? AnonymousFeedbackSummaryDto.suppressed(1L)
+                : feedbackService.anonymousSummary(caller, from, to);
+        return new FeedbackReportResponse(from, to, recruitId, items, anonymousSummary);
     }
 
     static String ageBucketFor(Instant createdAt, Instant now) {

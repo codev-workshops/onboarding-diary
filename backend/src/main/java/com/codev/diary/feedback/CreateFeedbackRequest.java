@@ -10,4 +10,10 @@ import jakarta.validation.constraints.Size;
 public record CreateFeedbackRequest(
         @NotNull Long recipientId,
         @NotBlank @Size(max = 4000) String body,
-        @Min(1) @Max(5) Integer rating) {}
+        @Min(1) @Max(5) Integer rating,
+        Boolean anonymous) {
+
+    public CreateFeedbackRequest(Long recipientId, String body, Integer rating) {
+        this(recipientId, body, rating, null);
+    }
+}

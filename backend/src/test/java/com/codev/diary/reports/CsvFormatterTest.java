@@ -2,9 +2,11 @@ package com.codev.diary.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.codev.diary.feedback.AnonymousFeedbackSummaryDto;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -69,5 +71,21 @@ class CsvFormatterTest {
         assertThat(ReportController.wantsCsv("text/csv;charset=utf-8")).isTrue();
         assertThat(ReportController.wantsCsv("text/csv, application/json;q=0.5")).isTrue();
         assertThat(ReportController.wantsCsv("text/csv, */*;q=0.8")).isTrue();
+    }
+
+    @Test
+    void formatFeedbackExcludesAnonymousSummaryComments() {
+        FeedbackReportResponse report = new FeedbackReportResponse(
+                null,
+                null,
+                null,
+                List.of(new FeedbackSummaryItem(10L, "Riley Recruit", "riley@test", 2, 1, 4.0)),
+                new AnonymousFeedbackSummaryDto(true, 3, 4, 1L, 1L, 5.0, List.of("Private anonymous comment")));
+
+        String csv = CsvFormatter.formatFeedback(report);
+        assertThat(csv)
+                .startsWith("recruitId,fullName,email,feedbackCount,ratedFeedbackCount,averageRating\r\n")
+                .contains("10,Riley Recruit,riley@test,2,1,4.0\r\n")
+                .doesNotContain("Private anonymous comment");
     }
 }

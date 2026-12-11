@@ -12,4 +12,5 @@ public record FeedbackDto(
         FeedbackDirection direction,
         Integer rating,
         String body,
+        boolean anonymous,
         Instant createdAt) {}

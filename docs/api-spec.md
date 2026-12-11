@@ -102,9 +102,10 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 | Method | Path | Roles | Scope / notes |
 | ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/feedback` | ADMIN, MANAGER, RECRUIT | Given or received by caller (MANAGER also team); ADMIN all. Filters `direction`, `recipientId`, `authorId` |
-| POST | `/api/v1/feedback` | MANAGER, RECRUIT | `{recipientId, body, rating?}`; MANAGER → team recruit, RECRUIT → own manager; direction set by server (G8) |
-| GET | `/api/v1/feedback/{id}` | ADMIN, MANAGER, RECRUIT | Author, recipient, recipient's manager, ADMIN |
+| GET | `/api/v1/feedback` | ADMIN, MANAGER, RECRUIT | Given or received by caller (MANAGER excludes anonymous; ADMIN masks anonymous authors). Filters `direction`, `recipientId`, `authorId` (never reveals others' anonymous entries) |
+| POST | `/api/v1/feedback` | MANAGER, RECRUIT | `{recipientId, body, rating?, anonymous?}`; MANAGER → team recruit (`anonymous` rejected with 400), RECRUIT → own manager (may set `anonymous: true`); direction set by server (G8) |
+| GET | `/api/v1/feedback/anonymous-summary` | ADMIN, MANAGER | K-anonymous summary (`k >= 3` active recruits in scope) of anonymous feedback with optional `from`, `to` dates; returns shuffled comment bodies only |
+| GET | `/api/v1/feedback/{id}` | ADMIN, MANAGER, RECRUIT | Author, recipient, recipient's manager, ADMIN; anonymous entries return `404` to MANAGER and mask author for ADMIN |
 | DELETE | `/api/v1/feedback/{id}` | ADMIN | Moderation only; feedback is immutable → `204` |
 
 ### Notes
@@ -133,4 +134,4 @@ All accept `from`, `to` (dates) and `recruitId`; JSON by default, CSV with `Acce
 | GET | `/api/v1/reports/recruit-progress` | ADMIN, MANAGER | Tasks done/total, overdue, open issues per recruit; team / all |
 | GET | `/api/v1/reports/tasks` | ADMIN, MANAGER | Task counts by category × status; team / all |
 | GET | `/api/v1/reports/issues` | ADMIN, MANAGER | Open issues by age bucket and priority; team / all |
-| GET | `/api/v1/reports/feedback` | ADMIN, MANAGER | Feedback count and average rating per recruit; team / all |
+| GET | `/api/v1/reports/feedback` | ADMIN, MANAGER | Non-anonymous feedback count and average rating per recruit (JSON & CSV) plus k-anonymous `anonymousSummary` (JSON, suppressed when `recruitId` is set); team / all |

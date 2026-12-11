@@ -5,9 +5,11 @@ import com.codev.diary.security.AuthenticatedUser;
 import com.codev.diary.security.CurrentUser;
 import com.codev.diary.security.RoleExpressions;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -50,6 +52,15 @@ public class FeedbackController {
     public FeedbackDto create(
             @CurrentUser AuthenticatedUser caller, @Valid @RequestBody CreateFeedbackRequest request) {
         return feedbackService.create(caller, request);
+    }
+
+    @GetMapping("/anonymous-summary")
+    @PreAuthorize(RoleExpressions.MANAGER_OR_ADMIN)
+    public AnonymousFeedbackSummaryDto anonymousSummary(
+            @CurrentUser AuthenticatedUser caller,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return feedbackService.anonymousSummary(caller, from, to);
     }
 
     @GetMapping("/{id}")

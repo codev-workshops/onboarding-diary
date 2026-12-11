@@ -163,7 +163,7 @@ public class ReportQueryRepository {
                        COUNT(f.rating) AS rated_feedback_count,
                        AVG(CAST(f.rating AS DOUBLE)) AS average_rating
                 FROM users u
-                LEFT JOIN feedback f ON f.recipient_id = u.id
+                LEFT JOIN feedback f ON f.recipient_id = u.id AND f.is_anonymous = FALSE
                 """)
                 .append(joinFilter)
                 .append(" WHERE u.role = 'RECRUIT'");

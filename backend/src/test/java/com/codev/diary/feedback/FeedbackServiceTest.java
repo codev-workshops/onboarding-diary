@@ -17,6 +17,7 @@ import com.codev.diary.security.Role;
 import com.codev.diary.users.User;
 import com.codev.diary.users.UserRepository;
 import java.lang.reflect.Field;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -214,6 +215,115 @@ class FeedbackServiceTest {
 
         when(feedbackRepository.findById(41L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.delete(41L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void createRejectsAnonymousFromManagerAndAllowsRecruit() {
+        AuthenticatedUser manager = new AuthenticatedUser(2L, "m@test", "Morgan Manager", Role.MANAGER, null);
+        assertThatThrownBy(() -> service.create(manager, new CreateFeedbackRequest(3L, "Secret", 4, true)))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("anonymous");
+
+        AuthenticatedUser recruit = new AuthenticatedUser(3L, "r@test", "Riley Recruit", Role.RECRUIT, 2L);
+        User mgr = user(2L, "m@test", "Morgan Manager", Role.MANAGER, null);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(mgr));
+        when(feedbackRepository.save(any(Feedback.class))).thenAnswer(inv -> {
+            Feedback f = inv.getArgument(0);
+            setField(f, "id", 50L);
+            f.onCreate();
+            return f;
+        });
+
+        FeedbackDto dto = service.create(recruit, new CreateFeedbackRequest(2L, "  Honest feedback  ", 4, true));
+        assertThat(dto.anonymous()).isTrue();
+        assertThat(dto.authorId()).isEqualTo(3L);
+        assertThat(dto.authorName()).isEqualTo("Riley Recruit");
+        assertThat(dto.direction()).isEqualTo(FeedbackDirection.RECRUIT_TO_MANAGER);
+    }
+
+    @Test
+    void getAnonymousHidesFromManagerMasksForAdminAndShowsToAuthor() {
+        Feedback anon = new Feedback(3L, 2L, FeedbackDirection.RECRUIT_TO_MANAGER, (short) 4, "Candid note", true);
+        setField(anon, "id", 60L);
+        anon.onCreate();
+        when(feedbackRepository.findById(60L)).thenReturn(Optional.of(anon));
+        when(userRepository.findAllById(Set.of(2L)))
+                .thenReturn(List.of(user(2L, "m@test", "Morgan Manager", Role.MANAGER, null)));
+        when(userRepository.findAllById(Set.of(2L, 3L)))
+                .thenReturn(List.of(
+                        user(2L, "m@test", "Morgan Manager", Role.MANAGER, null),
+                        user(3L, "r@test", "Riley Recruit", Role.RECRUIT, 2L)));
+
+        AuthenticatedUser admin = new AuthenticatedUser(1L, "a@test", "Admin", Role.ADMIN, null);
+        AuthenticatedUser manager = new AuthenticatedUser(2L, "m@test", "Morgan Manager", Role.MANAGER, null);
+        AuthenticatedUser author = new AuthenticatedUser(3L, "r@test", "Riley Recruit", Role.RECRUIT, 2L);
+        AuthenticatedUser otherRecruit = new AuthenticatedUser(9L, "o@test", "Other", Role.RECRUIT, 2L);
+
+        assertThatThrownBy(() -> service.get(manager, 60L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.get(otherRecruit, 60L)).isInstanceOf(ResourceNotFoundException.class);
+
+        FeedbackDto adminView = service.get(admin, 60L);
+        assertThat(adminView.anonymous()).isTrue();
+        assertThat(adminView.authorId()).isNull();
+        assertThat(adminView.authorName()).isEqualTo("Anonymous");
+
+        FeedbackDto authorView = service.get(author, 60L);
+        assertThat(authorView.anonymous()).isTrue();
+        assertThat(authorView.authorId()).isEqualTo(3L);
+        assertThat(authorView.authorName()).isEqualTo("Riley Recruit");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anonymousSummaryEnforcesDateValidationCohortThresholdAndAggregation() {
+        AuthenticatedUser manager = new AuthenticatedUser(2L, "m@test", "Morgan", Role.MANAGER, null);
+        AuthenticatedUser admin = new AuthenticatedUser(1L, "a@test", "Admin", Role.ADMIN, null);
+
+        assertThatThrownBy(() -> service.anonymousSummary(
+                        manager, LocalDate.of(2026, 6, 10), LocalDate.of(2026, 6, 1)))
+                .isInstanceOf(InvalidRequestException.class);
+
+        when(feedbackRepository.countActiveRecruitsByManagerId(2L)).thenReturn(2L);
+        AnonymousFeedbackSummaryDto suppressed = service.anonymousSummary(manager, null, null);
+        assertThat(suppressed.eligible()).isFalse();
+        assertThat(suppressed.minCohortSize()).isEqualTo(3);
+        assertThat(suppressed.cohortSize()).isEqualTo(2L);
+        assertThat(suppressed.feedbackCount()).isNull();
+        assertThat(suppressed.ratedFeedbackCount()).isNull();
+        assertThat(suppressed.averageRating()).isNull();
+        assertThat(suppressed.comments()).isEmpty();
+
+        when(feedbackRepository.countActiveRecruitsByManagerId(2L)).thenReturn(3L);
+        Feedback a1 = new Feedback(3L, 2L, FeedbackDirection.RECRUIT_TO_MANAGER, (short) 5, "Great support", true);
+        Feedback a2 = new Feedback(4L, 2L, FeedbackDirection.RECRUIT_TO_MANAGER, (short) 4, "More pairing", true);
+        Feedback a3 = new Feedback(5L, 2L, FeedbackDirection.RECRUIT_TO_MANAGER, null, "Unrated note", true);
+        when(feedbackRepository.findAll(any(Specification.class))).thenReturn(List.of(a1, a2, a3));
+
+        AnonymousFeedbackSummaryDto eligible =
+                service.anonymousSummary(manager, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        assertThat(eligible.eligible()).isTrue();
+        assertThat(eligible.minCohortSize()).isEqualTo(3);
+        assertThat(eligible.cohortSize()).isEqualTo(3L);
+        assertThat(eligible.feedbackCount()).isEqualTo(3L);
+        assertThat(eligible.ratedFeedbackCount()).isEqualTo(2L);
+        assertThat(eligible.averageRating()).isEqualTo(4.5);
+        assertThat(eligible.comments()).containsExactlyInAnyOrder("Great support", "More pairing", "Unrated note");
+
+        when(feedbackRepository.countAllActiveRecruits()).thenReturn(4L);
+        when(feedbackRepository.findAll(any(Specification.class))).thenReturn(List.of(a3));
+        AnonymousFeedbackSummaryDto adminSummary = service.anonymousSummary(admin, null, null);
+        assertThat(adminSummary.eligible()).isTrue();
+        assertThat(adminSummary.feedbackCount()).isEqualTo(1L);
+        assertThat(adminSummary.ratedFeedbackCount()).isZero();
+        assertThat(adminSummary.averageRating()).isNull();
+        assertThat(adminSummary.comments()).containsExactly("Unrated note");
+    }
+
+    @Test
+    void feedbackToStringDoesNotLeakAuthorOrBody() {
+        Feedback anon = new Feedback(77777L, 2L, FeedbackDirection.RECRUIT_TO_MANAGER, (short) 4, "SUPER_SECRET_BODY", true);
+        String repr = anon.toString();
+        assertThat(repr).doesNotContain("77777").doesNotContain("SUPER_SECRET_BODY");
     }
 
     private static User user(Long id, String email, String fullName, Role role, Long managerId) {

@@ -36,17 +36,31 @@ public class Feedback {
     @Column(nullable = false, updatable = false, length = 4000)
     private String body;
 
+    @Column(name = "is_anonymous", nullable = false, updatable = false)
+    private boolean anonymous;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     protected Feedback() {}
 
     public Feedback(Long authorId, Long recipientId, FeedbackDirection direction, Short rating, String body) {
+        this(authorId, recipientId, direction, rating, body, false);
+    }
+
+    public Feedback(
+            Long authorId,
+            Long recipientId,
+            FeedbackDirection direction,
+            Short rating,
+            String body,
+            boolean anonymous) {
         this.authorId = authorId;
         this.recipientId = recipientId;
         this.direction = direction;
         this.rating = rating;
         this.body = body;
+        this.anonymous = anonymous;
     }
 
     @PrePersist
@@ -78,7 +92,26 @@ public class Feedback {
         return body;
     }
 
+    public boolean isAnonymous() {
+        return anonymous;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    @Override
+    public String toString() {
+        return "Feedback{id="
+                + id
+                + ", recipientId="
+                + recipientId
+                + ", direction="
+                + direction
+                + ", anonymous="
+                + anonymous
+                + ", createdAt="
+                + createdAt
+                + "}";
     }
 }
