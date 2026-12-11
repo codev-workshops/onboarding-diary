@@ -59,15 +59,14 @@ test.describe("Dashboard and reports", { tag: "@regression" }, () => {
     page,
     request,
   }) => {
-    const recruit = await apiLogin(request, "recruit");
-
-    const beforeRes = await request.get(`${BACKEND_URL}/api/v1/dashboard/summary`, {
-      headers: authHeaders(recruit.accessToken),
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const email = `dash-recruit-${suffix}@diary.local`;
+    const signupRes = await request.post(`${BACKEND_URL}/api/v1/auth/signup`, {
+      data: { fullName: `Dashboard Recruit ${suffix}`, email, password: DEV_PASSWORD },
     });
-    expect(beforeRes.status()).toBe(200);
-    const before = (await beforeRes.json()) as BackendSummary;
+    expect(signupRes.status()).toBe(201);
+    const recruit = (await signupRes.json()) as AuthSession;
 
-    const suffix = Date.now();
     const inProgressTaskRes = await request.post(`${BACKEND_URL}/api/v1/tasks`, {
       headers: authHeaders(recruit.accessToken),
       data: {
@@ -127,16 +126,18 @@ test.describe("Dashboard and reports", { tag: "@regression" }, () => {
 
     const shell = new AppShell(page);
     const dashboard = new DashboardPage(page);
-    await new LoginPage(page).loginAs("recruit");
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+    await loginPage.login(email, DEV_PASSWORD);
     await shell.expectSignedInAs("RECRUIT");
     await dashboard.expectSummaryLoaded();
 
-    await expect(dashboard.statValue("tasks-done")).toHaveText(String(before.tasksByStatus.done + 1));
-    await expect(dashboard.statValue("tasks-in-progress")).toHaveText(String(before.tasksByStatus.inProgress + 1));
-    await expect(dashboard.statValue("open-issues")).toHaveText(String(before.openIssues + 1));
-    await expect(dashboard.statValue("tasks-overdue")).toHaveText(String(before.overdueTasks));
-    await expect(dashboard.statValue("feedback")).toHaveText(String(before.feedbackCount));
-    await expect(dashboard.statValue("notes")).toHaveText(String(before.notesCount));
+    await expect(dashboard.statValue("tasks-done")).toHaveText("1");
+    await expect(dashboard.statValue("tasks-in-progress")).toHaveText("1");
+    await expect(dashboard.statValue("open-issues")).toHaveText("1");
+    await expect(dashboard.statValue("tasks-overdue")).toHaveText("0");
+    await expect(dashboard.statValue("feedback")).toHaveText("0");
+    await expect(dashboard.statValue("notes")).toHaveText("0");
 
     await expect(dashboard.recruitsSection).toHaveCount(0);
     await expect(dashboard.viewReportsLink).toHaveCount(0);
@@ -146,25 +147,24 @@ test.describe("Dashboard and reports", { tag: "@regression" }, () => {
     expect(serious).toEqual([]);
   });
 
-  test("TC-DASH-002 manager dashboard shows team counts and per-recruit progress table", async ({ page, request }) => {
-    const manager = await apiLogin(request, "manager");
+  test("TC-DASH-002 manager dashboard shows team counts and per-recruit progress table", async ({ page }) => {
+    const shell = new AppShell(page);
+    const dashboard = new DashboardPage(page);
+    const summaryPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/v1/dashboard/summary") && res.status() === 200,
+    );
+    const recruitsPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/v1/dashboard/recruits") && res.status() === 200,
+    );
 
-    const [summaryRes, recruitsRes] = await Promise.all([
-      request.get(`${BACKEND_URL}/api/v1/dashboard/summary`, { headers: authHeaders(manager.accessToken) }),
-      request.get(`${BACKEND_URL}/api/v1/dashboard/recruits`, { headers: authHeaders(manager.accessToken) }),
-    ]);
-    expect(summaryRes.status()).toBe(200);
-    expect(recruitsRes.status()).toBe(200);
-
+    await new LoginPage(page).loginAs("manager");
+    await shell.expectSignedInAs("MANAGER");
+    const [summaryRes, recruitsRes] = await Promise.all([summaryPromise, recruitsPromise]);
     const summary = (await summaryRes.json()) as BackendSummary;
     const recruitsBody = (await recruitsRes.json()) as { items: BackendRecruitProgress[] };
     const seededRecruit = recruitsBody.items.find((r) => r.email === ACCOUNTS.recruit.email);
     expect(seededRecruit).toBeDefined();
 
-    const shell = new AppShell(page);
-    const dashboard = new DashboardPage(page);
-    await new LoginPage(page).loginAs("manager");
-    await shell.expectSignedInAs("MANAGER");
     await dashboard.expectSummaryLoaded();
 
     await expect(dashboard.statValue("recruits")).toHaveText(String(summary.activeRecruits ?? 0));

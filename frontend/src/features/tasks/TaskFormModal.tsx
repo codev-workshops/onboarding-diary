@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { Alert, Button, Input, Modal, Select, Textarea } from "@/components/ui";
 import { applyFieldErrors, errorMessage } from "@/lib/api/errors";
 import { useZodForm } from "@/lib/forms/useZodForm";
@@ -39,7 +39,12 @@ function defaultValuesFor(task: TaskResponse | null): TaskFormValues {
   };
 }
 
-export function TaskFormModal({ open, task, isManagerOrAdmin, recruits, onClose, onSuccess }: TaskFormModalProps) {
+export function TaskFormModal(props: TaskFormModalProps) {
+  if (!props.open) return null;
+  return <TaskFormModalContent key={props.task?.id ?? "new"} {...props} />;
+}
+
+function TaskFormModalContent({ open, task, isManagerOrAdmin, recruits, onClose, onSuccess }: TaskFormModalProps) {
   const formId = useId();
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -48,13 +53,7 @@ export function TaskFormModal({ open, task, isManagerOrAdmin, recruits, onClose,
 
   const schema = useMemo(() => createTaskFormSchema(requireRecruit), [requireRecruit]);
   const form = useZodForm(schema, { defaultValues: defaultValuesFor(task) });
-  const { reset } = form;
   const { errors } = form.formState;
-
-  useEffect(() => {
-    if (!open) return;
-    reset(defaultValuesFor(task));
-  }, [open, task, reset]);
 
   const handleClose = useCallback(() => {
     setServerError(null);
