@@ -131,7 +131,13 @@ export function TaskFormModal({ open, task, isManagerOrAdmin, recruits, onClose,
         </>
       }
     >
-      <form id={formId} onSubmit={onSubmit} noValidate className="flex flex-col gap-4" data-testid="task-form">
+      <form
+        id={formId}
+        onSubmit={onSubmit}
+        noValidate
+        className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto px-0.5"
+        data-testid="task-form"
+      >
         {serverError ? (
           <Alert tone="danger" data-testid="task-form-error">
             {serverError}
