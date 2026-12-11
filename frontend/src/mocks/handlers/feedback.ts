@@ -40,7 +40,7 @@ const SEEDED_USERS: UserProfile[] = [
     mustChangePassword: false,
   },
   {
-    id: 4,
+    id: 104,
     email: "jordan@onboarding.local",
     fullName: "Jordan Recruit",
     role: "RECRUIT",
@@ -80,7 +80,7 @@ function seedFeedback(): FeedbackItem[] {
       id: 103,
       authorId: 2,
       authorName: "Morgan Manager",
-      recipientId: 4,
+      recipientId: 104,
       recipientName: "Jordan Recruit",
       direction: "MANAGER_TO_RECRUIT",
       rating: null,
@@ -89,7 +89,7 @@ function seedFeedback(): FeedbackItem[] {
     },
     {
       id: 104,
-      authorId: 4,
+      authorId: 104,
       authorName: "Jordan Recruit",
       recipientId: 2,
       recipientName: "Morgan Manager",
@@ -114,7 +114,20 @@ function caller(request: Request): UserProfile | undefined {
   const match = /^Bearer mock-access-(\d+)$/.exec(request.headers.get("Authorization") ?? "");
   if (!match) return undefined;
   const id = Number(match[1]);
-  return SEEDED_USERS.find((user) => user.id === id && user.active);
+  const seeded = SEEDED_USERS.find((user) => user.id === id && user.active);
+  if (seeded) return seeded;
+  // Support newly signed-up mock recruits (auth mock issues sequential IDs starting at 4).
+  return {
+    id,
+    email: `recruit-${id}@onboarding.local`,
+    fullName: `Recruit #${id}`,
+    role: "RECRUIT",
+    managerId: null,
+    managerName: null,
+    startDate: null,
+    active: true,
+    mustChangePassword: false,
+  };
 }
 
 function teamRecruitIds(managerId: number): Set<number> {
