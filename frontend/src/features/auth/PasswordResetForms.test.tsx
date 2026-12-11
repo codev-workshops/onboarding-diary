@@ -16,6 +16,21 @@ describe("ForgotPasswordForm", () => {
     await user.type(screen.getByTestId("forgot-email"), "nobody@example.com");
     await user.click(screen.getByTestId("forgot-submit"));
     expect(await screen.findByTestId("forgot-success")).toHaveTextContent("Check your inbox");
+
+    await user.click(screen.getByTestId("forgot-send-another"));
+    expect(screen.getByTestId("forgot-email")).toHaveValue("nobody@example.com");
+    expect(screen.getByTestId("forgot-submit")).toBeInTheDocument();
+  });
+
+  it("shows a fresh form when the page is shown again", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<ForgotPasswordForm />);
+    await user.type(screen.getByTestId("forgot-email"), "nobody@example.com");
+    await user.click(screen.getByTestId("forgot-submit"));
+    await screen.findByTestId("forgot-success");
+    unmount();
+    renderWithProviders(<ForgotPasswordForm />);
+    expect(screen.getByTestId("forgot-email")).toHaveValue("");
   });
 
   it("shows an error when the request fails", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Input } from "@/components/ui";
 import { apiClient } from "@/lib/api/client";
 import { errorMessage, unwrap } from "@/lib/api/errors";
@@ -14,6 +14,17 @@ export function ForgotPasswordForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const form = useZodForm(forgotPasswordSchema, { defaultValues: { email: "" } });
   const { errors, isSubmitting } = form.formState;
+  const { reset } = form;
+
+  // Next.js keeps visited pages mounted but hidden; start fresh whenever the page is shown again.
+  useEffect(
+    () => () => {
+      setSent(false);
+      setFormError(null);
+      reset();
+    },
+    [reset],
+  );
 
   const onSubmit = form.handleSubmit(async (body) => {
     setFormError(null);
@@ -37,9 +48,14 @@ export function ForgotPasswordForm() {
       }
     >
       {sent ? (
-        <Alert tone="success" title="Check your inbox" data-testid="forgot-success">
-          If an account exists for that email, a reset link is on its way. The link expires in 30 minutes.
-        </Alert>
+        <div className="flex flex-col gap-4">
+          <Alert tone="success" title="Check your inbox" data-testid="forgot-success">
+            If an account exists for that email, a reset link is on its way. The link expires in 30 minutes.
+          </Alert>
+          <Button variant="secondary" onClick={() => setSent(false)} data-testid="forgot-send-another">
+            Send another link
+          </Button>
+        </div>
       ) : (
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4" data-testid="forgot-form">
           {formError ? (
