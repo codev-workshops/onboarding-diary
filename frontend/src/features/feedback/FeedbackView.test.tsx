@@ -92,6 +92,20 @@ describe("FeedbackView", () => {
     expect(screen.getByTestId("feedback-pagination-status")).toHaveTextContent("Page 1 of 2");
   });
 
+  it("resets direction filter when URL query params are cleared", async () => {
+    setLocation("/feedback?direction=MANAGER_TO_RECRUIT");
+    signInAs("MANAGER");
+    const { rerender } = renderWithProviders(<FeedbackView />);
+
+    expect(await screen.findByTestId("feedback-item-101")).toBeInTheDocument();
+    expect(screen.queryByTestId("feedback-item-102")).not.toBeInTheDocument();
+
+    setLocation("/feedback");
+    rerender(<FeedbackView />);
+
+    expect(await screen.findByTestId("feedback-item-102")).toBeInTheDocument();
+  });
+
   it("shows empty state and handles fetch error with retry", async () => {
     const user = userEvent.setup();
     server.use(http.get("*/api/v1/feedback", () => HttpResponse.error(), { once: true }));

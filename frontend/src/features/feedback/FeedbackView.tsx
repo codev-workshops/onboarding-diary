@@ -73,8 +73,22 @@ export function FeedbackView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [direction, setDirection] = useState<DirectionFilter>(() => parseDirection(searchParams.get("direction")));
-  const [page, setPage] = useState<number>(() => parsePage(searchParams.get("page")));
+  const searchKey = searchParams.toString();
+  const [filterState, setFilterState] = useState(() => ({
+    searchKey,
+    direction: parseDirection(searchParams.get("direction")),
+    page: parsePage(searchParams.get("page")),
+  }));
+
+  if (filterState.searchKey !== searchKey) {
+    setFilterState({
+      searchKey,
+      direction: parseDirection(searchParams.get("direction")),
+      page: parsePage(searchParams.get("page")),
+    });
+  }
+
+  const { direction, page } = filterState;
   const [giveModalOpen, setGiveModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FeedbackItem | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -110,20 +124,19 @@ export function FeedbackView() {
 
   function handleDirectionChange(next: string) {
     const nextDirection = parseDirection(next);
-    setDirection(nextDirection);
-    setPage(0);
+    setFilterState({ searchKey, direction: nextDirection, page: 0 });
     updateUrl(nextDirection, 0);
   }
 
   function handlePageChange(nextPage: number) {
-    setPage(nextPage);
+    setFilterState({ searchKey, direction, page: nextPage });
     updateUrl(direction, nextPage);
   }
 
   function handleCreated() {
     setStatusMessage("Feedback submitted.");
     if (page !== 0) {
-      setPage(0);
+      setFilterState({ searchKey, direction, page: 0 });
       updateUrl(direction, 0);
     }
   }
@@ -133,7 +146,7 @@ export function FeedbackView() {
     const currentCount = feedbackQuery.data?.items.length ?? 0;
     if (currentCount <= 1 && page > 0) {
       const nextPage = page - 1;
-      setPage(nextPage);
+      setFilterState({ searchKey, direction, page: nextPage });
       updateUrl(direction, nextPage);
     }
   }
