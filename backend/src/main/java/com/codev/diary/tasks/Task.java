@@ -12,10 +12,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
-import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
-@DynamicUpdate
 @Table(name = "tasks")
 public class Task extends AuditableEntity {
 
@@ -74,11 +72,7 @@ public class Task extends AuditableEntity {
         if (!status.canTransitionTo(next)) {
             throw InvalidTransitionException.of(status, next);
         }
-        if (next == TaskStatus.DONE) {
-            this.completedAt = now;
-        } else if (this.status == TaskStatus.DONE) {
-            this.completedAt = null;
-        }
+        this.completedAt = (next == TaskStatus.DONE) ? now : null;
         this.status = next;
     }
 

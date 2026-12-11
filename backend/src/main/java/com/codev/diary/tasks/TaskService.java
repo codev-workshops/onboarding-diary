@@ -93,7 +93,8 @@ public class TaskService {
 
     @Transactional
     public TaskDto updateStatus(AuthenticatedUser caller, Long id, UpdateTaskStatusRequest request) {
-        Task task = findInScope(caller, id);
+        Task task = taskRepository.findByIdForUpdate(id).orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, id));
+        accessScopeService.requireInScope(caller, task, Task::getRecruitId, RESOURCE, id);
         task.transitionTo(request.status(), Instant.now());
         Task saved = taskRepository.saveAndFlush(task);
         return toDto(saved, LocalDate.now(ZoneOffset.UTC));
