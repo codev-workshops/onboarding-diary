@@ -1,2 +1,2 @@
-/** Placeholder for the dashboard feature (entity, repository, service, controller, DTOs). Not implemented yet. */
+/** Dashboard summary and per-recruit progress endpoints. */
 package com.codev.diary.dashboard;

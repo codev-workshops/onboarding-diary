@@ -213,7 +213,178 @@ paths:
           description: Password reset
         "400":
           $ref: "#/components/responses/BadRequest"
+  /api/v1/dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Role-shaped dashboard summary counts
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Scope: RECRUIT own; MANAGER team; ADMIN all (private notes excluded for other users)."
+      responses:
+        "200":
+          description: Dashboard summary counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummaryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/dashboard/recruits:
+    get:
+      operationId: getDashboardRecruits
+      tags: [dashboard]
+      summary: Per-recruit onboarding progress for dashboard
+      description: "Roles: MANAGER, ADMIN. Scope: MANAGER assigned recruits; ADMIN all recruits."
+      responses:
+        "200":
+          description: Per-recruit progress metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardRecruitsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/reports/recruit-progress:
+    get:
+      operationId: getRecruitProgressReport
+      tags: [reports]
+      summary: Recruit progress report
+      description: "Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv."
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportRecruitId"
+      responses:
+        "200":
+          description: Recruit progress report in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecruitProgressReportResponse"
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/reports/tasks:
+    get:
+      operationId: getTasksReport
+      tags: [reports]
+      summary: Task counts by category and status report
+      description: "Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv."
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportRecruitId"
+      responses:
+        "200":
+          description: Task counts by category and status in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskReportResponse"
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/reports/issues:
+    get:
+      operationId: getIssuesReport
+      tags: [reports]
+      summary: Open issues by age bucket and priority report
+      description: "Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Age buckets: 0-2d, 3-7d, 8+d. Returns JSON by default or CSV when Accept: text/csv."
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportRecruitId"
+      responses:
+        "200":
+          description: Open issue aging buckets by priority in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueAgingReportResponse"
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/reports/feedback:
+    get:
+      operationId: getFeedbackReport
+      tags: [reports]
+      summary: Feedback count and average rating per recruit report
+      description: "Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv."
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportRecruitId"
+      responses:
+        "200":
+          description: Feedback summary per recruit in JSON or CSV
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReportResponse"
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  parameters:
+    ReportFrom:
+      name: from
+      in: query
+      required: false
+      description: Inclusive start date (YYYY-MM-DD, UTC).
+      schema:
+        type: string
+        format: date
+    ReportTo:
+      name: to
+      in: query
+      required: false
+      description: Inclusive end date (YYYY-MM-DD, UTC).
+      schema:
+        type: string
+        format: date
+    ReportRecruitId:
+      name: recruitId
+      in: query
+      required: false
+      description: Filter report to a single recruit within the caller's scope.
+      schema:
+        type: integer
+        format: int64
   securitySchemes:
     bearerAuth:
       type: http
@@ -420,5 +591,216 @@ components:
         totalElements:
           type: integer
           format: int64
+    TaskStatusCounts:
+      type: object
+      required: [todo, inProgress, blocked, done, total]
+      properties:
+        todo:
+          type: integer
+          format: int64
+        inProgress:
+          type: integer
+          format: int64
+        blocked:
+          type: integer
+          format: int64
+        done:
+          type: integer
+          format: int64
+        total:
+          type: integer
+          format: int64
+    DashboardSummaryResponse:
+      type: object
+      required: [role, tasksByStatus, overdueTasks, openIssues, feedbackCount, notesCount]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+        tasksByStatus:
+          $ref: "#/components/schemas/TaskStatusCounts"
+        overdueTasks:
+          type: integer
+          format: int64
+        openIssues:
+          type: integer
+          format: int64
+        feedbackCount:
+          type: integer
+          format: int64
+        notesCount:
+          type: integer
+          format: int64
+        activeRecruits:
+          type: [integer, "null"]
+          format: int64
+          description: Active recruits in scope (populated for MANAGER and ADMIN; null for RECRUIT).
+        activeManagers:
+          type: [integer, "null"]
+          format: int64
+          description: Active managers across the organization (populated for ADMIN; null otherwise).
+    RecruitProgressItem:
+      type: object
+      required: [recruitId, fullName, email, active, tasksDone, tasksTotal, completionPercent, overdueTasks, openIssues]
+      properties:
+        recruitId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        email:
+          type: string
+        managerId:
+          type: [integer, "null"]
+          format: int64
+        managerName:
+          type: [string, "null"]
+        startDate:
+          type: [string, "null"]
+          format: date
+        active:
+          type: boolean
+        tasksDone:
+          type: integer
+          format: int64
+        tasksTotal:
+          type: integer
+          format: int64
+        completionPercent:
+          type: number
+          format: double
+        overdueTasks:
+          type: integer
+          format: int64
+        openIssues:
+          type: integer
+          format: int64
+    DashboardRecruitsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecruitProgressItem"
+    RecruitProgressReportResponse:
+      type: object
+      required: [items]
+      properties:
+        from:
+          type: [string, "null"]
+          format: date
+        to:
+          type: [string, "null"]
+          format: date
+        recruitId:
+          type: [integer, "null"]
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecruitProgressItem"
+    TaskCategoryStatusItem:
+      type: object
+      required: [category, status, count]
+      properties:
+        category:
+          type: string
+          enum: [ORIENTATION, TRAINING, ACCESS_SETUP, DOCUMENTATION, MEETING, PROJECT, OTHER]
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, BLOCKED, DONE]
+        count:
+          type: integer
+          format: int64
+    TaskReportResponse:
+      type: object
+      required: [totalTasks, items]
+      properties:
+        from:
+          type: [string, "null"]
+          format: date
+        to:
+          type: [string, "null"]
+          format: date
+        recruitId:
+          type: [integer, "null"]
+          format: int64
+        totalTasks:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskCategoryStatusItem"
+    IssueAgingBucketItem:
+      type: object
+      required: [ageBucket, priority, count]
+      properties:
+        ageBucket:
+          type: string
+          enum: ["0-2d", "3-7d", "8+d"]
+        priority:
+          type: string
+          enum: [HIGH, MEDIUM, LOW]
+        count:
+          type: integer
+          format: int64
+    IssueAgingReportResponse:
+      type: object
+      required: [totalOpenIssues, items]
+      properties:
+        from:
+          type: [string, "null"]
+          format: date
+        to:
+          type: [string, "null"]
+          format: date
+        recruitId:
+          type: [integer, "null"]
+          format: int64
+        totalOpenIssues:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueAgingBucketItem"
+    FeedbackSummaryItem:
+      type: object
+      required: [recruitId, fullName, email, feedbackCount, ratedFeedbackCount]
+      properties:
+        recruitId:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+        email:
+          type: string
+        feedbackCount:
+          type: integer
+          format: int64
+        ratedFeedbackCount:
+          type: integer
+          format: int64
+        averageRating:
+          type: [number, "null"]
+          format: double
+    FeedbackReportResponse:
+      type: object
+      required: [items]
+      properties:
+        from:
+          type: [string, "null"]
+          format: date
+        to:
+          type: [string, "null"]
+          format: date
+        recruitId:
+          type: [integer, "null"]
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackSummaryItem"
 security:
   - bearerAuth: []

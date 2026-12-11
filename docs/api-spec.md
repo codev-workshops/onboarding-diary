@@ -36,6 +36,12 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 | POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
 | POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
 | POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+| GET | `/api/v1/dashboard/summary` | Yes | RECRUIT, MANAGER, ADMIN | `200 DashboardSummaryResponse` — role-shaped counts (own / team / all) (G16, G17) |
+| GET | `/api/v1/dashboard/recruits` | Yes | MANAGER, ADMIN | `200 DashboardRecruitsResponse` — per-recruit completion %, tasks done/total, overdue tasks, open issues (team / all) |
+| GET | `/api/v1/reports/recruit-progress` | Yes | MANAGER, ADMIN | Optional `?from=&to=&recruitId=` → `200` JSON (`RecruitProgressReportResponse`) or CSV (`Accept: text/csv`) |
+| GET | `/api/v1/reports/tasks` | Yes | MANAGER, ADMIN | Optional `?from=&to=&recruitId=` → `200` JSON (`TaskReportResponse`) or CSV (`Accept: text/csv`) — category × status |
+| GET | `/api/v1/reports/issues` | Yes | MANAGER, ADMIN | Optional `?from=&to=&recruitId=` → `200` JSON (`IssueAgingReportResponse`) or CSV (`Accept: text/csv`) — open issues by age bucket (`0-2d`, `3-7d`, `8+d`) × priority |
+| GET | `/api/v1/reports/feedback` | Yes | MANAGER, ADMIN | Optional `?from=&to=&recruitId=` → `200` JSON (`FeedbackReportResponse`) or CSV (`Accept: text/csv`) — feedback count and average rating per recruit |
 
 `AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
 `UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
@@ -120,18 +126,8 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Dashboard
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/dashboard/summary` | ADMIN, MANAGER, RECRUIT | Role-shaped counts (G16): own / team / all |
-| GET | `/api/v1/dashboard/recruits` | ADMIN, MANAGER | Per-recruit completion %, overdue tasks, open issues; team / all |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Reports
 
-All accept `from`, `to` (dates) and `recruitId`; JSON by default, CSV with `Accept: text/csv` (G16).
-
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/reports/recruit-progress` | ADMIN, MANAGER | Tasks done/total, overdue, open issues per recruit; team / all |
-| GET | `/api/v1/reports/tasks` | ADMIN, MANAGER | Task counts by category × status; team / all |
-| GET | `/api/v1/reports/issues` | ADMIN, MANAGER | Open issues by age bucket and priority; team / all |
-| GET | `/api/v1/reports/feedback` | ADMIN, MANAGER | Feedback count and average rating per recruit; team / all |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
