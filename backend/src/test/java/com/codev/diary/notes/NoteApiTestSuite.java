@@ -26,8 +26,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.codev.diary.users.User;
 import com.codev.diary.users.UserRepository;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,15 +60,26 @@ class NoteApiTestSuite {
     private String recruitToken;
     private Long managerId;
     private Long recruitId;
+    private final List<Long> createdUserIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
         noteRepository.deleteAll();
+        createdUserIds.clear();
         adminToken = accessToken(mockMvc, ADMIN);
         managerToken = accessToken(mockMvc, MANAGER);
         recruitToken = accessToken(mockMvc, RECRUIT);
         managerId = userRepository.findByEmailIgnoreCase(MANAGER).map(User::getId).orElseThrow();
         recruitId = userRepository.findByEmailIgnoreCase(RECRUIT).map(User::getId).orElseThrow();
+    }
+
+    @AfterEach
+    void tearDown() {
+        noteRepository.deleteAll();
+        if (!createdUserIds.isEmpty()) {
+            userRepository.deleteAllById(createdUserIds);
+            createdUserIds.clear();
+        }
     }
 
     @Test
@@ -137,9 +151,7 @@ class NoteApiTestSuite {
         long managerSharedId = managerSharedNote.get("id").asLong();
 
         String unrelatedManagerToken = createManagerAndLogin();
-        String otherRecruitToken = signup(mockMvc, uniqueEmail(), DEV_PASSWORD)
-                .get("accessToken")
-                .asString();
+        String otherRecruitToken = signupAndTrackUser();
 
         // Assigned manager sees recruit's shared note in list and by ID
         mockMvc.perform(get("/api/v1/notes").header(HttpHeaders.AUTHORIZATION, bearer(managerToken)))
@@ -280,9 +292,7 @@ class NoteApiTestSuite {
         long sharedId = sharedNote.get("id").asLong();
         long privateId = privateNote.get("id").asLong();
 
-        String otherRecruitToken = signup(mockMvc, uniqueEmail(), DEV_PASSWORD)
-                .get("accessToken")
-                .asString();
+        String otherRecruitToken = signupAndTrackUser();
         Map<String, Object> tamperPayload = Map.of("title", "Tampered", "body", "Tampered body", "isPrivate", false);
 
         // Non-authors (assigned manager, admin, another recruit) cannot PUT or DELETE shared or private notes
@@ -553,12 +563,22 @@ class NoteApiTestSuite {
         payload.put("role", "MANAGER");
         payload.put("temporaryPassword", DEV_PASSWORD);
 
-        mockMvc.perform(post("/api/v1/users")
+        String createdBody = mockMvc.perform(post("/api/v1/users")
                         .header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(payload)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        createdUserIds.add(read(createdBody).get("id").asLong());
 
         return login(mockMvc, email, DEV_PASSWORD).get("accessToken").asString();
+    }
+
+    private String signupAndTrackUser() throws Exception {
+        JsonNode auth = signup(mockMvc, uniqueEmail(), DEV_PASSWORD);
+        createdUserIds.add(auth.get("user").get("id").asLong());
+        return auth.get("accessToken").asString();
     }
 }
