@@ -134,6 +134,40 @@ describe("TasksView", () => {
     expect(await screen.findByTestId("task-row-1")).toBeInTheDocument();
   });
 
+  it("returns to the previous page when deleting the last task on the final page", async () => {
+    const elevenTasks: TaskResponse[] = Array.from({ length: 11 }, (_, index) => ({
+      id: index + 1,
+      recruitId: 3,
+      recruitName: "Riley Recruit",
+      createdBy: 3,
+      createdByName: "Riley Recruit",
+      title: `Task item ${index + 1}`,
+      description: null,
+      category: "ORIENTATION",
+      status: "TODO",
+      dueDate: `2026-06-${String(index + 10).padStart(2, "0")}`,
+      completedAt: null,
+      createdAt: "2026-01-10T09:00:00Z",
+      updatedAt: "2026-01-10T09:00:00Z",
+    }));
+    resetTaskMocks(elevenTasks);
+
+    const user = userEvent.setup();
+    setLocation("/tasks");
+    signInAs("RECRUIT");
+    renderWithProviders(<TasksView />);
+
+    await screen.findByTestId("tasks-table");
+    await user.click(screen.getByTestId("tasks-pagination-next"));
+    expect(await screen.findByTestId("task-row-11")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("task-delete-11"));
+    await user.click(screen.getByTestId("task-delete-confirm"));
+
+    expect(await screen.findByTestId("task-row-1")).toBeInTheDocument();
+    expect(screen.getByTestId("tasks-pagination-status")).toHaveTextContent("Page 1 of 1");
+  });
+
   it("validates and creates a task as a recruit", async () => {
     const user = userEvent.setup();
     setLocation("/tasks");

@@ -406,14 +406,30 @@ export function TasksView() {
         </Alert>
       ) : tasksQuery.data.items.length === 0 ? (
         <EmptyState
-          title={hasActiveFilters ? "No matching tasks" : "No tasks yet"}
+          title={
+            filters.page > 0 && tasksQuery.data.totalElements > 0
+              ? "No tasks on this page"
+              : hasActiveFilters
+                ? "No matching tasks"
+                : "No tasks yet"
+          }
           description={
-            hasActiveFilters
-              ? "Try adjusting or clearing your filters to see more tasks."
-              : "Create your first onboarding task to start tracking progress."
+            filters.page > 0 && tasksQuery.data.totalElements > 0
+              ? "Return to the previous page to see remaining tasks."
+              : hasActiveFilters
+                ? "Try adjusting or clearing your filters to see more tasks."
+                : "Create your first onboarding task to start tracking progress."
           }
           action={
-            hasActiveFilters ? (
+            filters.page > 0 && tasksQuery.data.totalElements > 0 ? (
+              <Button
+                variant="secondary"
+                onClick={() => updateFilters({ page: filters.page - 1 })}
+                data-testid="tasks-empty-prev-page"
+              >
+                Previous page
+              </Button>
+            ) : hasActiveFilters ? (
               <Button variant="secondary" onClick={clearFilters} data-testid="tasks-empty-clear">
                 Clear filters
               </Button>
@@ -457,7 +473,12 @@ export function TasksView() {
       <DeleteTaskModal
         task={deletingTask}
         onClose={closeDeleteModal}
-        onSuccess={(message) => setFeedback({ tone: "success", text: message })}
+        onSuccess={(message) => {
+          setFeedback({ tone: "success", text: message });
+          if (tasksQuery.data?.items.length === 1 && filters.page > 0) {
+            updateFilters({ page: filters.page - 1 });
+          }
+        }}
       />
     </div>
   );
