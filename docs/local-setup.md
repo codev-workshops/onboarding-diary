@@ -82,8 +82,8 @@ npm ci
 npm run format:check   # All matched files use Prettier code style!
 npm run lint           # no output = no problems
 npm run typecheck      # exits 0
-npm test               # Test Files 3 passed (3), Tests 7 passed (7)
-npm run build          # ✓ Compiled successfully … Route (app) ┌ ○ /
+npm test               # Test Files 13 passed (13), Tests 62 passed (62)
+npm run build          # ✓ Compiled successfully … Route (app) ┌ ○ / ├ ○ /dashboard … └ ○ /users
 npm run dev            # http://localhost:3000
 ```
 

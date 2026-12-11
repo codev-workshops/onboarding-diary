@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Suspense, use, type ReactNode } from "react";
+import { AuthProvider } from "@/features/auth/AuthContext";
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -31,7 +32,9 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={getQueryClient()}>
       <Suspense fallback={null}>
-        <MockingGate>{children}</MockingGate>
+        <MockingGate>
+          <AuthProvider>{children}</AuthProvider>
+        </MockingGate>
       </Suspense>
     </QueryClientProvider>
   );

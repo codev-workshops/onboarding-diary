@@ -1,10 +1,12 @@
 import type { HTMLAttributes } from "react";
 
-type BadgeTone = "success" | "danger" | "neutral";
+export type BadgeTone = "success" | "danger" | "warning" | "info" | "neutral";
 
 const toneClasses: Record<BadgeTone, string> = {
   success: "bg-success-soft text-success",
   danger: "bg-danger-soft text-danger",
+  warning: "bg-warning-soft text-warning",
+  info: "bg-primary-soft text-primary",
   neutral: "bg-neutral-soft text-muted",
 };
 

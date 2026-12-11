@@ -24,7 +24,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ping": {
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log in with email and password
+         * @description Public. Inactive accounts and wrong credentials get the same 401.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Self-signup as a recruit
+         * @description Public. Creates an active RECRUIT (mustChangePassword=false) and logs them in.
+         */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a refresh token for new tokens
+         * @description Public. Rotates the refresh token: the one sent is revoked.
+         */
+        post: operations["refreshToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log out
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Revokes the refresh token when sent; the client discards both tokens.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
         parameters: {
             query?: never;
             header?: never;
@@ -32,11 +112,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Placeholder protected endpoint
+         * Current user profile
          * @description Roles: RECRUIT, MANAGER, ADMIN.
          */
-        get: operations["ping"];
-        put?: never;
+        get: operations["getCurrentUser"];
+        /**
+         * Update own profile
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Only `fullName` can be changed.
+         */
+        put: operations["updateCurrentUser"];
         post?: never;
         delete?: never;
         options?: never;
@@ -44,20 +128,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/ping": {
+    "/api/v1/auth/password/change": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Placeholder admin-only endpoint
-         * @description Roles: ADMIN.
-         */
-        get: operations["adminPing"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Change own password
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Requires the current password; clears mustChangePassword.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a password reset link
+         * @description Public. Always 202, whether or not the email exists. The link is delivered by ResetTokenSender.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password with a reset token
+         * @description Public. Tokens are single use and expire after RESET_TOKEN_TTL_MINUTES.
+         */
+        post: operations["resetPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -72,10 +196,72 @@ export interface components {
             /** @example UP */
             status: string;
         };
-        PingResponse: {
-            /** @example ok */
-            status: string;
-            user: string;
+        /** @enum {string} */
+        Role: "ADMIN" | "MANAGER" | "RECRUIT";
+        LoginRequest: {
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        SignupRequest: {
+            /** Format: email */
+            email: string;
+            /** @description At least 10 characters with at least one letter and one digit. */
+            password: string;
+            fullName: string;
+        };
+        RefreshRequest: {
+            refreshToken: string;
+        };
+        LogoutRequest: {
+            refreshToken?: string;
+        };
+        UpdateProfileRequest: {
+            fullName: string;
+        };
+        ChangePasswordRequest: {
+            currentPassword: string;
+            /** @description At least 10 characters with at least one letter and one digit. */
+            newPassword: string;
+        };
+        ForgotPasswordRequest: {
+            /** Format: email */
+            email: string;
+        };
+        ResetPasswordRequest: {
+            token: string;
+            /** @description At least 10 characters with at least one letter and one digit. */
+            newPassword: string;
+        };
+        UserProfile: {
+            /** Format: int64 */
+            id: number;
+            email: string;
+            fullName: string;
+            role: components["schemas"]["Role"];
+            /** Format: int64 */
+            managerId?: number | null;
+            managerName?: string | null;
+            /** Format: date */
+            startDate?: string | null;
+            active: boolean;
+            mustChangePassword: boolean;
+        };
+        AuthResponse: {
+            accessToken: string;
+            refreshToken: string;
+            /** @example Bearer */
+            tokenType: string;
+            /**
+             * Format: int64
+             * @description Access token lifetime in seconds.
+             */
+            expiresIn: number;
+            user: components["schemas"]["UserProfile"];
+        };
+        FieldError: {
+            field: string;
+            message: string;
         };
         ProblemDetail: {
             type?: string;
@@ -83,10 +269,28 @@ export interface components {
             status?: number;
             detail?: string;
             instance?: string;
+            /** @description Field validation errors (400 only). */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        /** @description Paging fields of every list response (`PageResponse<T>` = `items` plus these). */
+        PageMeta: {
+            page: number;
+            size: number;
+            /** Format: int64 */
+            totalElements: number;
         };
     };
     responses: {
-        /** @description Missing or invalid credentials */
+        /** @description Validation failed or the request is invalid */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Missing, invalid or expired credentials, or an inactive account */
         Unauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -97,6 +301,24 @@ export interface components {
         };
         /** @description Authenticated but missing the required role */
         Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Not found or outside the caller's scope */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Conflicts with existing data or an invalid state transition */
+        Conflict: {
             headers: {
                 [name: string]: unknown;
             };
@@ -132,7 +354,109 @@ export interface operations {
             };
         };
     };
-    ping: {
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Tokens and the caller's profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            /** @description Account created; tokens and profile */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    refreshToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description New access and refresh tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LogoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Logged out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getCurrentUser: {
         parameters: {
             query?: never;
             header?: never;
@@ -141,39 +465,115 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Authenticated caller with any application role */
+            /** @description The caller's profile */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PingResponse"];
+                    "application/json": components["schemas"]["UserProfile"];
                 };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
     };
-    adminPing: {
+    updateCurrentUser: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
         responses: {
-            /** @description Authenticated admin */
+            /** @description Updated profile */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PingResponse"];
+                    "application/json": components["schemas"]["UserProfile"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Request accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
         };
     };
 }
