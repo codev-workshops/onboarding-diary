@@ -213,6 +213,186 @@ paths:
           description: Password reset
         "400":
           $ref: "#/components/responses/BadRequest"
+  /api/v1/notes:
+    get:
+      operationId: listNotes
+      tags: [notes]
+      summary: List visible diary notes
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Returns the caller's own notes (private and shared);
+        MANAGER also sees shared (isPrivate=false) notes authored by their assigned recruits.
+        Private notes of other users are never returned, including to ADMIN and MANAGER (G9).
+      parameters:
+        - name: authorId
+          in: query
+          required: false
+          description: Filter by note author id (intersected with caller visibility scope).
+          schema:
+            type: integer
+            format: int64
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound for entryDate (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Inclusive upper bound for entryDate (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search term matched against title and body.
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          description: 0-based page index.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Page size (max 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          description: Sort criteria in the format `property(,asc|desc)` (default `entryDate,desc`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paged list of visible notes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotePageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createNote
+      tags: [notes]
+      summary: Create a diary note
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Defaults entryDate to today and isPrivate to true (G9)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNoteRequest"
+      responses:
+        "201":
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteDto"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/notes/{id}:
+    get:
+      operationId: getNote
+      tags: [notes]
+      summary: Get a single diary note
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Accessible by the author, or by the author's MANAGER
+        when isPrivate is false. Private notes of other users and out-of-scope notes return 404 (G9, G17).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The requested note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteDto"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateNote
+      tags: [notes]
+      summary: Update a diary note
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNoteRequest"
+      responses:
+        "200":
+          description: Updated note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoteDto"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteNote
+      tags: [notes]
+      summary: Delete a diary note
+      description: "Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Note deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -420,5 +600,81 @@ components:
         totalElements:
           type: integer
           format: int64
+    CreateNoteRequest:
+      type: object
+      required: [title, body]
+      properties:
+        entryDate:
+          type: string
+          format: date
+          description: Local date for the diary entry; defaults to today when omitted.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        isPrivate:
+          type: boolean
+          default: true
+          description: Defaults to true when omitted (G9).
+    UpdateNoteRequest:
+      type: object
+      required: [title, body]
+      properties:
+        entryDate:
+          type: string
+          format: date
+          description: Local date for the diary entry; keeps existing value when omitted.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 20000
+        isPrivate:
+          type: boolean
+          description: Keeps existing visibility when omitted.
+    NoteDto:
+      type: object
+      required: [id, authorId, authorName, entryDate, title, body, isPrivate, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        authorId:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        entryDate:
+          type: string
+          format: date
+        title:
+          type: string
+        body:
+          type: string
+        isPrivate:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NotePageResponse:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/NoteDto"
 security:
   - bearerAuth: []

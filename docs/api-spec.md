@@ -36,10 +36,16 @@ The machine-readable contract is [`openapi.yaml`](./openapi.yaml); the frontend 
 | POST | `/api/v1/auth/password/change` | Yes | RECRUIT, MANAGER, ADMIN | `{currentPassword, newPassword}` → `204`; `400` wrong current password or policy |
 | POST | `/api/v1/auth/password/forgot` | No | — | `{email}` → always `202` (G10) |
 | POST | `/api/v1/auth/password/reset` | No | — | `{token, newPassword}` → `204`; `400` invalid/expired/used token |
+| GET | `/api/v1/notes` | Yes | RECRUIT, MANAGER, ADMIN | Filters `authorId`, `from`, `to`, `q`; paged `PageResponse<NoteDto>`. Own notes (private + shared); MANAGER also team recruits' shared notes; private notes of other users never returned (G9) |
+| POST | `/api/v1/notes` | Yes | RECRUIT, MANAGER, ADMIN | `{entryDate?, title, body, isPrivate?}` (defaults `entryDate` = today, `isPrivate = true`, max `body` 20000 chars) → `201 NoteDto` |
+| GET | `/api/v1/notes/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `200 NoteDto` for author or author's MANAGER when shared (`isPrivate = false`); `404` otherwise (G9, G17) |
+| PUT | `/api/v1/notes/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `{entryDate?, title, body, isPrivate?}` → `200 NoteDto` (author only; `404` for non-author) |
+| DELETE | `/api/v1/notes/{id}` | Yes | RECRUIT, MANAGER, ADMIN | `204` (author only; `404` for non-author) |
 
 `AuthResponse` = `{accessToken, refreshToken, tokenType: "Bearer", expiresIn (seconds), user: UserProfile}`.
 `UserProfile` = `{id, email, fullName, role, managerId, managerName, startDate, active, mustChangePassword}` — never
-the password hash. `GET /actuator/health` is also public for infrastructure probes.
+the password hash. `NoteDto` = `{id, authorId, authorName, entryDate, title, body, isPrivate, createdAt, updatedAt}`.
+`GET /actuator/health` is also public for infrastructure probes.
 
 Interactive docs (requires a token): `http://localhost:8080/swagger-ui.html`.
 
@@ -110,13 +116,7 @@ Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Notes
 
-| Method | Path | Roles | Scope / notes |
-| ------ | ---- | ----- | ------------- |
-| GET | `/api/v1/notes` | ADMIN, MANAGER, RECRUIT | Own notes; MANAGER also team recruits' shared notes. Filters `authorId`, `from`, `to`, `q` |
-| POST | `/api/v1/notes` | ADMIN, MANAGER, RECRUIT | `{entryDate, title, body, isPrivate}` (default `true`) → `201` |
-| GET | `/api/v1/notes/{id}` | ADMIN, MANAGER, RECRUIT | Author; or MANAGER of author when shared (G9) |
-| PUT | `/api/v1/notes/{id}` | ADMIN, MANAGER, RECRUIT | Author only |
-| DELETE | `/api/v1/notes/{id}` | ADMIN, MANAGER, RECRUIT | Author only → `204` |
+Implemented — see [Current endpoints](#current-endpoints-implemented).
 
 ### Dashboard
 
