@@ -289,4 +289,25 @@ describe("IssuesView", () => {
     await waitFor(() => expect(screen.queryByTestId("comment-item-202")).not.toBeInTheDocument());
     expect(screen.getByTestId("comments-banner")).toHaveTextContent("Comment deleted.");
   });
+
+  it("steps back to the previous page after deleting the only issue on the last page", async () => {
+    const user = userEvent.setup();
+    resetIssuesMocks(makeManyIssues(11), []);
+    signInAs("ADMIN");
+    setLocation("/issues?page=1");
+
+    renderWithProviders(<IssuesView />);
+
+    await screen.findByTestId("issue-row-310");
+    await user.click(screen.getByTestId("issue-open-310"));
+    await screen.findByTestId("issue-detail-view");
+
+    await user.click(screen.getByTestId("delete-issue-button"));
+    await screen.findByTestId("delete-issue-modal");
+    await user.click(screen.getByTestId("confirm-delete-issue"));
+
+    await screen.findByTestId("issues-table");
+    expect(screen.getByTestId("issue-row-300")).toBeInTheDocument();
+    expect(screen.getByTestId("issues-pagination-status")).toHaveTextContent("Page 1 of 1");
+  });
 });

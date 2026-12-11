@@ -120,7 +120,12 @@ export function IssuesView() {
         <IssueDetailView
           issueId={selectedIssueId}
           onBack={() => setSelectedIssueId(null)}
-          onDeleted={() => setBanner({ tone: "success", text: "Issue deleted." })}
+          onDeleted={() => {
+            if ((issuesQuery.data?.items.length ?? 0) <= 1 && page > 0) {
+              handlePageChange(page - 1);
+            }
+            setBanner({ tone: "success", text: "Issue deleted." });
+          }}
         />
       </div>
     );
@@ -243,16 +248,26 @@ export function IssuesView() {
         </Alert>
       ) : items.length === 0 ? (
         <EmptyState
-          title={hasFilters ? "No matching issues" : "No issues yet"}
+          title={totalElements > 0 ? "No issues on this page" : hasFilters ? "No matching issues" : "No issues yet"}
           description={
-            hasFilters
-              ? "Try adjusting or clearing your status and priority filters."
-              : user.role === "RECRUIT"
-                ? "Hit a blocker during onboarding? Raise an issue so your manager can help."
-                : "No issues have been raised in your scope yet."
+            totalElements > 0
+              ? "Earlier pages still have issues. Return to the last available page."
+              : hasFilters
+                ? "Try adjusting or clearing your status and priority filters."
+                : user.role === "RECRUIT"
+                  ? "Hit a blocker during onboarding? Raise an issue so your manager can help."
+                  : "No issues have been raised in your scope yet."
           }
           action={
-            hasFilters ? (
+            totalElements > 0 ? (
+              <Button
+                variant="secondary"
+                onClick={() => handlePageChange(Math.max(0, Math.ceil(totalElements / PAGE_SIZE) - 1))}
+                data-testid="issues-empty-prev-page"
+              >
+                Go to last page
+              </Button>
+            ) : hasFilters ? (
               <Button variant="secondary" onClick={clearFilters} data-testid="issues-empty-clear">
                 Clear filters
               </Button>
