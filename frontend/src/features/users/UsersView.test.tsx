@@ -90,6 +90,59 @@ describe("UsersView", () => {
     expect(screen.getByTestId("users-pagination-next")).toBeDisabled();
   });
 
+  it("keeps pagination accessible when a later page becomes empty after deactivation", async () => {
+    const activeUsers = Array.from({ length: 11 }, (_, idx) => ({
+      id: idx + 1,
+      email: `active${idx + 1}@onboarding.local`,
+      fullName: `Active ${idx + 1}`,
+      role: "RECRUIT" as const,
+      managerId: null,
+      managerName: null,
+      startDate: null,
+      active: true,
+      mustChangePassword: false,
+    }));
+    server.use(
+      http.get("*/api/v1/users", ({ request }) => {
+        const url = new URL(request.url);
+        const activeParam = url.searchParams.get("active");
+        const page = Number(url.searchParams.get("page") ?? "0");
+        const size = Number(url.searchParams.get("size") ?? "10");
+        const list = activeParam === "true" ? activeUsers.filter((u) => u.active) : activeUsers;
+        return HttpResponse.json({
+          items: list.slice(page * size, page * size + size),
+          page,
+          size,
+          totalElements: list.length,
+        });
+      }),
+      http.put("*/api/v1/users/:id/status", ({ params }) => {
+        const target = activeUsers.find((u) => u.id === Number(params.id));
+        if (!target) return problem(404, "User not found.");
+        target.active = false;
+        return HttpResponse.json(target);
+      }),
+    );
+
+    const user = userEvent.setup();
+    signInAs("ADMIN");
+    renderWithProviders(<UsersView />);
+
+    await screen.findByTestId("users-table");
+    await user.selectOptions(screen.getByTestId("users-filter-status"), "true");
+    await user.click(screen.getByTestId("users-pagination-next"));
+    expect(await screen.findByTestId("users-row-11")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("users-toggle-status-11"));
+    await user.click(await screen.findByTestId("status-user-confirm"));
+
+    expect(await screen.findByTestId("users-empty")).toHaveTextContent("No users on this page");
+    expect(screen.getByTestId("users-pagination")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("users-empty-prev-page"));
+    expect(await screen.findByTestId("users-row-1")).toBeInTheDocument();
+  });
+
   it("validates and creates a recruit with a manager, and handles duplicate email conflicts", async () => {
     const user = userEvent.setup();
     signInAs("ADMIN");

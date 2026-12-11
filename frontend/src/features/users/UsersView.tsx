@@ -274,6 +274,8 @@ export function UsersView() {
 
   const pageData = usersQuery.data;
   const rows = pageData?.items ?? [];
+  const isEmptyBeyondLastPage = Boolean(pageData && rows.length === 0 && page > 0 && pageData.totalElements > 0);
+  const lastValidPage = pageData ? Math.max(0, Math.ceil(pageData.totalElements / Math.max(pageData.size, 1)) - 1) : 0;
 
   return (
     <div data-testid="users-page">
@@ -349,28 +351,57 @@ export function UsersView() {
           </div>
         </Alert>
       ) : rows.length === 0 ? (
-        <EmptyState
-          title={hasFilters ? "No matching users" : isAdmin ? "No users yet" : "No recruits assigned"}
-          description={
-            hasFilters
-              ? "Try adjusting or clearing your search and filters."
-              : isAdmin
-                ? "Create the first account to get started."
-                : "Recruits assigned to you by an admin will appear here."
-          }
-          action={
-            hasFilters ? (
-              <Button variant="secondary" onClick={clearFilters} data-testid="users-empty-clear">
-                Clear filters
-              </Button>
-            ) : isAdmin ? (
-              <Button onClick={() => setCreateOpen(true)} data-testid="users-empty-create">
-                Create user
-              </Button>
-            ) : undefined
-          }
-          data-testid="users-empty"
-        />
+        <>
+          <EmptyState
+            title={
+              isEmptyBeyondLastPage
+                ? "No users on this page"
+                : hasFilters
+                  ? "No matching users"
+                  : isAdmin
+                    ? "No users yet"
+                    : "No recruits assigned"
+            }
+            description={
+              isEmptyBeyondLastPage
+                ? "The remaining users are on an earlier page."
+                : hasFilters
+                  ? "Try adjusting or clearing your search and filters."
+                  : isAdmin
+                    ? "Create the first account to get started."
+                    : "Recruits assigned to you by an admin will appear here."
+            }
+            action={
+              isEmptyBeyondLastPage ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => updatePage(lastValidPage)}
+                  data-testid="users-empty-prev-page"
+                >
+                  Go to previous page
+                </Button>
+              ) : hasFilters ? (
+                <Button variant="secondary" onClick={clearFilters} data-testid="users-empty-clear">
+                  Clear filters
+                </Button>
+              ) : isAdmin ? (
+                <Button onClick={() => setCreateOpen(true)} data-testid="users-empty-create">
+                  Create user
+                </Button>
+              ) : undefined
+            }
+            data-testid="users-empty"
+          />
+          {isEmptyBeyondLastPage && pageData ? (
+            <Pagination
+              page={pageData.page}
+              size={pageData.size}
+              totalElements={pageData.totalElements}
+              onPageChange={updatePage}
+              data-testid="users-pagination"
+            />
+          ) : null}
+        </>
       ) : (
         <>
           <Table
