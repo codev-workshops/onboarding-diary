@@ -139,12 +139,14 @@ class UserControllerTest {
 
     @Test
     void createUserValidatesAndReturnsCreatedProfile() throws Exception {
+        // Dedicated manager keeps the shared seed manager's team unchanged for other suites.
+        long teamManagerId = createUserViaApi(uniqueEmail(), Role.MANAGER, null);
         String email = uniqueEmail();
         Map<String, Object> body = Map.of(
                 "email", email.toUpperCase(),
                 "fullName", "Casey New",
                 "role", "RECRUIT",
-                "managerId", managerUser.getId(),
+                "managerId", teamManagerId,
                 "startDate", "2026-03-01",
                 "temporaryPassword", "TempPass123");
 
@@ -164,8 +166,8 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.fullName").value("Casey New"))
                 .andExpect(jsonPath("$.role").value("RECRUIT"))
-                .andExpect(jsonPath("$.managerId").value(managerUser.getId()))
-                .andExpect(jsonPath("$.managerName").value(managerUser.getFullName()))
+                .andExpect(jsonPath("$.managerId").value(teamManagerId))
+                .andExpect(jsonPath("$.managerName").value("Test MANAGER"))
                 .andExpect(jsonPath("$.startDate").value("2026-03-01"))
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.mustChangePassword").value(true));
