@@ -50,11 +50,11 @@ the password hash. `GET /actuator/health` is also public for infrastructure prob
 
 Interactive docs (requires a token): `http://localhost:8080/swagger-ui.html`.
 
-## Planned endpoints — `/api/v1` (design, not implemented)
+## Feature endpoints — `/api/v1` (implemented)
 
-Design for the MVP features in [user-stories.md](./user-stories.md); defaults referenced as `G<n>` are in
-[requirements-gaps.md](./requirements-gaps.md). Each feature PR adds its rows to `openapi.yaml` and moves them into the
-"Current endpoints" table above.
+All MVP feature endpoints from [user-stories.md](./user-stories.md) are implemented and enforced against
+[`openapi.yaml`](./openapi.yaml) by `OpenApiContractTest`; defaults referenced as `G<n>` are in
+[requirements-gaps.md](./requirements-gaps.md).
 
 - Base path `/api/v1`; JSON; errors `application/problem+json` (`400` validation with field errors, `401`, `403`,
   `404`, `409` conflict / invalid status transition).

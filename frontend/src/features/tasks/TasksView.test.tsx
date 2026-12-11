@@ -318,12 +318,12 @@ describe("TasksView", () => {
     // Filter by recruit.
     const recruitFilter = screen.getByTestId("tasks-filter-recruit");
     await waitFor(() => {
-      expect(within(recruitFilter).getByRole("option", { name: "Alex Newhire" })).toBeInTheDocument();
+      expect(within(recruitFilter).getByRole("option", { name: "Riley Recruit" })).toBeInTheDocument();
     });
-    await user.selectOptions(recruitFilter, "104");
+    await user.selectOptions(recruitFilter, "3");
     await waitFor(() => {
-      expect(screen.getByTestId("task-row-5")).toBeInTheDocument();
-      expect(screen.queryByTestId("task-row-1")).not.toBeInTheDocument();
+      expect(screen.getByTestId("task-row-1")).toBeInTheDocument();
+      expect(screen.queryByTestId("task-row-5")).not.toBeInTheDocument();
     });
 
     // Create task for a recruit requires selecting a recruit.
@@ -332,7 +332,7 @@ describe("TasksView", () => {
     await user.click(screen.getByTestId("task-form-submit"));
     expect(await screen.findByTestId("task-form-recruit-error")).toHaveTextContent("Recruit is required.");
 
-    await user.selectOptions(screen.getByTestId("task-form-recruit"), "104");
+    await user.selectOptions(screen.getByTestId("task-form-recruit"), "3");
     await user.click(screen.getByTestId("task-form-submit"));
 
     expect(await screen.findByTestId("tasks-feedback")).toHaveTextContent("Task created.");

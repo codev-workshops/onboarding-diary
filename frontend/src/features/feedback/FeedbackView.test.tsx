@@ -138,8 +138,8 @@ describe("FeedbackView", () => {
     );
     expect(await within(modal).findByTestId("give-feedback-body-error")).toHaveTextContent("Feedback is required");
 
-    // Choose Jordan Recruit (id: 104), rating 4, and body.
-    await user.selectOptions(recipientSelect, "104");
+    // Choose Riley Recruit (id: 3), rating 4, and body.
+    await user.selectOptions(recipientSelect, "3");
     await user.selectOptions(within(modal).getByTestId("give-feedback-rating"), "4");
     await user.type(within(modal).getByTestId("give-feedback-body"), "Excellent work pairing on the backend tests.");
     await user.click(within(modal).getByTestId("give-feedback-submit"));

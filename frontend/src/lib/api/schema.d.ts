@@ -188,6 +188,526 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List users
+         * @description Roles: ADMIN, MANAGER. ADMIN sees all users; MANAGER sees team recruits (manager_id = caller).
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Create a user
+         * @description Roles: ADMIN. Creates an active user with mustChangePassword=true; managerId is only allowed for RECRUIT and must reference an active MANAGER.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get user by id
+         * @description Roles: ADMIN, MANAGER, RECRUIT. ADMIN sees all; MANAGER sees self and team recruits; RECRUIT sees self. Out-of-scope returns 404.
+         */
+        get: operations["getUser"];
+        /**
+         * Update user details
+         * @description Roles: ADMIN. Updates fullName, email, role and startDate. Clears managerId when role is not RECRUIT.
+         */
+        put: operations["updateUser"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/manager": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign or unassign a recruit's manager
+         * @description Roles: ADMIN. Target must be a RECRUIT; non-null managerId must reference an active MANAGER.
+         */
+        put: operations["assignUserManager"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Activate or deactivate a user
+         * @description Roles: ADMIN. Prevents an admin from deactivating their own account.
+         */
+        put: operations["updateUserStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trigger a password reset for a user
+         * @description Roles: ADMIN. Issues a reset token via PasswordResetToken and delivers it via ResetTokenSender (G10).
+         */
+        post: operations["triggerUserPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List onboarding tasks in caller's scope
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Scope: RECRUIT sees own tasks, MANAGER sees team recruits' tasks, ADMIN sees all.
+         */
+        get: operations["listTasks"];
+        put?: never;
+        /**
+         * Create an onboarding task
+         * @description Roles: RECRUIT, MANAGER, ADMIN. RECRUIT creates for self; MANAGER for an assigned recruit; ADMIN for any recruit (G15). Out-of-scope recruitId returns 404.
+         */
+        post: operations["createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a single task by id
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Out-of-scope tasks return 404.
+         */
+        get: operations["getTask"];
+        /**
+         * Update a task's editable fields
+         * @description Roles: RECRUIT, MANAGER, ADMIN. RECRUIT may edit only tasks they created; MANAGER may edit team tasks; ADMIN may edit all.
+         */
+        put: operations["updateTask"];
+        post?: never;
+        /**
+         * Delete a task
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Same ownership rule as PUT: RECRUIT may delete only tasks they created; MANAGER team; ADMIN all.
+         */
+        delete: operations["deleteTask"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Transition a task's status
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Any in-scope user may transition status per G5 (TODO->IN_PROGRESS|BLOCKED, IN_PROGRESS->DONE|BLOCKED, BLOCKED->IN_PROGRESS, DONE->IN_PROGRESS). Entering DONE sets completedAt; leaving DONE clears it. Invalid transitions return 409.
+         */
+        patch: operations["updateTaskStatus"];
+        trace?: never;
+    };
+    "/api/v1/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List issues in caller's scope
+         * @description Roles: ADMIN, MANAGER, RECRUIT. RECRUIT sees own issues, MANAGER sees team issues, ADMIN sees all.
+         */
+        get: operations["listIssues"];
+        put?: never;
+        /**
+         * Report a new issue
+         * @description Roles: RECRUIT. Sets reporterId to caller and assigneeId to caller's manager.
+         */
+        post: operations["createIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an issue by ID
+         * @description Roles: ADMIN, MANAGER, RECRUIT. Participants only (reporter, reporter's manager, admin); out-of-scope returns 404.
+         */
+        get: operations["getIssue"];
+        /**
+         * Update an issue
+         * @description Roles: ADMIN, RECRUIT. RECRUIT may edit only own issues while status is OPEN; ADMIN may edit any.
+         */
+        put: operations["updateIssue"];
+        post?: never;
+        /**
+         * Delete an issue
+         * @description Roles: ADMIN.
+         */
+        delete: operations["deleteIssue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Transition an issue's status
+         * @description Roles: ADMIN, MANAGER, RECRUIT. Allowed transitions: OPEN->IN_PROGRESS->RESOLVED->CLOSED, RESOLVED->OPEN. RECRUIT may only transition own issues from RESOLVED to CLOSED or OPEN.
+         */
+        patch: operations["updateIssueStatus"];
+        trace?: never;
+    };
+    "/api/v1/issues/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List comments on an issue
+         * @description Roles: ADMIN, MANAGER, RECRUIT. Participants only; ordered oldest first.
+         */
+        get: operations["listIssueComments"];
+        put?: never;
+        /**
+         * Add a comment to an issue
+         * @description Roles: ADMIN, MANAGER, RECRUIT. Participants only.
+         */
+        post: operations["createIssueComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/{id}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit a comment on an issue
+         * @description Roles: ADMIN, MANAGER, RECRUIT. Comment author only.
+         */
+        put: operations["updateIssueComment"];
+        post?: never;
+        /**
+         * Delete a comment on an issue
+         * @description Roles: ADMIN, MANAGER, RECRUIT. Comment author or ADMIN only.
+         */
+        delete: operations["deleteIssueComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List feedback in the caller's scope
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Returns feedback given or received by the caller (MANAGER also sees team recruits' feedback; ADMIN sees all).
+         */
+        get: operations["listFeedback"];
+        put?: never;
+        /**
+         * Create feedback for a recruit or assigned manager
+         * @description Roles: MANAGER, RECRUIT. MANAGER gives feedback to an assigned recruit (MANAGER_TO_RECRUIT); RECRUIT gives feedback to their assigned manager (RECRUIT_TO_MANAGER). Direction is derived by the server.
+         */
+        post: operations["createFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a single feedback entry
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Visible to the author, the recipient, the recipient's manager, or any ADMIN. Out-of-scope records return 404.
+         */
+        get: operations["getFeedback"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a feedback entry (moderation)
+         * @description Roles: ADMIN. Moderation delete; feedback is immutable (no edit).
+         */
+        delete: operations["deleteFeedback"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List visible diary notes
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Returns the caller's own notes (private and shared); MANAGER also sees shared (isPrivate=false) notes authored by their assigned recruits. Private notes of other users are never returned, including to ADMIN and MANAGER (G9).
+         */
+        get: operations["listNotes"];
+        put?: never;
+        /**
+         * Create a diary note
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Defaults entryDate to today and isPrivate to true (G9).
+         */
+        post: operations["createNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a single diary note
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Accessible by the author, or by the author's MANAGER when isPrivate is false. Private notes of other users and out-of-scope notes return 404 (G9, G17).
+         */
+        get: operations["getNote"];
+        /**
+         * Update a diary note
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17).
+         */
+        put: operations["updateNote"];
+        post?: never;
+        /**
+         * Delete a diary note
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Author only; non-authors receive 404 (G9, G17).
+         */
+        delete: operations["deleteNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role-shaped dashboard summary counts
+         * @description Roles: RECRUIT, MANAGER, ADMIN. Scope: RECRUIT own; MANAGER team; ADMIN all (private notes excluded for other users).
+         */
+        get: operations["getDashboardSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/recruits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Per-recruit onboarding progress for dashboard
+         * @description Roles: MANAGER, ADMIN. Scope: MANAGER assigned recruits; ADMIN all recruits.
+         */
+        get: operations["getDashboardRecruits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/recruit-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recruit progress report
+         * @description Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv.
+         */
+        get: operations["getRecruitProgressReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Task counts by category and status report
+         * @description Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv.
+         */
+        get: operations["getTasksReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open issues by age bucket and priority report
+         * @description Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Age buckets: 0-2d, 3-7d, 8+d. Returns JSON by default or CSV when Accept: text/csv.
+         */
+        get: operations["getIssuesReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Feedback count and average rating per recruit report
+         * @description Roles: MANAGER, ADMIN. Scope: MANAGER team recruits; ADMIN all recruits. Returns JSON by default or CSV when Accept: text/csv.
+         */
+        get: operations["getFeedbackReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -206,7 +726,7 @@ export interface components {
         SignupRequest: {
             /** Format: email */
             email: string;
-            /** @description At least 10 characters with at least one letter and one digit. */
+            /** @description 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit. */
             password: string;
             fullName: string;
         };
@@ -221,7 +741,7 @@ export interface components {
         };
         ChangePasswordRequest: {
             currentPassword: string;
-            /** @description At least 10 characters with at least one letter and one digit. */
+            /** @description 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit. */
             newPassword: string;
         };
         ForgotPasswordRequest: {
@@ -230,7 +750,7 @@ export interface components {
         };
         ResetPasswordRequest: {
             token: string;
-            /** @description At least 10 characters with at least one letter and one digit. */
+            /** @description 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit. */
             newPassword: string;
         };
         UserProfile: {
@@ -278,6 +798,353 @@ export interface components {
             size: number;
             /** Format: int64 */
             totalElements: number;
+        };
+        CreateUserRequest: {
+            /** Format: email */
+            email: string;
+            fullName: string;
+            role: components["schemas"]["Role"];
+            /** Format: int64 */
+            managerId?: number | null;
+            /** Format: date */
+            startDate?: string | null;
+            /** @description 10-72 characters (at most 72 UTF-8 bytes) with at least one letter and one digit. */
+            temporaryPassword: string;
+        };
+        UpdateUserRequest: {
+            /** Format: email */
+            email: string;
+            fullName: string;
+            role: components["schemas"]["Role"];
+            /** Format: date */
+            startDate?: string | null;
+        };
+        AssignManagerRequest: {
+            /** Format: int64 */
+            managerId?: number | null;
+        };
+        UpdateUserStatusRequest: {
+            active: boolean;
+        };
+        UserPageResponse: components["schemas"]["PageMeta"] & {
+            items: components["schemas"]["UserProfile"][];
+        };
+        /** @enum {string} */
+        TaskCategory: "ORIENTATION" | "TRAINING" | "ACCESS_SETUP" | "DOCUMENTATION" | "MEETING" | "PROJECT" | "OTHER";
+        /** @enum {string} */
+        TaskStatus: "TODO" | "IN_PROGRESS" | "BLOCKED" | "DONE";
+        CreateTaskRequest: {
+            /**
+             * Format: int64
+             * @description Optional for RECRUIT (defaults to caller); required for MANAGER and ADMIN.
+             */
+            recruitId?: number | null;
+            title: string;
+            description?: string | null;
+            category: components["schemas"]["TaskCategory"];
+            /** Format: date */
+            dueDate?: string | null;
+        };
+        UpdateTaskRequest: {
+            title: string;
+            description?: string | null;
+            category: components["schemas"]["TaskCategory"];
+            /** Format: date */
+            dueDate?: string | null;
+        };
+        UpdateTaskStatusRequest: {
+            status: components["schemas"]["TaskStatus"];
+        };
+        TaskDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            recruitId: number;
+            recruitName: string;
+            /** Format: int64 */
+            createdBy: number;
+            title: string;
+            description?: string | null;
+            category: components["schemas"]["TaskCategory"];
+            status: components["schemas"]["TaskStatus"];
+            /** Format: date */
+            dueDate?: string | null;
+            overdue: boolean;
+            /** Format: date-time */
+            completedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TaskPageResponse: components["schemas"]["PageMeta"] & {
+            items: components["schemas"]["TaskDto"][];
+        };
+        /** @enum {string} */
+        IssueStatus: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
+        /** @enum {string} */
+        IssuePriority: "LOW" | "MEDIUM" | "HIGH";
+        CreateIssueRequest: {
+            title: string;
+            description: string;
+            priority?: components["schemas"]["IssuePriority"];
+            /** Format: int64 */
+            taskId?: number | null;
+        };
+        UpdateIssueRequest: {
+            title: string;
+            description: string;
+            priority?: components["schemas"]["IssuePriority"];
+            /** Format: int64 */
+            taskId?: number | null;
+        };
+        UpdateIssueStatusRequest: {
+            status: components["schemas"]["IssueStatus"];
+        };
+        IssueDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            reporterId: number;
+            reporterName: string;
+            /** Format: int64 */
+            assigneeId?: number | null;
+            assigneeName?: string | null;
+            /** Format: int64 */
+            taskId?: number | null;
+            title: string;
+            description: string;
+            priority: components["schemas"]["IssuePriority"];
+            status: components["schemas"]["IssueStatus"];
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IssuePageResponse: components["schemas"]["PageMeta"] & {
+            items: components["schemas"]["IssueDto"][];
+        };
+        CreateIssueCommentRequest: {
+            body: string;
+        };
+        UpdateIssueCommentRequest: {
+            body: string;
+        };
+        IssueCommentDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            issueId: number;
+            /** Format: int64 */
+            authorId: number;
+            authorName: string;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IssueCommentPageResponse: components["schemas"]["PageMeta"] & {
+            items: components["schemas"]["IssueCommentDto"][];
+        };
+        /** @enum {string} */
+        FeedbackDirection: "MANAGER_TO_RECRUIT" | "RECRUIT_TO_MANAGER";
+        CreateFeedbackRequest: {
+            /** Format: int64 */
+            recipientId: number;
+            body: string;
+            rating?: number | null;
+        };
+        FeedbackDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            authorId: number;
+            authorName: string;
+            /** Format: int64 */
+            recipientId: number;
+            recipientName: string;
+            direction: components["schemas"]["FeedbackDirection"];
+            rating?: number | null;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FeedbackPage: components["schemas"]["PageMeta"] & {
+            items: components["schemas"]["FeedbackDto"][];
+        };
+        CreateNoteRequest: {
+            /**
+             * Format: date
+             * @description Local date for the diary entry; defaults to today when omitted.
+             */
+            entryDate?: string;
+            title: string;
+            body: string;
+            /**
+             * @description Defaults to true when omitted (G9).
+             * @default true
+             */
+            isPrivate: boolean;
+        };
+        UpdateNoteRequest: {
+            /**
+             * Format: date
+             * @description Local date for the diary entry; keeps existing value when omitted.
+             */
+            entryDate?: string;
+            title: string;
+            body: string;
+            /** @description Keeps existing visibility when omitted. */
+            isPrivate?: boolean;
+        };
+        NoteDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            authorId: number;
+            authorName: string;
+            /** Format: date */
+            entryDate: string;
+            title: string;
+            body: string;
+            isPrivate: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        NotePageResponse: components["schemas"]["PageMeta"] & {
+            items: components["schemas"]["NoteDto"][];
+        };
+        TaskStatusCounts: {
+            /** Format: int64 */
+            todo: number;
+            /** Format: int64 */
+            inProgress: number;
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            total: number;
+        };
+        DashboardSummaryResponse: {
+            role: components["schemas"]["Role"];
+            tasksByStatus: components["schemas"]["TaskStatusCounts"];
+            /** Format: int64 */
+            overdueTasks: number;
+            /** Format: int64 */
+            openIssues: number;
+            /** Format: int64 */
+            feedbackCount: number;
+            /** Format: int64 */
+            notesCount: number;
+            /**
+             * Format: int64
+             * @description Active recruits in scope (populated for MANAGER and ADMIN; null for RECRUIT).
+             */
+            activeRecruits?: number | null;
+            /**
+             * Format: int64
+             * @description Active managers across the organization (populated for ADMIN; null otherwise).
+             */
+            activeManagers?: number | null;
+        };
+        RecruitProgressItem: {
+            /** Format: int64 */
+            recruitId: number;
+            fullName: string;
+            email: string;
+            /** Format: int64 */
+            managerId?: number | null;
+            managerName?: string | null;
+            /** Format: date */
+            startDate?: string | null;
+            active: boolean;
+            /** Format: int64 */
+            tasksDone: number;
+            /** Format: int64 */
+            tasksTotal: number;
+            /** Format: double */
+            completionPercent: number;
+            /** Format: int64 */
+            overdueTasks: number;
+            /** Format: int64 */
+            openIssues: number;
+        };
+        DashboardRecruitsResponse: {
+            items: components["schemas"]["RecruitProgressItem"][];
+        };
+        RecruitProgressReportResponse: {
+            /** Format: date */
+            from?: string | null;
+            /** Format: date */
+            to?: string | null;
+            /** Format: int64 */
+            recruitId?: number | null;
+            items: components["schemas"]["RecruitProgressItem"][];
+        };
+        TaskCategoryStatusItem: {
+            /** @enum {string} */
+            category: "ORIENTATION" | "TRAINING" | "ACCESS_SETUP" | "DOCUMENTATION" | "MEETING" | "PROJECT" | "OTHER";
+            /** @enum {string} */
+            status: "TODO" | "IN_PROGRESS" | "BLOCKED" | "DONE";
+            /** Format: int64 */
+            count: number;
+        };
+        TaskReportResponse: {
+            /** Format: date */
+            from?: string | null;
+            /** Format: date */
+            to?: string | null;
+            /** Format: int64 */
+            recruitId?: number | null;
+            /** Format: int64 */
+            totalTasks: number;
+            items: components["schemas"]["TaskCategoryStatusItem"][];
+        };
+        IssueAgingBucketItem: {
+            /** @enum {string} */
+            ageBucket: "0-2d" | "3-7d" | "8+d";
+            /** @enum {string} */
+            priority: "HIGH" | "MEDIUM" | "LOW";
+            /** Format: int64 */
+            count: number;
+        };
+        IssueAgingReportResponse: {
+            /** Format: date */
+            from?: string | null;
+            /** Format: date */
+            to?: string | null;
+            /** Format: int64 */
+            recruitId?: number | null;
+            /** Format: int64 */
+            totalOpenIssues: number;
+            items: components["schemas"]["IssueAgingBucketItem"][];
+        };
+        FeedbackSummaryItem: {
+            /** Format: int64 */
+            recruitId: number;
+            fullName: string;
+            email: string;
+            /** Format: int64 */
+            feedbackCount: number;
+            /** Format: int64 */
+            ratedFeedbackCount: number;
+            /** Format: double */
+            averageRating?: number | null;
+        };
+        FeedbackReportResponse: {
+            /** Format: date */
+            from?: string | null;
+            /** Format: date */
+            to?: string | null;
+            /** Format: int64 */
+            recruitId?: number | null;
+            items: components["schemas"]["FeedbackSummaryItem"][];
         };
     };
     responses: {
@@ -327,7 +1194,14 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+        ReportFrom: string;
+        /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+        ReportTo: string;
+        /** @description Filter report to a single recruit within the caller's scope. */
+        ReportRecruitId: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -574,6 +1448,1080 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                role?: components["schemas"]["Role"];
+                active?: boolean;
+                managerId?: number;
+                /** @description Case-insensitive search across fullName and email. */
+                q?: string;
+                page?: number;
+                size?: number;
+                /** @description Sorting criteria in the format property(,asc|desc). */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged list of users in scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description User created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated user profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    assignUserManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignManagerRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated user profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateUserStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated user profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    triggerUserPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Password reset initiated */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTasks: {
+        parameters: {
+            query?: {
+                recruitId?: number;
+                status?: components["schemas"]["TaskStatus"];
+                category?: components["schemas"]["TaskCategory"];
+                dueBefore?: string;
+                /** @description Filter by overdue state (dueDate < today and status != DONE). */
+                overdue?: boolean;
+                page?: number;
+                size?: number;
+                /** @description Sort criterion in the format property,(asc|desc), e.g. dueDate,asc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged tasks in scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Task created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDto"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTaskStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaskStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Task with updated status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listIssues: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["IssueStatus"];
+                priority?: components["schemas"]["IssuePriority"];
+                reporterId?: number;
+                page?: number;
+                size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged list of issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuePageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Issue created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDto"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated issue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issue deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateIssueStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated issue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listIssueComments: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged list of comments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueCommentPageResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIssueCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Comment created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueCommentDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Comment updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueCommentDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comment deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listFeedback: {
+        parameters: {
+            query?: {
+                direction?: components["schemas"]["FeedbackDirection"];
+                recipientId?: number;
+                authorId?: number;
+                page?: number;
+                size?: number;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated feedback list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Feedback created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested feedback entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackDto"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feedback deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listNotes: {
+        parameters: {
+            query?: {
+                /** @description Filter by note author id (intersected with caller visibility scope). */
+                authorId?: number;
+                /** @description Inclusive lower bound for entryDate (YYYY-MM-DD). */
+                from?: string;
+                /** @description Inclusive upper bound for entryDate (YYYY-MM-DD). */
+                to?: string;
+                /** @description Case-insensitive search term matched against title and body. */
+                q?: string;
+                /** @description 0-based page index. */
+                page?: number;
+                /** @description Page size (max 100). */
+                size?: number;
+                /** @description Sort criteria in the format `property(,asc|desc)` (default `entryDate,desc`). */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paged list of visible notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotePageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Note created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteDto"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteDto"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Note deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDashboardSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dashboard summary counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getDashboardRecruits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per-recruit progress metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardRecruitsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getRecruitProgressReport: {
+        parameters: {
+            query?: {
+                /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+                to?: components["parameters"]["ReportTo"];
+                /** @description Filter report to a single recruit within the caller's scope. */
+                recruitId?: components["parameters"]["ReportRecruitId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recruit progress report in JSON or CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruitProgressReportResponse"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTasksReport: {
+        parameters: {
+            query?: {
+                /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+                to?: components["parameters"]["ReportTo"];
+                /** @description Filter report to a single recruit within the caller's scope. */
+                recruitId?: components["parameters"]["ReportRecruitId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task counts by category and status in JSON or CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskReportResponse"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getIssuesReport: {
+        parameters: {
+            query?: {
+                /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+                to?: components["parameters"]["ReportTo"];
+                /** @description Filter report to a single recruit within the caller's scope. */
+                recruitId?: components["parameters"]["ReportRecruitId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open issue aging buckets by priority in JSON or CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueAgingReportResponse"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getFeedbackReport: {
+        parameters: {
+            query?: {
+                /** @description Inclusive start date (YYYY-MM-DD, UTC). */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description Inclusive end date (YYYY-MM-DD, UTC). */
+                to?: components["parameters"]["ReportTo"];
+                /** @description Filter report to a single recruit within the caller's scope. */
+                recruitId?: components["parameters"]["ReportRecruitId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feedback summary per recruit in JSON or CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackReportResponse"];
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }
