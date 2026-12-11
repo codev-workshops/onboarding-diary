@@ -68,7 +68,7 @@ export function NoteFormModal({ open, note, onClose, onSave }: NoteFormModalProp
         id="note-editor-form"
         onSubmit={handleSubmit}
         noValidate
-        className="flex flex-col gap-4"
+        className="flex max-h-[65vh] flex-col gap-4 overflow-y-auto pr-1"
         data-testid="note-form"
       >
         {submitError ? (
