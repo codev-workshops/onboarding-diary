@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { RequireAuth } from "@/components/auth";
-import { FeaturePlaceholder } from "@/components/layout/FeaturePlaceholder";
+import { FeedbackView } from "@/features/feedback/FeedbackView";
 
 export const metadata: Metadata = { title: "Feedback" };
 
 export default function FeedbackPage() {
   return (
     <RequireAuth>
-      <FeaturePlaceholder
-        title="Feedback"
-        description="Feedback between recruits and managers."
-        testId="feedback-page"
-      />
+      <Suspense>
+        <FeedbackView />
+      </Suspense>
     </RequireAuth>
   );
 }
