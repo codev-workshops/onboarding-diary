@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 public class JwtTokenService {
 
     public static final String ISSUER = "onboarding-diary";
+    public static final String EMAIL_CLAIM = "email";
 
     private final JwtEncoder jwtEncoder;
     private final Duration ttl;
@@ -31,7 +32,7 @@ public class JwtTokenService {
                 .subject(String.valueOf(user.getId()))
                 .issuedAt(now)
                 .expiresAt(now.plus(ttl))
-                .claim("email", user.getEmail())
+                .claim(EMAIL_CLAIM, user.getEmail())
                 .claim("role", user.getRole().name())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

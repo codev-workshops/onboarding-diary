@@ -49,8 +49,8 @@ public class PasswordResetToken {
         return usedAt == null && expiresAt.isAfter(now);
     }
 
-    void markUsed(Instant now) {
-        usedAt = now;
+    Long getId() {
+        return id;
     }
 
     Long getUserId() {

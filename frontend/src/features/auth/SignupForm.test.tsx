@@ -25,6 +25,12 @@ describe("SignupForm", () => {
     expect(screen.getByTestId("signup-confirm-password-error")).toHaveTextContent("Passwords do not match");
   });
 
+  it("rejects passwords beyond the 72-byte limit", async () => {
+    renderWithProviders(<SignupForm />);
+    await fill("sam@example.com", `${"é".repeat(36)}a1`);
+    expect(await screen.findByTestId("signup-password-error")).toHaveTextContent("Password is too long");
+  });
+
   it("creates the account and opens the dashboard", async () => {
     renderWithProviders(<SignupForm />);
     await fill("sam@example.com");

@@ -68,6 +68,7 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(request.email().trim())) {
             throw new ConflictException("An account with this email already exists.");
         }
+        PasswordPolicy.requireEncodable("password", request.password());
         User user = new User(
                 request.email(), passwordEncoder.encode(request.password()), request.fullName().trim(), Role.RECRUIT);
         user.setMustChangePassword(false);
@@ -80,19 +81,18 @@ public class AuthService {
         RefreshToken token = refreshTokenRepository
                 .findByTokenHash(TokenHashing.sha256(request.refreshToken()))
                 .orElseThrow(() -> new UnauthorizedException(INVALID_REFRESH));
-        if (token.getRevokedAt() != null) {
-            // A rotated token is being replayed: assume theft and end every session of this user.
-            refreshTokenRepository.revokeAllForUser(token.getUserId(), now);
-            throw new UnauthorizedException(INVALID_REFRESH);
-        }
-        if (!token.isUsable(now)) {
+        if (token.isExpired(now)) {
             throw new UnauthorizedException(INVALID_REFRESH);
         }
         User user = userRepository
                 .findById(token.getUserId())
                 .filter(User::isActive)
                 .orElseThrow(() -> new UnauthorizedException(INVALID_REFRESH));
-        token.revoke(now);
+        if (token.getRevokedAt() != null || refreshTokenRepository.revokeIfActive(token.getId(), now) == 0) {
+            // A rotated token is being replayed (or used twice at once): assume theft and end every session.
+            refreshTokenRepository.revokeAllForUser(token.getUserId(), now);
+            throw new UnauthorizedException(INVALID_REFRESH);
+        }
         return issueTokens(user);
     }
 
@@ -122,6 +122,7 @@ public class AuthService {
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw InvalidRequestException.forField("currentPassword", "Current password is incorrect.");
         }
+        PasswordPolicy.requireEncodable("newPassword", request.newPassword());
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
     }
@@ -141,6 +142,7 @@ public class AuthService {
     }
 
     public void resetPassword(ResetPasswordRequest request) {
+        PasswordPolicy.requireEncodable("newPassword", request.newPassword());
         Instant now = Instant.now();
         PasswordResetToken token = resetTokenRepository
                 .findByTokenHash(TokenHashing.sha256(request.token()))
@@ -150,7 +152,9 @@ public class AuthService {
                 .findById(token.getUserId())
                 .filter(User::isActive)
                 .orElseThrow(() -> InvalidRequestException.forField("token", INVALID_RESET));
-        token.markUsed(now);
+        if (resetTokenRepository.markUsedIfUsable(token.getId(), now) == 0) {
+            throw InvalidRequestException.forField("token", INVALID_RESET);
+        }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
         refreshTokenRepository.revokeAllForUser(user.getId(), now);

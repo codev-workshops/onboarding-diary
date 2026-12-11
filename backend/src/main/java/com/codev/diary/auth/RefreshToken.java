@@ -45,14 +45,18 @@ public class RefreshToken {
         createdAt = Instant.now();
     }
 
-    boolean isUsable(Instant now) {
-        return revokedAt == null && expiresAt.isAfter(now);
+    boolean isExpired(Instant now) {
+        return !expiresAt.isAfter(now);
     }
 
     void revoke(Instant now) {
         if (revokedAt == null) {
             revokedAt = now;
         }
+    }
+
+    Long getId() {
+        return id;
     }
 
     Long getUserId() {

@@ -26,6 +26,8 @@ public class ActiveUserAuthenticationConverter implements Converter<Jwt, Abstrac
         User user = parseId(jwt.getSubject())
                 .flatMap(userRepository::findById)
                 .filter(User::isActive)
+                // Guards against an id being reused by another account (e.g. after an in-memory DB restart).
+                .filter(u -> u.getEmail().equals(jwt.getClaimAsString(JwtTokenService.EMAIL_CLAIM)))
                 .orElseThrow(() -> new InvalidBearerTokenException("Account is inactive or does not exist."));
         AuthenticatedUser principal = AuthenticatedUser.from(user);
         return new UsernamePasswordAuthenticationToken(

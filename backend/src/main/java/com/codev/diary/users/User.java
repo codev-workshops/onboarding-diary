@@ -1,5 +1,6 @@
 package com.codev.diary.users;
 
+import org.hibernate.annotations.DynamicUpdate;
 import com.codev.diary.common.AuditableEntity;
 import com.codev.diary.security.Role;
 import jakarta.persistence.Column;
@@ -14,6 +15,7 @@ import java.time.LocalDate;
 import java.util.Locale;
 
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User extends AuditableEntity {
 

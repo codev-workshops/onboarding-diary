@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Mirrors backend validation (LoginRequest, SignupRequest, PasswordPolicy, ...). */
-export const PASSWORD_HINT = "At least 10 characters, with at least one letter and one digit.";
+export const PASSWORD_HINT = "10-72 characters, with at least one letter and one digit.";
 
 const email = z
   .string()
@@ -13,9 +13,10 @@ const email = z
 const newPassword = z
   .string()
   .min(10, "Password must be at least 10 characters")
-  .max(100, "Password must be at most 100 characters")
+  .max(72, "Password must be at most 72 characters")
   .regex(/[A-Za-z]/, "Password must contain a letter")
-  .regex(/\d/, "Password must contain a digit");
+  .regex(/\d/, "Password must contain a digit")
+  .refine((value) => new TextEncoder().encode(value).length <= 72, "Password is too long");
 
 const fullName = z.string().trim().min(1, "Full name is required").max(120, "Full name must be at most 120 characters");
 
@@ -23,7 +24,7 @@ const passwordsMatch = { message: "Passwords do not match", path: ["confirmPassw
 
 export const loginSchema = z.object({
   email,
-  password: z.string().min(1, "Password is required").max(100, "Password must be at most 100 characters"),
+  password: z.string().min(1, "Password is required").max(72, "Password must be at most 72 characters"),
 });
 
 export const signupSchema = z
@@ -40,7 +41,7 @@ export const profileSchema = z.object({ fullName });
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, "Current password is required").max(100),
+    currentPassword: z.string().min(1, "Current password is required").max(72),
     newPassword,
     confirmPassword: z.string(),
   })

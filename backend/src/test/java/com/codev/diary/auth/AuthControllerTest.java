@@ -191,6 +191,52 @@ class AuthControllerTest {
     }
 
     @Test
+    void expiredRotatedTokenDoesNotRevokeNewerSessions() throws Exception {
+        String email = uniqueEmail();
+        String first = signup(mockMvc, email, DEV_PASSWORD).get("refreshToken").asString();
+        String second = com.codev.diary.support.AuthTestSupport.read(mockMvc.perform(
+                                postJson("/api/v1/auth/refresh", Map.of("refreshToken", first)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString())
+                .get("refreshToken")
+                .asString();
+        jdbcTemplate.update(
+                "UPDATE refresh_tokens SET expires_at = ? WHERE token_hash = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(60)),
+                TokenHashing.sha256(first));
+
+        mockMvc.perform(postJson("/api/v1/auth/refresh", Map.of("refreshToken", first)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(postJson("/api/v1/auth/refresh", Map.of("refreshToken", second)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void passwordsBeyondBcryptLimitAreRejectedAsValidationErrors() throws Exception {
+        String tooManyChars = "a1".repeat(37);
+        String tooManyBytes = "é".repeat(36) + "a1";
+        for (String password : new String[] {tooManyChars, tooManyBytes}) {
+            mockMvc.perform(postJson(
+                            "/api/v1/auth/signup",
+                            Map.of("email", uniqueEmail(), "password", password, "fullName", "Long")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("password"));
+        }
+        String token = accessToken(mockMvc, RECRUIT);
+        mockMvc.perform(postJson(
+                                "/api/v1/auth/password/change",
+                                Map.of("currentPassword", DEV_PASSWORD, "newPassword", tooManyBytes))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+        mockMvc.perform(postJson("/api/v1/auth/password/reset", Map.of("token", "abc", "newPassword", tooManyBytes)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+    }
+
+    @Test
     void refreshRejectsUnknownAndExpiredTokens() throws Exception {
         mockMvc.perform(postJson("/api/v1/auth/refresh", Map.of("refreshToken", "not-a-real-token")))
                 .andExpect(status().isUnauthorized());
@@ -268,6 +314,18 @@ class AuthControllerTest {
                 .subject("1")
                 .issuedAt(past.minusSeconds(60))
                 .expiresAt(past)
+                .build());
+        mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenWhoseEmailNoLongerMatchesTheUserIsRejected() throws Exception {
+        String token = encode(JwtClaimsSet.builder()
+                .subject(jdbcTemplate.queryForObject("SELECT id FROM users WHERE email = ?", String.class, ADMIN))
+                .claim(JwtTokenService.EMAIL_CLAIM, "someone-else@example.test")
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
                 .build());
         mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isUnauthorized());
