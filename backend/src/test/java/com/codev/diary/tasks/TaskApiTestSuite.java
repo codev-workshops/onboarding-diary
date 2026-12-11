@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,14 @@ class TaskApiTestSuite {
         JsonNode other = signup(mockMvc, uniqueEmail(), DEV_PASSWORD);
         otherRecruitToken = other.get("accessToken").asString();
         otherRecruitId = other.get("user").get("id").asLong();
+    }
+
+    @AfterEach
+    void tearDown() {
+        taskRepository.deleteAll();
+        if (otherRecruitId != null) {
+            userRepository.deleteById(otherRecruitId);
+        }
     }
 
     @Test
