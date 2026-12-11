@@ -88,6 +88,32 @@ describe("SearchPageView", () => {
     expect(await screen.findByTestId("search-empty")).toHaveTextContent("No matching results");
   });
 
+  it("omits zero-hit groups and shows empty state when backend returns only empty groups", async () => {
+    server.use(
+      http.get("*/api/v1/search", () =>
+        HttpResponse.json({
+          query: "zero",
+          from: null,
+          to: null,
+          totalMatches: 0,
+          groups: [
+            { type: "TASK", totalCount: 0, items: [] },
+            { type: "ISSUE", totalCount: 0, items: [] },
+            { type: "FEEDBACK", totalCount: 0, items: [] },
+            { type: "NOTE", totalCount: 0, items: [] },
+          ],
+        }),
+      ),
+    );
+
+    setLocation("/search?q=zero");
+    signInAs("RECRUIT");
+    renderWithProviders(<SearchPageView />);
+
+    expect(await screen.findByTestId("search-empty")).toHaveTextContent("No matching results");
+    expect(screen.queryByTestId("search-group-TASK")).not.toBeInTheDocument();
+  });
+
   it("shows error state and retries on click", async () => {
     const user = userEvent.setup();
     let fail = true;

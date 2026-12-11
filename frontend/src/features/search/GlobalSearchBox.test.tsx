@@ -111,6 +111,35 @@ describe("GlobalSearchBox", () => {
     expect(await screen.findByTestId("global-search-empty")).toHaveTextContent("No results");
   });
 
+  it("shows empty state when backend returns only zero-hit groups", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("*/api/v1/search", () =>
+        HttpResponse.json({
+          query: "zero",
+          from: null,
+          to: null,
+          totalMatches: 0,
+          groups: [
+            { type: "TASK", totalCount: 0, items: [] },
+            { type: "ISSUE", totalCount: 0, items: [] },
+            { type: "FEEDBACK", totalCount: 0, items: [] },
+            { type: "NOTE", totalCount: 0, items: [] },
+          ],
+        }),
+      ),
+    );
+
+    signInAs("RECRUIT");
+    renderWithProviders(<GlobalSearchBox />);
+
+    const input = await screen.findByTestId("global-search-input");
+    await user.type(input, "zero");
+
+    expect(await screen.findByTestId("global-search-empty")).toHaveTextContent("No results");
+    expect(screen.queryByTestId("search-group-TASK")).not.toBeInTheDocument();
+  });
+
   it("shows error state when API fails", async () => {
     const user = userEvent.setup();
     server.use(
