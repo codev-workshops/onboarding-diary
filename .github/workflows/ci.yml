@@ -104,6 +104,8 @@ jobs:
         env:
           E2E_BACKEND_CMD: java -jar ../backend/target/onboarding-diary-backend-0.0.1-SNAPSHOT.jar
           E2E_FRONTEND_CMD: npm --prefix ../frontend run start
+          # Dummy, non-secret signing key for the throwaway CI backend.
+          JWT_SECRET: ci-dummy-jwt-key-not-for-production-0000
         run: npx playwright test --project=chromium --grep @smoke
       - name: Upload Playwright report
         if: always()
