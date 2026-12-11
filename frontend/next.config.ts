@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+// Read when `next build`/`next dev` loads this file: rewrites are baked into the build output, so set BACKEND_URL
+// at build time (changing it only for `next start` has no effect).
 const backendUrl = process.env.BACKEND_URL ?? "http://localhost:8080";
 
 const nextConfig: NextConfig = {

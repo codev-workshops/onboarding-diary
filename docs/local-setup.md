@@ -66,7 +66,9 @@ npm run dev            # http://localhost:3000
 ```
 
 Open http://localhost:3000 → header "Onboarding Diary", heading "Welcome to Onboarding Diary" and an **API status** card
-showing `UP` (requests to `/api/*` are rewritten to `BACKEND_URL`, default `http://localhost:8080`).
+showing `UP` (requests to `/api/*` are rewritten to `BACKEND_URL`, default `http://localhost:8080`). The rewrite is
+fixed when `npm run build` (or `npm run dev`) starts, so rebuild after changing `BACKEND_URL`; setting it only for
+`npm run start` has no effect.
 
 Without a backend, run against MSW mocks instead:
 
