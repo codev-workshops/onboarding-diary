@@ -135,7 +135,7 @@ export interface IssuesPaths {
   };
   "/api/v1/issues/{id}/comments": {
     get: {
-      parameters: { path: { id: number } };
+      parameters: { path: { id: number }; query?: { page?: number; size?: number } };
       responses: {
         200: { content: { "application/json": PageResponse<IssueComment> | IssueComment[] } };
         401: ProblemResponse;
@@ -205,8 +205,17 @@ export const issuesApi = {
     return unwrap(issuesClient.DELETE("/api/v1/issues/{id}", { params: { path: { id } } }));
   },
   async listComments(id: number): Promise<IssueComment[]> {
-    const data = await unwrap(issuesClient.GET("/api/v1/issues/{id}/comments", { params: { path: { id } } }));
-    return Array.isArray(data) ? data : data.items;
+    const collected: IssueComment[] = [];
+    for (let page = 0; ; page += 1) {
+      const data = await unwrap(
+        issuesClient.GET("/api/v1/issues/{id}/comments", { params: { path: { id }, query: { page, size: 100 } } }),
+      );
+      if (Array.isArray(data)) return data;
+      collected.push(...data.items);
+      if (collected.length >= data.totalElements || data.items.length === 0) {
+        return collected;
+      }
+    }
   },
   addComment(id: number, body: CommentPayload) {
     return unwrap(issuesClient.POST("/api/v1/issues/{id}/comments", { params: { path: { id } }, body }));
