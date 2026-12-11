@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -101,6 +102,28 @@ class SecurityMatrixTest {
     @BeforeEach
     void resetMocks() {
         clearInvocations(resetTokenSender);
+    }
+
+    @AfterEach
+    void cleanUpTestData() {
+        jdbcTemplate.update("DELETE FROM issue_comments");
+        jdbcTemplate.update("DELETE FROM notes");
+        jdbcTemplate.update("DELETE FROM feedback");
+        jdbcTemplate.update("DELETE FROM issues");
+        jdbcTemplate.update("DELETE FROM tasks");
+        jdbcTemplate.update(
+                "DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE email NOT IN (?, ?, ?))",
+                ADMIN,
+                MANAGER,
+                RECRUIT);
+        jdbcTemplate.update(
+                "DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email NOT IN (?, ?, ?))",
+                ADMIN,
+                MANAGER,
+                RECRUIT);
+        jdbcTemplate.update(
+                "UPDATE users SET manager_id = NULL WHERE email NOT IN (?, ?, ?)", ADMIN, MANAGER, RECRUIT);
+        jdbcTemplate.update("DELETE FROM users WHERE email NOT IN (?, ?, ?)", ADMIN, MANAGER, RECRUIT);
     }
 
     @Test
