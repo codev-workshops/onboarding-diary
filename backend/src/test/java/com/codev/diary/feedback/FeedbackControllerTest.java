@@ -190,7 +190,7 @@ class FeedbackControllerTest {
                         .content(json(Map.of("recipientId", otherManager.getId(), "body", "Wrong manager"))))
                 .andExpect(status().isNotFound());
 
-        // Unassigned recruit (self-signup) -> 400
+        // Unassigned recruit (self-signup) -> 400 for both existing and nonexistent recipient IDs
         String unassignedToken = signup(mockMvc, uniqueEmail(), DEV_PASSWORD)
                 .get("accessToken")
                 .asString();
@@ -198,6 +198,12 @@ class FeedbackControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(unassignedToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("recipientId", managerUser.getId(), "body", "No manager yet"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(post("/api/v1/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(unassignedToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("recipientId", 999999L, "body", "No manager yet"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }

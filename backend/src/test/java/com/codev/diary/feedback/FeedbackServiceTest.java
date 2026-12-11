@@ -122,13 +122,15 @@ class FeedbackServiceTest {
     void createRecruitRejectsWhenNoAssignedManagerOrWrongManager() {
         AuthenticatedUser unassigned = new AuthenticatedUser(7L, "u@test", "Unassigned", Role.RECRUIT, null);
         AuthenticatedUser assigned = new AuthenticatedUser(3L, "r@test", "Riley", Role.RECRUIT, 2L);
-        User otherManager = user(5L, "m2@test", "Other Manager", Role.MANAGER, null);
-        when(userRepository.findById(5L)).thenReturn(Optional.of(otherManager));
+        when(userRepository.findById(2L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(unassigned, new CreateFeedbackRequest(5L, "Thanks", 4)))
+        // Unassigned recruit gets 400 regardless of whether recipientId exists (prevents enumeration)
+        assertThatThrownBy(() -> service.create(unassigned, new CreateFeedbackRequest(99999L, "Thanks", 4)))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessageContaining("assigned manager");
         assertThatThrownBy(() -> service.create(assigned, new CreateFeedbackRequest(5L, "Thanks", 4)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.create(assigned, new CreateFeedbackRequest(2L, "Thanks", 4)))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 

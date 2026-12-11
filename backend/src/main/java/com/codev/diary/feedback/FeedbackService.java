@@ -60,10 +60,30 @@ public class FeedbackService {
             throw InvalidRequestException.forField("recipientId", "Cannot give feedback to yourself.");
         }
 
-        User recipient = userRepository
-                .findById(recipientId)
-                .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipientId));
-        FeedbackDirection direction = resolveDirection(caller, recipient);
+        FeedbackDirection direction;
+        User recipient;
+        if (caller.isManager()) {
+            recipient = userRepository
+                    .findById(recipientId)
+                    .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipientId));
+            if (recipient.getRole() != Role.RECRUIT || !caller.id().equals(recipient.getManagerId())) {
+                throw ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipientId);
+            }
+            direction = FeedbackDirection.MANAGER_TO_RECRUIT;
+        } else if (caller.isRecruit()) {
+            if (caller.managerId() == null) {
+                throw InvalidRequestException.forField("recipientId", "You do not have an assigned manager.");
+            }
+            if (!caller.managerId().equals(recipientId)) {
+                throw ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipientId);
+            }
+            recipient = userRepository
+                    .findById(recipientId)
+                    .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipientId));
+            direction = FeedbackDirection.RECRUIT_TO_MANAGER;
+        } else {
+            throw new InvalidRequestException("Only managers and recruits can create feedback.");
+        }
 
         Short rating = request.rating() == null ? null : request.rating().shortValue();
         Feedback saved = feedbackRepository.save(
@@ -99,25 +119,6 @@ public class FeedbackService {
                 .findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE_FEEDBACK, id));
         feedbackRepository.delete(feedback);
-    }
-
-    private FeedbackDirection resolveDirection(AuthenticatedUser caller, User recipient) {
-        if (caller.isManager()) {
-            if (recipient.getRole() != Role.RECRUIT || !caller.id().equals(recipient.getManagerId())) {
-                throw ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipient.getId());
-            }
-            return FeedbackDirection.MANAGER_TO_RECRUIT;
-        }
-        if (caller.isRecruit()) {
-            if (caller.managerId() == null) {
-                throw InvalidRequestException.forField("recipientId", "You do not have an assigned manager.");
-            }
-            if (!caller.managerId().equals(recipient.getId())) {
-                throw ResourceNotFoundException.of(RESOURCE_RECIPIENT, recipient.getId());
-            }
-            return FeedbackDirection.RECRUIT_TO_MANAGER;
-        }
-        throw new InvalidRequestException("Only managers and recruits can create feedback.");
     }
 
     private boolean canView(AuthenticatedUser caller, Feedback feedback) {
