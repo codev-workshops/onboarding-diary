@@ -35,9 +35,12 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -83,16 +86,46 @@ class UsersAuthApiTestSuite {
     private User adminUser;
     private User managerUser;
     private User recruitUser;
+    private final Set<String> createdEmails = new HashSet<>();
 
     @BeforeEach
     void setUp() throws Exception {
         clearInvocations(resetTokenSender);
+        createdEmails.clear();
         adminToken = accessToken(mockMvc, ADMIN);
         managerToken = accessToken(mockMvc, MANAGER);
         recruitToken = accessToken(mockMvc, RECRUIT);
         adminUser = userRepository.findByEmailIgnoreCase(ADMIN).orElseThrow();
         managerUser = userRepository.findByEmailIgnoreCase(MANAGER).orElseThrow();
         recruitUser = userRepository.findByEmailIgnoreCase(RECRUIT).orElseThrow();
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (createdEmails.isEmpty()) {
+            return;
+        }
+        String placeholders = String.join(",", createdEmails.stream().map(e -> "?").toList());
+        Object[] args = createdEmails.toArray();
+        jdbcTemplate.update("UPDATE users SET manager_id = NULL WHERE email IN (" + placeholders + ")", args);
+        jdbcTemplate.update(
+                "DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE email IN ("
+                        + placeholders
+                        + "))",
+                args);
+        jdbcTemplate.update(
+                "DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email IN ("
+                        + placeholders
+                        + "))",
+                args);
+        jdbcTemplate.update("DELETE FROM users WHERE email IN (" + placeholders + ")", args);
+        createdEmails.clear();
+    }
+
+    private String newEmail() {
+        String email = uniqueEmail();
+        createdEmails.add(email);
+        return email;
     }
 
     private static MockHttpServletRequestBuilder postJson(String url, Object body) {
@@ -213,14 +246,14 @@ class UsersAuthApiTestSuite {
                 .getContentAsString();
 
         String unknownEmailBody = mockMvc.perform(
-                        postJson("/api/v1/auth/login", Map.of("email", uniqueEmail(), "password", DEV_PASSWORD)))
+                        postJson("/api/v1/auth/login", Map.of("email", newEmail(), "password", DEV_PASSWORD)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
-        String inactiveEmail = uniqueEmail();
+        String inactiveEmail = newEmail();
         JsonNode inactiveAuth = signup(mockMvc, inactiveEmail, DEV_PASSWORD);
         jdbcTemplate.update("UPDATE users SET active = FALSE WHERE email = ?", inactiveEmail);
 
@@ -253,7 +286,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-AUTH-003 Signup creates active RECRUIT and rejects duplicate email with 409")
     void tcAuth003SignupCreatesRecruitAndRejectsDuplicate() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         String body = mockMvc.perform(postJson(
                         "/api/v1/auth/signup",
                         Map.of("email", email.toUpperCase(), "password", DEV_PASSWORD, "fullName", "  Jordan Recruit  ")))
@@ -300,7 +333,7 @@ class UsersAuthApiTestSuite {
         for (String bad : invalidPasswords) {
             mockMvc.perform(postJson(
                             "/api/v1/auth/signup",
-                            Map.of("email", uniqueEmail(), "password", bad, "fullName", "Policy Test")))
+                            Map.of("email", newEmail(), "password", bad, "fullName", "Policy Test")))
                     .andExpect(status().isBadRequest())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.errors[0].field").value("password"));
@@ -324,7 +357,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-AUTH-005 Refresh rotates token and replay revokes entire session family")
     void tcAuth005RefreshRotationAndReplayRevocation() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         String token1 = signup(mockMvc, email, DEV_PASSWORD).get("refreshToken").asString();
 
         String refreshBody = mockMvc.perform(postJson("/api/v1/auth/refresh", Map.of("refreshToken", token1)))
@@ -364,8 +397,8 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-AUTH-006 Logout revokes own refresh token and ignores foreign or missing tokens")
     void tcAuth006LogoutRevokesOwnRefreshToken() throws Exception {
-        JsonNode userA = signup(mockMvc, uniqueEmail(), DEV_PASSWORD);
-        JsonNode userB = signup(mockMvc, uniqueEmail(), DEV_PASSWORD);
+        JsonNode userA = signup(mockMvc, newEmail(), DEV_PASSWORD);
+        JsonNode userB = signup(mockMvc, newEmail(), DEV_PASSWORD);
 
         String accessA = userA.get("accessToken").asString();
         String refreshA = userA.get("refreshToken").asString();
@@ -393,7 +426,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-AUTH-007 Admin-created user has mustChangePassword=true until password is changed")
     void tcAuth007MustChangePasswordFlagLifecycle() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         createUserViaApi(email, "First Login Recruit", Role.RECRUIT, managerUser.getId(), "2026-05-01");
 
         JsonNode firstLogin = login(mockMvc, email, TEMP_PASSWORD);
@@ -421,7 +454,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-AUTH-008 Password change rejects wrong current password and updateMe edits only fullName")
     void tcAuth008ChangePasswordWrongCurrentAndUpdateMe() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         String access = signup(mockMvc, email, DEV_PASSWORD).get("accessToken").asString();
 
         mockMvc.perform(postJson(
@@ -460,13 +493,13 @@ class UsersAuthApiTestSuite {
     @DisplayName("TC-AUTH-009 Forgot password always returns 202 and hashes stored reset tokens")
     void tcAuth009ForgotPasswordAlways202() throws Exception {
         // Unknown email -> 202, no token sent.
-        mockMvc.perform(postJson("/api/v1/auth/password/forgot", Map.of("email", uniqueEmail())))
+        mockMvc.perform(postJson("/api/v1/auth/password/forgot", Map.of("email", newEmail())))
                 .andExpect(status().isAccepted())
                 .andExpect(content().string(""));
         verify(resetTokenSender, never()).send(any(), any(), any());
 
         // Inactive user -> 202, no token sent.
-        String inactiveEmail = uniqueEmail();
+        String inactiveEmail = newEmail();
         signup(mockMvc, inactiveEmail, DEV_PASSWORD);
         jdbcTemplate.update("UPDATE users SET active = FALSE WHERE email = ?", inactiveEmail);
         mockMvc.perform(postJson("/api/v1/auth/password/forgot", Map.of("email", inactiveEmail)))
@@ -475,7 +508,7 @@ class UsersAuthApiTestSuite {
         verify(resetTokenSender, never()).send(any(), any(), any());
 
         // Active user -> 202, token stored hashed (never plaintext), newer request invalidates older token.
-        String activeEmail = uniqueEmail();
+        String activeEmail = newEmail();
         signup(mockMvc, activeEmail, DEV_PASSWORD);
         String firstToken = requestResetToken(activeEmail);
         List<String> storedHashes =
@@ -497,7 +530,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-AUTH-010 Reset password works once, revokes sessions, and rejects expired or used tokens")
     void tcAuth010ResetPasswordValidExpiredAndUsed() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         createUserViaApi(email, "Reset Target", Role.RECRUIT, null, null);
         String existingRefresh = login(mockMvc, email, TEMP_PASSWORD).get("refreshToken").asString();
 
@@ -545,7 +578,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-001 Admin creates user with profile fields and non-admins receive 403")
     void tcUsr001AdminCreateUserAndRbac() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         Map<String, Object> payload = Map.of(
                 "email", email.toUpperCase(),
                 "fullName", "  Avery Newhire  ",
@@ -586,7 +619,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-002 Admin create rejects duplicate email (409) and invalid managerId (400)")
     void tcUsr002AdminCreateDuplicateEmailAndInvalidManagerId() throws Exception {
-        String existingEmail = uniqueEmail();
+        String existingEmail = newEmail();
         createUserViaApi(existingEmail, "Existing Recruit", Role.RECRUIT, null, null);
 
         // Duplicate email (case-insensitive) -> 409 Conflict.
@@ -605,7 +638,7 @@ class UsersAuthApiTestSuite {
         mockMvc.perform(postJson(
                                 "/api/v1/users",
                                 Map.of(
-                                        "email", uniqueEmail(),
+                                        "email", newEmail(),
                                         "fullName", "Bad Manager Ref",
                                         "role", "RECRUIT",
                                         "managerId", 999999L,
@@ -618,7 +651,7 @@ class UsersAuthApiTestSuite {
         mockMvc.perform(postJson(
                                 "/api/v1/users",
                                 Map.of(
-                                        "email", uniqueEmail(),
+                                        "email", newEmail(),
                                         "fullName", "Admin As Manager",
                                         "role", "RECRUIT",
                                         "managerId", adminUser.getId(),
@@ -631,7 +664,7 @@ class UsersAuthApiTestSuite {
         mockMvc.perform(postJson(
                                 "/api/v1/users",
                                 Map.of(
-                                        "email", uniqueEmail(),
+                                        "email", newEmail(),
                                         "fullName", "Manager With Manager",
                                         "role", "MANAGER",
                                         "managerId", managerUser.getId(),
@@ -641,7 +674,7 @@ class UsersAuthApiTestSuite {
                 .andExpect(jsonPath("$.errors[0].field").value("managerId"));
 
         // Inactive MANAGER as managerId -> 400.
-        long inactiveMgrId = createUserViaApi(uniqueEmail(), "Inactive Mgr", Role.MANAGER, null, null);
+        long inactiveMgrId = createUserViaApi(newEmail(), "Inactive Mgr", Role.MANAGER, null, null);
         mockMvc.perform(putJson("/api/v1/users/{id}/status", Map.of("active", false), inactiveMgrId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
                 .andExpect(status().isOk());
@@ -649,7 +682,7 @@ class UsersAuthApiTestSuite {
         mockMvc.perform(postJson(
                                 "/api/v1/users",
                                 Map.of(
-                                        "email", uniqueEmail(),
+                                        "email", newEmail(),
                                         "fullName", "Assigned Inactive Mgr",
                                         "role", "RECRUIT",
                                         "managerId", inactiveMgrId,
@@ -663,8 +696,8 @@ class UsersAuthApiTestSuite {
     @DisplayName("TC-USR-003 Admin list supports role, active, managerId, q filters and paging")
     void tcUsr003AdminListFiltersAndPaging() throws Exception {
         String tag = "FilterTarget" + System.nanoTime();
-        String activeEmail = uniqueEmail();
-        String inactiveEmail = uniqueEmail();
+        String activeEmail = newEmail();
+        String inactiveEmail = newEmail();
         createUserViaApi(activeEmail, tag + " Active", Role.RECRUIT, managerUser.getId(), "2026-06-10");
         long inactiveId = createUserViaApi(inactiveEmail, tag + " Inactive", Role.RECRUIT, managerUser.getId(), null);
 
@@ -739,9 +772,9 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-004 Manager list and get are strictly scoped to own team")
     void tcUsr004ManagerTeamOnlyListAndScopedGet() throws Exception {
-        long otherMgrId = createUserViaApi(uniqueEmail(), "Other Manager", Role.MANAGER, null, null);
-        long otherRecruitId = createUserViaApi(uniqueEmail(), "Other Team Recruit", Role.RECRUIT, otherMgrId, null);
-        long ownRecruitId = createUserViaApi(uniqueEmail(), "Own Team Recruit", Role.RECRUIT, managerUser.getId(), null);
+        long otherMgrId = createUserViaApi(newEmail(), "Other Manager", Role.MANAGER, null, null);
+        long otherRecruitId = createUserViaApi(newEmail(), "Other Team Recruit", Role.RECRUIT, otherMgrId, null);
+        long ownRecruitId = createUserViaApi(newEmail(), "Own Team Recruit", Role.RECRUIT, managerUser.getId(), null);
 
         // Manager list returns only recruits assigned to this manager.
         String listBody = mockMvc.perform(get("/api/v1/users")
@@ -785,7 +818,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-005 Recruit gets 403 on list and 404 on other users")
     void tcUsr005RecruitForbiddenOnListAnd404OnOtherUser() throws Exception {
-        long peerRecruitId = createUserViaApi(uniqueEmail(), "Peer Recruit", Role.RECRUIT, managerUser.getId(), null);
+        long peerRecruitId = createUserViaApi(newEmail(), "Peer Recruit", Role.RECRUIT, managerUser.getId(), null);
 
         // Recruit gets 403 on user list.
         mockMvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
@@ -813,8 +846,8 @@ class UsersAuthApiTestSuite {
     @DisplayName("TC-USR-006 Updating role clears managerId and protects last active admin")
     void tcUsr006UpdateRoleClearsManagerId() throws Exception {
         // Promoting RECRUIT -> MANAGER clears their managerId.
-        long recruitId = createUserViaApi(uniqueEmail(), "Promoted Recruit", Role.RECRUIT, managerUser.getId(), null);
-        String promotedEmail = uniqueEmail();
+        long recruitId = createUserViaApi(newEmail(), "Promoted Recruit", Role.RECRUIT, managerUser.getId(), null);
+        String promotedEmail = newEmail();
         String promotedBody = mockMvc.perform(putJson(
                                 "/api/v1/users/{id}",
                                 Map.of(
@@ -834,7 +867,7 @@ class UsersAuthApiTestSuite {
         assertNoPasswordHash(promotedBody);
 
         // Demoting MANAGER -> RECRUIT clears managerId on recruits assigned to that manager.
-        long subRecruitId = createUserViaApi(uniqueEmail(), "Sub Recruit", Role.RECRUIT, recruitId, null);
+        long subRecruitId = createUserViaApi(newEmail(), "Sub Recruit", Role.RECRUIT, recruitId, null);
         mockMvc.perform(putJson(
                                 "/api/v1/users/{id}",
                                 Map.of("email", promotedEmail, "fullName", "Back To Recruit", "role", "RECRUIT"),
@@ -869,7 +902,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-007 Admin assigns and unassigns manager with RECRUIT->MANAGER validation")
     void tcUsr007AssignAndUnassignManager() throws Exception {
-        long recruitId = createUserViaApi(uniqueEmail(), "Unassigned Recruit", Role.RECRUIT, null, null);
+        long recruitId = createUserViaApi(newEmail(), "Unassigned Recruit", Role.RECRUIT, null, null);
 
         // Non-admin -> 403.
         mockMvc.perform(putJson("/api/v1/users/{id}/manager", Map.of("managerId", managerUser.getId()), recruitId)
@@ -913,7 +946,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-008 Deactivating user blocks existing JWT, refresh, and login; reactivating restores access")
     void tcUsr008DeactivateBlocksJwtAndLogin() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         long userId = createUserViaApi(email, "Deactivate Target", Role.RECRUIT, null, null);
         JsonNode session = login(mockMvc, email, TEMP_PASSWORD);
         String jwt = session.get("accessToken").asString();
@@ -946,8 +979,8 @@ class UsersAuthApiTestSuite {
         login(mockMvc, email, TEMP_PASSWORD);
 
         // Deactivating a MANAGER clears managerId on their recruits.
-        long tempMgrId = createUserViaApi(uniqueEmail(), "Deactivating Mgr", Role.MANAGER, null, null);
-        long assignedRecruitId = createUserViaApi(uniqueEmail(), "Orphaned Recruit", Role.RECRUIT, tempMgrId, null);
+        long tempMgrId = createUserViaApi(newEmail(), "Deactivating Mgr", Role.MANAGER, null, null);
+        long assignedRecruitId = createUserViaApi(newEmail(), "Orphaned Recruit", Role.RECRUIT, tempMgrId, null);
         mockMvc.perform(putJson("/api/v1/users/{id}/status", Map.of("active", false), tempMgrId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
                 .andExpect(status().isOk());
@@ -975,7 +1008,7 @@ class UsersAuthApiTestSuite {
     @Test
     @DisplayName("TC-USR-010 Admin-triggered password reset works and no auth/user JSON exposes passwordHash")
     void tcUsr010AdminTriggeredPasswordResetAndNoPasswordHashLeak() throws Exception {
-        String email = uniqueEmail();
+        String email = newEmail();
         long userId = createUserViaApi(email, "Admin Reset Target", Role.RECRUIT, null, null);
 
         // Non-admin -> 403; unknown user -> 404.
