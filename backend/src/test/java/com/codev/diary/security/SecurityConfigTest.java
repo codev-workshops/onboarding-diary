@@ -1,7 +1,6 @@
 package com.codev.diary.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -13,8 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
@@ -23,9 +20,6 @@ class SecurityConfigTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private UserDetailsService userDetailsService;
 
     @Test
     void unknownEndpointRequiresAuthentication() throws Exception {
@@ -52,9 +46,14 @@ class SecurityConfigTest {
     }
 
     @Test
-    void placeholderUserDetailsServiceRejectsEveryone() {
-        assertThatThrownBy(() -> userDetailsService.loadUserByUsername("someone"))
-                .isInstanceOf(UsernameNotFoundException.class);
+    void publicAuthEndpointsDoNotRequireToken() throws Exception {
+        for (String url : new String[] {
+            "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/refresh",
+            "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset"
+        }) {
+            mockMvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Test
