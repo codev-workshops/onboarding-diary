@@ -63,10 +63,12 @@ class UserControllerTest {
     private User adminUser;
     private User managerUser;
     private User recruitUser;
+    private Set<Long> existingUserIds;
 
     @BeforeEach
     void setUp() throws Exception {
         clearInvocations(resetTokenSender);
+        existingUserIds = userRepository.findAll().stream().map(User::getId).collect(java.util.stream.Collectors.toSet());
         adminToken = accessToken(mockMvc, ADMIN);
         managerToken = accessToken(mockMvc, MANAGER);
         recruitToken = accessToken(mockMvc, RECRUIT);
@@ -77,13 +79,13 @@ class UserControllerTest {
 
     @AfterEach
     void tearDown() {
-        List<User> extras = userRepository.findAll().stream()
-                .filter(u -> !Set.of(ADMIN, MANAGER, RECRUIT).contains(u.getEmail()))
+        List<User> created = userRepository.findAll().stream()
+                .filter(u -> !existingUserIds.contains(u.getId()))
                 .toList();
-        if (!extras.isEmpty()) {
-            extras.forEach(u -> u.setManagerId(null));
-            userRepository.saveAllAndFlush(extras);
-            userRepository.deleteAll(extras);
+        if (!created.isEmpty()) {
+            created.forEach(u -> u.setManagerId(null));
+            userRepository.saveAllAndFlush(created);
+            userRepository.deleteAll(created);
         }
     }
 
