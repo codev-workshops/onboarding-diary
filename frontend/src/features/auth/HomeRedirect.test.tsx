@@ -23,6 +23,8 @@ describe("safeNext", () => {
     [null, "/dashboard"],
     ["https://evil.example", "/dashboard"],
     ["//evil.example", "/dashboard"],
+    ["/\\evil.example", "/dashboard"],
+    ["/\t/evil.example", "/dashboard"],
     ["/login?next=/x", "/dashboard"],
     ["/issues?status=OPEN", "/issues?status=OPEN"],
   ])("%s -> %s", (input, expected) => {
