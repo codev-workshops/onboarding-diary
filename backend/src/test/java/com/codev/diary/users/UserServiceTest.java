@@ -149,6 +149,22 @@ class UserServiceTest {
     }
 
     @Test
+    void updateBlocksDemotingLastActiveAdmin() {
+        User admin = new User("admin@example.test", "hash", "Admin", Role.ADMIN);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(userRepository.countByRoleAndActiveTrue(Role.ADMIN)).thenReturn(1L);
+
+        assertThatThrownBy(() -> userService.update(
+                        1L, new UpdateUserRequest("admin@example.test", "Admin", Role.MANAGER, null)))
+                .isInstanceOf(InvalidRequestException.class);
+
+        when(userRepository.countByRoleAndActiveTrue(Role.ADMIN)).thenReturn(2L);
+        UserProfileDto demoted = userService.update(
+                1L, new UpdateUserRequest("admin@example.test", "Admin", Role.MANAGER, null));
+        assertThat(demoted.role()).isEqualTo(Role.MANAGER);
+    }
+
+    @Test
     void assignManagerValidatesTargetRoleAndAllowsUnassign() {
         User manager = new User("m@example.test", "hash", "Manager", Role.MANAGER);
         User recruit = new User("r@example.test", "hash", "Recruit", Role.RECRUIT);

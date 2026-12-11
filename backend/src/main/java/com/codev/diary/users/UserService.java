@@ -88,6 +88,12 @@ public class UserService {
         if (!normalizedEmail.equals(user.getEmail()) && userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ConflictException(DUPLICATE_EMAIL);
         }
+        if (user.getRole() == Role.ADMIN
+                && user.isActive()
+                && request.role() != Role.ADMIN
+                && userRepository.countByRoleAndActiveTrue(Role.ADMIN) <= 1) {
+            throw InvalidRequestException.forField("role", "Cannot demote the last active administrator.");
+        }
         user.setEmail(normalizedEmail);
         user.setFullName(request.fullName().trim());
         user.setRole(request.role());

@@ -24,6 +24,8 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     boolean existsByIdAndManagerId(Long id, Long managerId);
 
+    long countByRoleAndActiveTrue(Role role);
+
     @Query("select u.id from User u where u.managerId = :managerId")
     List<Long> findIdsByManagerId(@Param("managerId") Long managerId);
 }

@@ -288,6 +288,14 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.managerId").doesNotExist())
                 .andExpect(jsonPath("$.startDate").value("2026-04-01"));
 
+        // Cannot demote the last active admin -> 400
+        mockMvc.perform(put("/api/v1/users/{id}", adminUser.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", ADMIN, "fullName", "Ada Admin", "role", "MANAGER"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("role"));
+
         // Unknown user -> 404
         mockMvc.perform(put("/api/v1/users/{id}", 999999L)
                         .header(HttpHeaders.AUTHORIZATION, bearer(adminToken))
