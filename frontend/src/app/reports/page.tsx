@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { RequireRole } from "@/components/auth";
-import { FeaturePlaceholder } from "@/components/layout/FeaturePlaceholder";
+import { ReportsView } from "@/features/reports/ReportsView";
 
 export const metadata: Metadata = { title: "Reports" };
 
 export default function ReportsPage() {
   return (
     <RequireRole roles={["MANAGER", "ADMIN"]}>
-      <FeaturePlaceholder title="Reports" description="Progress reports for your team." testId="reports-page" />
+      <Suspense>
+        <ReportsView />
+      </Suspense>
     </RequireRole>
   );
 }
