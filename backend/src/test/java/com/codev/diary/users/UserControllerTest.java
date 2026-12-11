@@ -28,7 +28,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.codev.diary.auth.ResetTokenSender;
 import com.codev.diary.security.Role;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -70,6 +73,18 @@ class UserControllerTest {
         adminUser = userRepository.findByEmailIgnoreCase(ADMIN).orElseThrow();
         managerUser = userRepository.findByEmailIgnoreCase(MANAGER).orElseThrow();
         recruitUser = userRepository.findByEmailIgnoreCase(RECRUIT).orElseThrow();
+    }
+
+    @AfterEach
+    void tearDown() {
+        List<User> extras = userRepository.findAll().stream()
+                .filter(u -> !Set.of(ADMIN, MANAGER, RECRUIT).contains(u.getEmail()))
+                .toList();
+        if (!extras.isEmpty()) {
+            extras.forEach(u -> u.setManagerId(null));
+            userRepository.saveAllAndFlush(extras);
+            userRepository.deleteAll(extras);
+        }
     }
 
     @Test
