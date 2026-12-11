@@ -10,7 +10,13 @@
 | k6 (optional) | ≥ 1.0 | `k6 version` | `k6 v1.x`/`v2.x` |
 | gitleaks (optional) | 8.30+ | `gitleaks version` | `8.30.x` |
 
-Maven is not needed — use the wrapper `./mvnw`. Copy `.env.example` to `.env` only if you need to change defaults.
+Maven is not needed — use the wrapper `./mvnw`. Defaults work without any configuration. To override settings, copy
+`.env.example` to `.env` and export it in the shell that starts each app (Spring Boot and Next.js do not read the root
+`.env` themselves):
+
+```bash
+set -a; . ../.env; set +a   # run inside backend/, frontend/ or e2e/ before starting
+```
 
 ```bash
 git clone https://github.com/codev-workshops/onboarding-diary.git
