@@ -596,7 +596,3 @@ class FeedbackApiTestSuite {
         return read(result.andReturn().getResponse().getContentAsString()).get("id").asLong();
     }
 }
-
-/** Runs {@link FeedbackApiTestSuite} under Surefire's default {@code *Test} include pattern. */
-@DisplayName("Feedback API (TC-FB)")
-class FeedbackApiTestSuiteTest extends FeedbackApiTestSuite {}

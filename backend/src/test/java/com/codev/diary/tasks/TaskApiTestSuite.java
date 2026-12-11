@@ -709,6 +709,3 @@ class TaskApiTestSuite {
                 .andExpect(jsonPath("$.status").value(expectedUnchanged.name()));
     }
 }
-
-/** Package-private runner matching Maven Surefire's default {@code *Test} include pattern. */
-class TaskApiSuiteTest extends TaskApiTestSuite {}

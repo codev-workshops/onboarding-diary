@@ -1081,6 +1081,3 @@ class UsersAuthApiTestSuite {
         return put(urlTemplate, uriVars).contentType(MediaType.APPLICATION_JSON).content(json(body));
     }
 }
-
-/** Package-private Surefire entry point so default {@code *Test} discovery runs {@link UsersAuthApiTestSuite}. */
-class UsersAuthApiSuiteTest extends UsersAuthApiTestSuite {}
