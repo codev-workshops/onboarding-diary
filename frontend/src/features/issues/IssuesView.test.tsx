@@ -186,6 +186,7 @@ describe("IssuesView", () => {
     // OPEN -> IN_PROGRESS (Start)
     await user.click(screen.getByTestId("issue-transition-start"));
     await waitFor(() => expect(screen.getByTestId("issue-detail-status")).toHaveTextContent("In progress"));
+    expect(screen.getByTestId("issue-transition-reopen")).toBeInTheDocument();
 
     // IN_PROGRESS -> RESOLVED (Resolve)
     await user.click(screen.getByTestId("issue-transition-resolve"));

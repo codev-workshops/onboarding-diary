@@ -73,6 +73,7 @@ export function getStatusTransitions(user: UserProfile, issue: Issue): StatusTra
         return [
           { key: "resolve", label: "Resolve", nextStatus: "RESOLVED", variant: "primary" },
           { key: "close", label: "Close", nextStatus: "CLOSED", variant: "secondary" },
+          { key: "reopen", label: "Reopen", nextStatus: "OPEN", variant: "secondary" },
         ];
       case "RESOLVED":
         return [
