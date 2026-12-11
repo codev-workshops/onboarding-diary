@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { MOCK_PASSWORD } from "@/mocks/handlers/auth";
@@ -75,6 +75,24 @@ describe("AuthProvider", () => {
     expect(revoked.slice(0, 2)).toEqual([original, original]);
     expect(revoked[2]).toMatch(/^mock-refresh-/);
     expect(revoked[2]).not.toBe(original);
+  });
+
+  it("follows an account switch made in another tab", async () => {
+    signInAs("RECRUIT");
+    renderWithProviders(<Probe />);
+    await screen.findByText("recruit@onboarding.local");
+
+    signInAs("MANAGER");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "diary.refreshToken" }));
+    });
+    expect(await screen.findByText("manager@onboarding.local")).toBeInTheDocument();
+
+    session.clear();
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "diary.refreshToken" }));
+    });
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("unauthenticated"));
   });
 
   it("signs out when the session expires", async () => {

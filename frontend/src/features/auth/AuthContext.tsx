@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiClient } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -44,6 +44,11 @@ async function loadCurrentUser(): Promise<UserProfile | null> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<State>({ status: "loading", user: null, signedOut: false });
+  const userId = useRef<number | null>(null);
+
+  useEffect(() => {
+    userId.current = state.user?.id ?? null;
+  }, [state.user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,12 +56,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       setState(SIGNED_OUT);
     });
-    loadCurrentUser().then((user) => {
-      if (!cancelled) setState(user ? { status: "authenticated", user, signedOut: false } : SIGNED_OUT);
-    });
+    const sync = () =>
+      loadCurrentUser().then((user) => {
+        if (cancelled) return;
+        // Tokens are shared across tabs, so follow an account switch made elsewhere instead of showing a stale profile.
+        if ((user?.id ?? null) !== userId.current) queryClient.clear();
+        setState(user ? { status: "authenticated", user, signedOut: false } : SIGNED_OUT);
+      });
+    const unsubscribeTabs = session.onChangedInOtherTab(sync);
+    sync();
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeTabs();
     };
   }, [queryClient]);
 

@@ -33,4 +33,12 @@ export const session = {
       expiredListeners.delete(listener);
     };
   },
+  /** Notifies when another tab signs in, out or refreshes (save/clear write the refresh token last). */
+  onChangedInOtherTab(listener: () => void) {
+    const handler = (event: StorageEvent) => {
+      if (event.key === REFRESH_KEY || event.key === null) listener();
+    };
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  },
 };
