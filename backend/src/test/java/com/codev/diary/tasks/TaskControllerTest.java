@@ -334,10 +334,12 @@ class TaskControllerTest {
                         .content(json(Map.of("status", "DONE"))))
                 .andExpect(status().isOk());
 
-        // Scope checks: recruit sees 3, manager sees 3, admin sees 4.
+        // Scope checks & default sort (dueDate ascending per US-TASK-03): recruit sees 3, manager sees 3, admin sees 4.
         mockMvc.perform(get("/api/v1/tasks").header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.items[0].id").value(donePastId))
+                .andExpect(jsonPath("$.items[1].id").value(overdueId))
                 .andExpect(jsonPath("$.items[*].id", not(hasItem((int) otherId))));
         mockMvc.perform(get("/api/v1/tasks").header(HttpHeaders.AUTHORIZATION, bearer(managerToken)))
                 .andExpect(status().isOk())

@@ -43,7 +43,7 @@ public class TaskController {
             @RequestParam(required = false) TaskCategory category,
             @RequestParam(required = false) LocalDate dueBefore,
             @RequestParam(required = false) Boolean overdue,
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+            @PageableDefault(size = 20, sort = "dueDate", direction = Sort.Direction.ASC) Pageable pageable) {
         return taskService.list(caller, recruitId, status, category, dueBefore, overdue, pageable);
     }
 
