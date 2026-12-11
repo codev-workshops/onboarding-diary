@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, use, type ReactNode } from "react";
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -15,18 +15,24 @@ function getQueryClient() {
   return browserQueryClient;
 }
 
-const mockingEnabled = process.env.NEXT_PUBLIC_API_MOCKING === "enabled";
+// Started once per page load (Strict Mode re-runs effects, and MSW cannot start twice).
+const mockingReady =
+  process.env.NEXT_PUBLIC_API_MOCKING === "enabled" && typeof window !== "undefined"
+    ? import("@/mocks/browser").then(({ worker }) => worker.start({ onUnhandledFrame: "bypass" }))
+    : null;
+
+// Server-renders children; on the client, hydration waits until the mock worker intercepts requests.
+function MockingGate({ children }: { children: ReactNode }) {
+  if (mockingReady) use(mockingReady);
+  return children;
+}
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(!mockingEnabled);
-
-  useEffect(() => {
-    if (!mockingEnabled) return;
-    import("@/mocks/browser")
-      .then(({ worker }) => worker.start({ onUnhandledFrame: "bypass" }))
-      .then(() => setReady(true));
-  }, []);
-
-  if (!ready) return null;
-  return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={getQueryClient()}>
+      <Suspense fallback={null}>
+        <MockingGate>{children}</MockingGate>
+      </Suspense>
+    </QueryClientProvider>
+  );
 }
