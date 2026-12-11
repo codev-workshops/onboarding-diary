@@ -72,9 +72,12 @@ const ADMIN_SUMMARY: AdminDashboardSummary = {
   openIssues: 4,
 };
 
-const TEAM_RECRUITS: RecruitProgressItem[] = [
+type MockRecruit = RecruitProgressItem & { managerId: number; lastActivityDate: string };
+
+const MOCK_RECRUITS: MockRecruit[] = [
   {
     recruitId: 3,
+    managerId: 2,
     recruitName: "Riley Recruit",
     recruitEmail: "recruit@onboarding.local",
     tasksDone: 6,
@@ -82,9 +85,11 @@ const TEAM_RECRUITS: RecruitProgressItem[] = [
     completionPercent: 50,
     overdueTasks: 1,
     openIssues: 2,
+    lastActivityDate: "2026-02-10",
   },
   {
     recruitId: 4,
+    managerId: 2,
     recruitName: "Sam Starter",
     recruitEmail: "sam@onboarding.local",
     tasksDone: 8,
@@ -92,13 +97,11 @@ const TEAM_RECRUITS: RecruitProgressItem[] = [
     completionPercent: 80,
     overdueTasks: 1,
     openIssues: 1,
+    lastActivityDate: "2026-03-15",
   },
-];
-
-const ALL_RECRUITS: RecruitProgressItem[] = [
-  ...TEAM_RECRUITS,
   {
     recruitId: 5,
+    managerId: 99,
     recruitName: "Taylor Trainee",
     recruitEmail: "taylor@onboarding.local",
     tasksDone: 7,
@@ -106,27 +109,70 @@ const ALL_RECRUITS: RecruitProgressItem[] = [
     completionPercent: 70,
     overdueTasks: 1,
     openIssues: 1,
+    lastActivityDate: "2026-04-20",
   },
 ];
 
-const TASK_ROWS: TaskReportRow[] = [
-  { category: "ORIENTATION", todo: 1, inProgress: 1, blocked: 0, done: 5, total: 7 },
-  { category: "ACCESS_SETUP", todo: 1, inProgress: 2, blocked: 1, done: 4, total: 8 },
-  { category: "TRAINING", todo: 2, inProgress: 2, blocked: 0, done: 6, total: 10 },
-  { category: "PROJECT", todo: 3, inProgress: 3, blocked: 1, done: 6, total: 13 },
+type MockTaskRecord = {
+  recruitId: number;
+  date: string;
+  category: string;
+  todo: number;
+  inProgress: number;
+  blocked: number;
+  done: number;
+};
+
+const MOCK_TASK_RECORDS: MockTaskRecord[] = [
+  { recruitId: 3, date: "2026-02-05", category: "ORIENTATION", todo: 1, inProgress: 0, blocked: 0, done: 3 },
+  { recruitId: 3, date: "2026-02-10", category: "ACCESS_SETUP", todo: 1, inProgress: 1, blocked: 1, done: 1 },
+  { recruitId: 3, date: "2026-02-18", category: "TRAINING", todo: 0, inProgress: 2, blocked: 0, done: 2 },
+  { recruitId: 4, date: "2026-03-04", category: "ORIENTATION", todo: 0, inProgress: 1, blocked: 0, done: 2 },
+  { recruitId: 4, date: "2026-03-10", category: "ACCESS_SETUP", todo: 0, inProgress: 1, blocked: 0, done: 3 },
+  { recruitId: 4, date: "2026-03-15", category: "PROJECT", todo: 2, inProgress: 0, blocked: 0, done: 3 },
+  { recruitId: 5, date: "2026-04-12", category: "TRAINING", todo: 2, inProgress: 0, blocked: 0, done: 4 },
+  { recruitId: 5, date: "2026-04-20", category: "PROJECT", todo: 1, inProgress: 3, blocked: 1, done: 3 },
 ];
 
-const ISSUE_AGING_ROWS: IssueAgingRow[] = [
-  { ageBucket: "0-2 days", low: 1, medium: 1, high: 0, total: 2 },
-  { ageBucket: "3-7 days", low: 0, medium: 1, high: 1, total: 2 },
-  { ageBucket: ">7 days", low: 0, medium: 0, high: 1, total: 1 },
+type MockIssueRecord = {
+  recruitId: number;
+  date: string;
+  ageBucket: "0-2 days" | "3-7 days" | ">7 days";
+  priority: "LOW" | "MEDIUM" | "HIGH";
+};
+
+const MOCK_ISSUE_RECORDS: MockIssueRecord[] = [
+  { recruitId: 3, date: "2026-02-08", ageBucket: "0-2 days", priority: "LOW" },
+  { recruitId: 3, date: "2026-02-10", ageBucket: "3-7 days", priority: "HIGH" },
+  { recruitId: 4, date: "2026-03-12", ageBucket: "0-2 days", priority: "MEDIUM" },
+  { recruitId: 4, date: "2026-03-15", ageBucket: ">7 days", priority: "HIGH" },
+  { recruitId: 5, date: "2026-04-18", ageBucket: "3-7 days", priority: "MEDIUM" },
 ];
 
-const FEEDBACK_ROWS: FeedbackSummaryRow[] = [
-  { recruitId: 3, recruitName: "Riley Recruit", feedbackCount: 3, averageRating: 4.3 },
-  { recruitId: 4, recruitName: "Sam Starter", feedbackCount: 2, averageRating: 4.5 },
-  { recruitId: 5, recruitName: "Taylor Trainee", feedbackCount: 1, averageRating: null },
+type MockFeedbackRecord = FeedbackSummaryRow & { date: string };
+
+const MOCK_FEEDBACK_RECORDS: MockFeedbackRecord[] = [
+  { recruitId: 3, recruitName: "Riley Recruit", feedbackCount: 3, averageRating: 4.3, date: "2026-02-10" },
+  { recruitId: 4, recruitName: "Sam Starter", feedbackCount: 2, averageRating: 4.5, date: "2026-03-15" },
+  { recruitId: 5, recruitName: "Taylor Trainee", feedbackCount: 1, averageRating: null, date: "2026-04-20" },
 ];
+
+function scopedRecruits(role: Role): MockRecruit[] {
+  return role === "ADMIN" ? MOCK_RECRUITS : MOCK_RECRUITS.filter((r) => r.managerId === 2);
+}
+
+function toRecruitProgressItem(recruit: MockRecruit): RecruitProgressItem {
+  return {
+    recruitId: recruit.recruitId,
+    recruitName: recruit.recruitName,
+    recruitEmail: recruit.recruitEmail,
+    tasksDone: recruit.tasksDone,
+    tasksTotal: recruit.tasksTotal,
+    completionPercent: recruit.completionPercent,
+    overdueTasks: recruit.overdueTasks,
+    openIssues: recruit.openIssues,
+  };
+}
 
 function wantsCsv(request: Request): boolean {
   return (request.headers.get("Accept") ?? "").includes("text/csv");
@@ -147,16 +193,27 @@ function csvResponse(filename: string, headers: string[], rows: Array<Array<stri
   });
 }
 
-function parseRecruitId(url: URL): number | undefined {
-  const raw = url.searchParams.get("recruitId");
-  if (!raw) return undefined;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+function parseFilters(url: URL) {
+  const from = url.searchParams.get("from") || undefined;
+  const to = url.searchParams.get("to") || undefined;
+  const rawRecruitId = url.searchParams.get("recruitId");
+  const parsed = rawRecruitId ? Number(rawRecruitId) : NaN;
+  const recruitId = Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  return { from, to, recruitId };
 }
 
-function isFutureRange(url: URL): boolean {
-  const from = url.searchParams.get("from");
-  return Boolean(from && from > "2090-01-01");
+function inDateRange(date: string, from?: string, to?: string): boolean {
+  if (from && date < from) return false;
+  if (to && date > to) return false;
+  return true;
+}
+
+function visibleRecruitIds(role: Role, recruitId?: number): Set<number> {
+  const allowed = scopedRecruits(role).map((r) => r.recruitId);
+  if (recruitId !== undefined) {
+    return new Set(allowed.includes(recruitId) ? [recruitId] : []);
+  }
+  return new Set(allowed);
 }
 
 export const dashboardHandlers = [
@@ -172,8 +229,9 @@ export const dashboardHandlers = [
     const role = callerRole(request);
     if (!role) return unauthorized();
     if (role === "RECRUIT") return forbidden();
-    const items = role === "ADMIN" ? ALL_RECRUITS : TEAM_RECRUITS;
-    return HttpResponse.json<DashboardRecruitsResponse>({ items });
+    return HttpResponse.json<DashboardRecruitsResponse>({
+      items: scopedRecruits(role).map(toRecruitProgressItem),
+    });
   }),
 
   http.get("*/api/v1/reports/recruit-progress", ({ request }) => {
@@ -181,14 +239,11 @@ export const dashboardHandlers = [
     if (!role) return unauthorized();
     if (role === "RECRUIT") return forbidden();
 
-    const url = new URL(request.url);
-    const recruitId = parseRecruitId(url);
-    const base = role === "ADMIN" ? ALL_RECRUITS : TEAM_RECRUITS;
-    const items = isFutureRange(url)
-      ? []
-      : recruitId !== undefined
-        ? base.filter((row) => row.recruitId === recruitId)
-        : base;
+    const { from, to, recruitId } = parseFilters(new URL(request.url));
+    const allowedIds = visibleRecruitIds(role, recruitId);
+    const items = scopedRecruits(role)
+      .filter((r) => allowedIds.has(r.recruitId) && inDateRange(r.lastActivityDate, from, to))
+      .map(toRecruitProgressItem);
 
     if (wantsCsv(request)) {
       return csvResponse(
@@ -223,24 +278,29 @@ export const dashboardHandlers = [
     if (!role) return unauthorized();
     if (role === "RECRUIT") return forbidden();
 
-    const url = new URL(request.url);
-    const recruitId = parseRecruitId(url);
-    const items = isFutureRange(url)
-      ? []
-      : recruitId !== undefined
-        ? TASK_ROWS.slice(0, 2).map((row) => ({
-            ...row,
-            todo: Math.max(0, Math.floor(row.todo / 2)),
-            inProgress: Math.max(0, Math.floor(row.inProgress / 2)),
-            done: Math.max(1, Math.floor(row.done / 2)),
-            total:
-              Math.max(0, Math.floor(row.todo / 2)) +
-              Math.max(0, Math.floor(row.inProgress / 2)) +
-              row.blocked +
-              Math.max(1, Math.floor(row.done / 2)),
-          }))
-        : TASK_ROWS;
+    const { from, to, recruitId } = parseFilters(new URL(request.url));
+    const allowedIds = visibleRecruitIds(role, recruitId);
+    const byCategory = new Map<string, TaskReportRow>();
 
+    for (const record of MOCK_TASK_RECORDS) {
+      if (!allowedIds.has(record.recruitId) || !inDateRange(record.date, from, to)) continue;
+      const existing = byCategory.get(record.category) ?? {
+        category: record.category,
+        todo: 0,
+        inProgress: 0,
+        blocked: 0,
+        done: 0,
+        total: 0,
+      };
+      existing.todo += record.todo;
+      existing.inProgress += record.inProgress;
+      existing.blocked += record.blocked;
+      existing.done += record.done;
+      existing.total += record.todo + record.inProgress + record.blocked + record.done;
+      byCategory.set(record.category, existing);
+    }
+
+    const items = Array.from(byCategory.values());
     if (wantsCsv(request)) {
       return csvResponse(
         "tasks-report.csv",
@@ -256,10 +316,28 @@ export const dashboardHandlers = [
     if (!role) return unauthorized();
     if (role === "RECRUIT") return forbidden();
 
-    const url = new URL(request.url);
-    const recruitId = parseRecruitId(url);
-    const items = isFutureRange(url) ? [] : recruitId !== undefined ? ISSUE_AGING_ROWS.slice(0, 2) : ISSUE_AGING_ROWS;
+    const { from, to, recruitId } = parseFilters(new URL(request.url));
+    const allowedIds = visibleRecruitIds(role, recruitId);
+    const buckets: Array<"0-2 days" | "3-7 days" | ">7 days"> = ["0-2 days", "3-7 days", ">7 days"];
+    const byBucket = new Map<string, IssueAgingRow>();
 
+    for (const record of MOCK_ISSUE_RECORDS) {
+      if (!allowedIds.has(record.recruitId) || !inDateRange(record.date, from, to)) continue;
+      const existing = byBucket.get(record.ageBucket) ?? {
+        ageBucket: record.ageBucket,
+        low: 0,
+        medium: 0,
+        high: 0,
+        total: 0,
+      };
+      if (record.priority === "LOW") existing.low += 1;
+      if (record.priority === "MEDIUM") existing.medium += 1;
+      if (record.priority === "HIGH") existing.high += 1;
+      existing.total += 1;
+      byBucket.set(record.ageBucket, existing);
+    }
+
+    const items = buckets.map((bucket) => byBucket.get(bucket)).filter((row): row is IssueAgingRow => Boolean(row));
     if (wantsCsv(request)) {
       return csvResponse(
         "issues-report.csv",
@@ -275,14 +353,16 @@ export const dashboardHandlers = [
     if (!role) return unauthorized();
     if (role === "RECRUIT") return forbidden();
 
-    const url = new URL(request.url);
-    const recruitId = parseRecruitId(url);
-    const scoped = role === "ADMIN" ? FEEDBACK_ROWS : FEEDBACK_ROWS.filter((r) => r.recruitId !== 5);
-    const items = isFutureRange(url)
-      ? []
-      : recruitId !== undefined
-        ? scoped.filter((r) => r.recruitId === recruitId)
-        : scoped;
+    const { from, to, recruitId } = parseFilters(new URL(request.url));
+    const allowedIds = visibleRecruitIds(role, recruitId);
+    const items: FeedbackSummaryRow[] = MOCK_FEEDBACK_RECORDS.filter(
+      (r) => allowedIds.has(r.recruitId) && inDateRange(r.date, from, to),
+    ).map(({ recruitId: id, recruitName, feedbackCount, averageRating }) => ({
+      recruitId: id,
+      recruitName,
+      feedbackCount,
+      averageRating,
+    }));
 
     if (wantsCsv(request)) {
       return csvResponse(
