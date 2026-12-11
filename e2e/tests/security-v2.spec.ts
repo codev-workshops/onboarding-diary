@@ -190,11 +190,12 @@ test.describe("Security V2: anonymous feedback, search privacy, and XSS escaping
     await expect(searchPage.locator("script")).toHaveCount(0);
     await expect(searchPage.locator("img")).toHaveCount(0);
 
-    // 5. Unmatched XSS query in /search renders escaped with 0 results
+    // 5. Unmatched XSS query in /search renders escaped in the empty state
     const unmatchedXss = `${XSS_SCRIPT_PAYLOAD}-nomatch`;
     await page.goto(`/search?q=${encodeURIComponent(unmatchedXss)}`);
-    await expect(page.getByTestId("search-total-count")).toContainText("0 results");
-    await expect(page.getByTestId("search-total-count")).toContainText(unmatchedXss);
+    await expect(page.getByTestId("search-empty")).toBeVisible();
+    await expect(page.getByTestId("search-empty")).toContainText("No matching results");
+    await expect(page.getByTestId("search-empty")).toContainText(unmatchedXss);
     await expect(searchPage.locator("script")).toHaveCount(0);
     await expect(searchPage.locator("img")).toHaveCount(0);
 

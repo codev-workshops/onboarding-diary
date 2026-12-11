@@ -171,22 +171,34 @@ test.describe("Anonymous feedback workflows", { tag: "@regression" }, () => {
     page,
     request,
   }) => {
-    const [adminSession, managerSession, recruitSession] = await Promise.all([
-      apiLogin(request, "admin"),
-      apiLogin(request, "manager"),
-      apiLogin(request, "recruit"),
-    ]);
+    const adminSession = await apiLogin(request, "admin");
+    const suffix = uniqueSuffix();
 
-    const uniqueBody = `Suppressed small-cohort feedback (${uniqueSuffix()})`;
+    const smallCohortManager = await apiCreateUser(request, adminSession.accessToken, {
+      email: `anon-small-mgr-${suffix}@example.com`,
+      fullName: `Small Cohort Manager ${suffix}`,
+      role: "MANAGER",
+    });
+    const soleRecruit = await apiCreateUser(request, adminSession.accessToken, {
+      email: `anon-small-rec-${suffix}@example.com`,
+      fullName: `Small Cohort Recruit ${suffix}`,
+      role: "RECRUIT",
+      managerId: smallCohortManager.id,
+    });
+
+    const recruitSession = await apiLoginByCredentials(request, soleRecruit.email, DEV_PASSWORD);
+    const uniqueBody = `Suppressed small-cohort feedback (${suffix})`;
     const seededAnonymous = await apiCreateFeedback(request, recruitSession.accessToken, {
-      recipientId: managerSession.user.id,
+      recipientId: smallCohortManager.id,
       rating: 5,
       body: uniqueBody,
       anonymous: true,
     });
 
     try {
-      await new LoginPage(page).loginAs("manager");
+      const loginPage = new LoginPage(page);
+      await loginPage.goto();
+      await loginPage.login(smallCohortManager.email, DEV_PASSWORD);
       const shell = new AppShell(page);
       await shell.expectSignedInAs("MANAGER");
 
@@ -226,6 +238,8 @@ test.describe("Anonymous feedback workflows", { tag: "@regression" }, () => {
       await expect(reportsPage.root).not.toContainText(uniqueBody);
     } finally {
       await apiDeleteFeedback(request, adminSession.accessToken, seededAnonymous.id);
+      await apiDeactivateUser(request, adminSession.accessToken, soleRecruit.id);
+      await apiDeactivateUser(request, adminSession.accessToken, smallCohortManager.id);
     }
   });
 
