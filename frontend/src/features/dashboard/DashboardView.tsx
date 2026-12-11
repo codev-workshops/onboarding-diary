@@ -128,12 +128,15 @@ function buildStatCards(summary: DashboardSummary): StatCardItem[] {
     ];
   }
 
+  const hasTotalUsers = summary.totalUsers !== undefined && summary.adminsCount !== undefined;
   return [
     {
       id: "total-users",
-      label: "Total users",
-      value: summary.totalUsers,
-      hint: `Admins: ${summary.adminsCount} · Managers: ${summary.managersCount} · Recruits: ${summary.recruitsCount}`,
+      label: hasTotalUsers ? "Total users" : "Active team members",
+      value: hasTotalUsers ? summary.totalUsers! : summary.managersCount + summary.recruitsCount,
+      hint: hasTotalUsers
+        ? `Admins: ${summary.adminsCount} · Managers: ${summary.managersCount} · Recruits: ${summary.recruitsCount}`
+        : `Managers: ${summary.managersCount} · Recruits: ${summary.recruitsCount}`,
       badge: { label: "Org", tone: "info" },
     },
     {

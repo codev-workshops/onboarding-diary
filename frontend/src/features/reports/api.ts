@@ -70,12 +70,49 @@ type ReportQueryParams = {
   recruitId?: number;
 };
 
+type RawRecruitProgressRow = {
+  recruitId: number;
+  recruitName?: string;
+  fullName?: string;
+  recruitEmail?: string;
+  email?: string;
+  tasksDone: number;
+  tasksTotal: number;
+  completionPercent: number;
+  overdueTasks: number;
+  openIssues: number;
+};
+
+type RawTaskReportItem =
+  | TaskReportRow
+  | {
+      category: TaskCategory | string;
+      status: string;
+      count: number;
+    };
+
+type RawIssueAgingItem =
+  | IssueAgingRow
+  | {
+      ageBucket: string;
+      priority: string;
+      count: number;
+    };
+
+type RawFeedbackSummaryRow = {
+  recruitId: number;
+  recruitName?: string;
+  fullName?: string;
+  feedbackCount: number;
+  averageRating: number | null;
+};
+
 type ReportsPaths = {
   "/api/v1/reports/recruit-progress": {
     get: {
       parameters: { query?: ReportQueryParams };
       responses: {
-        200: { content: { "application/json": RecruitProgressReport } };
+        200: { content: { "application/json": { items: RawRecruitProgressRow[] } } };
         default: { content: { "application/problem+json": ProblemDetail } };
       };
     };
@@ -84,7 +121,7 @@ type ReportsPaths = {
     get: {
       parameters: { query?: ReportQueryParams };
       responses: {
-        200: { content: { "application/json": TasksReport } };
+        200: { content: { "application/json": { items: RawTaskReportItem[] } } };
         default: { content: { "application/problem+json": ProblemDetail } };
       };
     };
@@ -93,7 +130,7 @@ type ReportsPaths = {
     get: {
       parameters: { query?: ReportQueryParams };
       responses: {
-        200: { content: { "application/json": IssuesReport } };
+        200: { content: { "application/json": { items: RawIssueAgingItem[] } } };
         default: { content: { "application/problem+json": ProblemDetail } };
       };
     };
@@ -102,7 +139,7 @@ type ReportsPaths = {
     get: {
       parameters: { query?: ReportQueryParams };
       responses: {
-        200: { content: { "application/json": FeedbackReport } };
+        200: { content: { "application/json": { items: RawFeedbackSummaryRow[] } } };
         default: { content: { "application/problem+json": ProblemDetail } };
       };
     };
@@ -125,20 +162,96 @@ function toQuery(filters: ReportFilters): ReportQueryParams | undefined {
   return Object.keys(query).length > 0 ? query : undefined;
 }
 
-export function fetchRecruitProgressReport(filters: ReportFilters): Promise<RecruitProgressReport> {
-  return unwrap(reportsClient.GET("/api/v1/reports/recruit-progress", { params: { query: toQuery(filters) } }));
+function normalizeRecruitProgressRow(raw: RawRecruitProgressRow): RecruitProgressRow {
+  return {
+    recruitId: raw.recruitId,
+    recruitName: raw.recruitName ?? raw.fullName ?? "",
+    recruitEmail: raw.recruitEmail ?? raw.email ?? "",
+    tasksDone: raw.tasksDone,
+    tasksTotal: raw.tasksTotal,
+    completionPercent: raw.completionPercent,
+    overdueTasks: raw.overdueTasks,
+    openIssues: raw.openIssues,
+  };
 }
 
-export function fetchTasksReport(filters: ReportFilters): Promise<TasksReport> {
-  return unwrap(reportsClient.GET("/api/v1/reports/tasks", { params: { query: toQuery(filters) } }));
+function normalizeTaskReportItems(items: RawTaskReportItem[]): TaskReportRow[] {
+  const grouped = new Map<string, TaskReportRow>();
+  for (const item of items) {
+    if ("status" in item && "count" in item) {
+      const existing = grouped.get(item.category) ?? {
+        category: item.category,
+        todo: 0,
+        inProgress: 0,
+        blocked: 0,
+        done: 0,
+        total: 0,
+      };
+      if (item.status === "TODO") existing.todo += item.count;
+      else if (item.status === "IN_PROGRESS") existing.inProgress += item.count;
+      else if (item.status === "BLOCKED") existing.blocked += item.count;
+      else if (item.status === "DONE") existing.done += item.count;
+      existing.total += item.count;
+      grouped.set(item.category, existing);
+    } else {
+      grouped.set(item.category, item);
+    }
+  }
+  return Array.from(grouped.values());
 }
 
-export function fetchIssuesReport(filters: ReportFilters): Promise<IssuesReport> {
-  return unwrap(reportsClient.GET("/api/v1/reports/issues", { params: { query: toQuery(filters) } }));
+function normalizeIssueAgingItems(items: RawIssueAgingItem[]): IssueAgingRow[] {
+  const grouped = new Map<string, IssueAgingRow>();
+  for (const item of items) {
+    if ("priority" in item && "count" in item) {
+      const existing = grouped.get(item.ageBucket) ?? {
+        ageBucket: item.ageBucket,
+        low: 0,
+        medium: 0,
+        high: 0,
+        total: 0,
+      };
+      if (item.priority === "LOW") existing.low += item.count;
+      else if (item.priority === "MEDIUM") existing.medium += item.count;
+      else if (item.priority === "HIGH") existing.high += item.count;
+      existing.total += item.count;
+      grouped.set(item.ageBucket, existing);
+    } else {
+      grouped.set(item.ageBucket, item);
+    }
+  }
+  return Array.from(grouped.values());
 }
 
-export function fetchFeedbackReport(filters: ReportFilters): Promise<FeedbackReport> {
-  return unwrap(reportsClient.GET("/api/v1/reports/feedback", { params: { query: toQuery(filters) } }));
+function normalizeFeedbackRow(raw: RawFeedbackSummaryRow): FeedbackSummaryRow {
+  return {
+    recruitId: raw.recruitId,
+    recruitName: raw.recruitName ?? raw.fullName ?? "",
+    feedbackCount: raw.feedbackCount,
+    averageRating: raw.averageRating ?? null,
+  };
+}
+
+export async function fetchRecruitProgressReport(filters: ReportFilters): Promise<RecruitProgressReport> {
+  const raw = await unwrap(
+    reportsClient.GET("/api/v1/reports/recruit-progress", { params: { query: toQuery(filters) } }),
+  );
+  return { items: raw.items.map(normalizeRecruitProgressRow) };
+}
+
+export async function fetchTasksReport(filters: ReportFilters): Promise<TasksReport> {
+  const raw = await unwrap(reportsClient.GET("/api/v1/reports/tasks", { params: { query: toQuery(filters) } }));
+  return { items: normalizeTaskReportItems(raw.items) };
+}
+
+export async function fetchIssuesReport(filters: ReportFilters): Promise<IssuesReport> {
+  const raw = await unwrap(reportsClient.GET("/api/v1/reports/issues", { params: { query: toQuery(filters) } }));
+  return { items: normalizeIssueAgingItems(raw.items) };
+}
+
+export async function fetchFeedbackReport(filters: ReportFilters): Promise<FeedbackReport> {
+  const raw = await unwrap(reportsClient.GET("/api/v1/reports/feedback", { params: { query: toQuery(filters) } }));
+  return { items: raw.items.map(normalizeFeedbackRow) };
 }
 
 function parseFilename(disposition: string | null, fallback: string): string {
