@@ -1,0 +1,6 @@
+.next
+node_modules
+coverage
+public/mockServiceWorker.js
+src/lib/api/schema.d.ts
+package-lock.json
