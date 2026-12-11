@@ -125,6 +125,11 @@ export function NotesView() {
     mutationFn: (id: number) => deleteNote(id),
     onSuccess: () => {
       setFeedback({ tone: "success", text: "Note deleted." });
+      if (appliedFilters.page > 0 && (notesQuery.data?.items.length ?? 0) <= 1) {
+        const next = { ...appliedFilters, page: appliedFilters.page - 1 };
+        setAppliedFilters(next);
+        router.replace(`${pathname}${buildSearchString(next)}`);
+      }
       return queryClient.invalidateQueries({ queryKey: ["notes"] });
     },
   });
@@ -342,6 +347,32 @@ export function NotesView() {
               </Button>
             </div>
           </Alert>
+        ) : pageData && pageData.items.length === 0 && pageData.totalElements > 0 && appliedFilters.page > 0 ? (
+          <div>
+            <EmptyState
+              title="No notes on this page"
+              description="The remaining diary notes are on an earlier page."
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    handlePageChange(Math.max(0, Math.ceil(pageData.totalElements / Math.max(pageData.size, 1)) - 1))
+                  }
+                  data-testid="notes-empty-prev-page"
+                >
+                  Go to last available page
+                </Button>
+              }
+              data-testid="notes-empty"
+            />
+            <Pagination
+              page={pageData.page}
+              size={pageData.size}
+              totalElements={pageData.totalElements}
+              onPageChange={handlePageChange}
+              data-testid="notes-pagination"
+            />
+          </div>
         ) : pageData && pageData.items.length === 0 ? (
           <EmptyState
             title={hasActiveFilters ? "No matching notes" : "No diary notes yet"}

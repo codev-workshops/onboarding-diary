@@ -132,6 +132,40 @@ describe("NotesView", () => {
     });
   });
 
+  it("steps back to the previous page when deleting the last note on the final page", async () => {
+    const elevenNotes: Note[] = Array.from({ length: 11 }, (_, index) => ({
+      id: index + 1,
+      authorId: 3,
+      authorName: "Riley Recruit",
+      entryDate: `2026-01-${String(index + 1).padStart(2, "0")}`,
+      title: `Diary entry #${index + 1}`,
+      body: `Reflections for day ${index + 1}.`,
+      isPrivate: true,
+      createdAt: "2026-01-15T10:00:00Z",
+      updatedAt: "2026-01-15T10:00:00Z",
+    }));
+    resetNotesMocks(elevenNotes);
+
+    const user = userEvent.setup();
+    signInAs("RECRUIT");
+    setLocation("/notes?page=1");
+    renderWithProviders(<NotesView />);
+
+    await screen.findByTestId("note-row-1");
+    expect(screen.getByTestId("notes-pagination-status")).toHaveTextContent("Page 2 of 2");
+
+    await user.click(screen.getByTestId("note-delete-1"));
+    const deleteModal = await screen.findByTestId("note-delete-modal");
+    await user.click(within(deleteModal).getByTestId("note-delete-confirm"));
+
+    expect(await screen.findByTestId("notes-feedback")).toHaveTextContent("Note deleted.");
+    await waitFor(() => {
+      expect(screen.getByTestId("note-row-11")).toBeInTheDocument();
+      expect(screen.getByTestId("notes-pagination-status")).toHaveTextContent("Page 1 of 1");
+    });
+    expect(routerMock.replace).toHaveBeenCalledWith("/notes");
+  });
+
   it("creates a private note by default and a shared note when toggled", async () => {
     const user = userEvent.setup();
     signInAs("RECRUIT");
