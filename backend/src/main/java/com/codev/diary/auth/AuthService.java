@@ -157,7 +157,7 @@ public class AuthService {
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setMustChangePassword(false);
-        refreshTokenRepository.revokeAllForUser(user.getId(), now);
+        refreshTokenRepository.deleteAllForUser(user.getId());
     }
 
     private User load(AuthenticatedUser caller) {

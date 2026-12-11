@@ -94,6 +94,21 @@ class PasswordResetFlowTest {
     }
 
     @Test
+    void oldDeviceTokenAfterResetDoesNotEndNewSessions() throws Exception {
+        String email = uniqueEmail();
+        String oldDevice = signup(mockMvc, email, DEV_PASSWORD).get("refreshToken").asString();
+        String token = requestToken(email);
+        mockMvc.perform(postJson("/api/v1/auth/password/reset", Map.of("token", token, "newPassword", NEW_PASSWORD)))
+                .andExpect(status().isNoContent());
+        String newDevice = login(mockMvc, email, NEW_PASSWORD).get("refreshToken").asString();
+
+        mockMvc.perform(postJson("/api/v1/auth/refresh", Map.of("refreshToken", oldDevice)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(postJson("/api/v1/auth/refresh", Map.of("refreshToken", newDevice)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void newRequestInvalidatesOlderTokens() throws Exception {
         String email = uniqueEmail();
         signup(mockMvc, email, DEV_PASSWORD);

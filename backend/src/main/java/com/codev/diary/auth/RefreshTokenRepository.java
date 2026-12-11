@@ -19,4 +19,9 @@ interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
     @Modifying
     @Query("update RefreshToken t set t.revokedAt = :now where t.userId = :userId and t.revokedAt is null")
     int revokeAllForUser(@Param("userId") Long userId, @Param("now") Instant now);
+
+    /** Deletes rather than revokes, so an old device's token is not mistaken for a replayed rotated token. */
+    @Modifying
+    @Query("delete from RefreshToken t where t.userId = :userId")
+    int deleteAllForUser(@Param("userId") Long userId);
 }

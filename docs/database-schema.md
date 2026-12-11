@@ -68,7 +68,7 @@ Indexes: `ux_prt_token_hash`, `ix_prt_user_id`.
 | `user_id` | BIGINT | NOT NULL, FK → `users.id` ON DELETE CASCADE |
 | `token_hash` | CHAR(64) | NOT NULL, UNIQUE — SHA-256 hex of the raw token; raw token never stored (G12) |
 | `expires_at` | TIMESTAMP | NOT NULL — `created_at + REFRESH_TOKEN_TTL_DAYS` |
-| `revoked_at` | TIMESTAMP | NULL — set on rotation or logout; revoked or expired tokens are rejected |
+| `revoked_at` | TIMESTAMP | NULL — set on rotation or logout; revoked or expired tokens are rejected (a password reset deletes the user's tokens) |
 | `created_at` | TIMESTAMP | NOT NULL, default now |
 
 Indexes: `ux_rt_token_hash`, `ix_rt_user_id`.
