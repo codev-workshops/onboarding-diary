@@ -1559,6 +1559,69 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/search:
+    get:
+      operationId: globalSearch
+      tags:
+        - search
+      summary: Global search across tasks, issues, feedback and notes
+      description: >-
+        Roles: RECRUIT, MANAGER, ADMIN. Searches matching records within the caller's role scope
+        (private notes visible only to their author; anonymous feedback excluded for non-authors).
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search query (trimmed length 2..100).
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: types
+          in: query
+          required: false
+          description: Optional entity types to search; defaults to all four when omitted or empty.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SearchEntityType'
+        - name: from
+          in: query
+          required: false
+          description: Inclusive start date (YYYY-MM-DD, UTC).
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Inclusive end date (YYYY-MM-DD, UTC).
+          schema:
+            type: string
+            format: date
+        - name: limitPerType
+          in: query
+          required: false
+          description: Maximum hits returned per entity type (default 5, range 1..20).
+          schema:
+            type: integer
+            format: int32
+            default: 5
+            minimum: 1
+            maximum: 20
+      responses:
+        '200':
+          description: Grouped search results with plain-text snippets and highlight spans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -2676,6 +2739,107 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeedbackSummaryItem'
+    SearchEntityType:
+      type: string
+      enum:
+        - TASK
+        - ISSUE
+        - FEEDBACK
+        - NOTE
+    HighlightSpan:
+      type: object
+      required:
+        - start
+        - end
+      properties:
+        start:
+          type: integer
+          format: int32
+          minimum: 0
+        end:
+          type: integer
+          format: int32
+          minimum: 0
+    SearchHitDto:
+      type: object
+      required:
+        - id
+        - type
+        - title
+        - snippet
+        - titleHighlights
+        - snippetHighlights
+        - timestamp
+        - targetUrl
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          $ref: '#/components/schemas/SearchEntityType'
+        title:
+          type: string
+        snippet:
+          type: string
+        titleHighlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/HighlightSpan'
+        snippetHighlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/HighlightSpan'
+        timestamp:
+          type: string
+          format: date-time
+        targetUrl:
+          type: string
+        subtitle:
+          type:
+            - string
+            - 'null'
+    SearchGroupDto:
+      type: object
+      required:
+        - type
+        - totalCount
+        - items
+      properties:
+        type:
+          $ref: '#/components/schemas/SearchEntityType'
+        totalCount:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHitDto'
+    SearchResponse:
+      type: object
+      required:
+        - query
+        - totalMatches
+        - groups
+      properties:
+        query:
+          type: string
+        from:
+          type:
+            - string
+            - 'null'
+          format: date
+        to:
+          type:
+            - string
+            - 'null'
+          format: date
+        totalMatches:
+          type: integer
+          format: int64
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchGroupDto'
   parameters:
     ReportFrom:
       name: from
