@@ -4,9 +4,9 @@ import com.codev.diary.common.InvalidRequestException;
 import com.codev.diary.common.ResourceNotFoundException;
 import com.codev.diary.dashboard.RecruitProgressItem;
 import com.codev.diary.security.AuthenticatedUser;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -100,11 +100,11 @@ public class ReportService {
         return managerFilter;
     }
 
-    private static Timestamp toFromTimestamp(LocalDate from) {
-        return from != null ? Timestamp.from(from.atStartOfDay(ZoneOffset.UTC).toInstant()) : null;
+    private static LocalDateTime toFromTimestamp(LocalDate from) {
+        return from != null ? from.atStartOfDay() : null;
     }
 
-    private static Timestamp toToExclusiveTimestamp(LocalDate to) {
-        return to != null ? Timestamp.from(to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()) : null;
+    private static LocalDateTime toToExclusiveTimestamp(LocalDate to) {
+        return to != null ? to.plusDays(1).atStartOfDay() : null;
     }
 }

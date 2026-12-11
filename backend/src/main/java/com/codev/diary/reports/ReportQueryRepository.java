@@ -4,9 +4,10 @@ import com.codev.diary.dashboard.RecruitProgressItem;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -36,7 +37,7 @@ public class ReportQueryRepository {
     }
 
     public List<RecruitProgressItem> findRecruitProgress(
-            Long managerId, Long recruitId, Timestamp fromInclusive, Timestamp toExclusive, LocalDate today) {
+            Long managerId, Long recruitId, LocalDateTime fromInclusive, LocalDateTime toExclusive, LocalDate today) {
         MapSqlParameterSource params = new MapSqlParameterSource("today", Date.valueOf(today));
         StringBuilder taskDateWhere = new StringBuilder();
         StringBuilder issueDateWhere = new StringBuilder();
@@ -104,7 +105,7 @@ public class ReportQueryRepository {
     }
 
     public List<TaskCategoryStatusItem> findTaskCountsByCategoryAndStatus(
-            Long managerId, Long recruitId, Timestamp fromInclusive, Timestamp toExclusive) {
+            Long managerId, Long recruitId, LocalDateTime fromInclusive, LocalDateTime toExclusive) {
         StringBuilder sql = new StringBuilder("""
                 SELECT t.category, t.status, COUNT(*) AS cnt
                 FROM tasks t
@@ -122,7 +123,7 @@ public class ReportQueryRepository {
     }
 
     public List<OpenIssueRow> findOpenIssuesForAging(
-            Long managerId, Long recruitId, Timestamp fromInclusive, Timestamp toExclusive) {
+            Long managerId, Long recruitId, LocalDateTime fromInclusive, LocalDateTime toExclusive) {
         StringBuilder sql = new StringBuilder("""
                 SELECT i.priority, i.created_at
                 FROM issues i
@@ -136,11 +137,12 @@ public class ReportQueryRepository {
                 sql.toString(),
                 params,
                 (rs, rowNum) -> new OpenIssueRow(
-                        rs.getString("priority"), rs.getTimestamp("created_at").toInstant()));
+                        rs.getString("priority"),
+                        rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC)));
     }
 
     public List<FeedbackSummaryItem> findFeedbackSummary(
-            Long managerId, Long recruitId, Timestamp fromInclusive, Timestamp toExclusive) {
+            Long managerId, Long recruitId, LocalDateTime fromInclusive, LocalDateTime toExclusive) {
         MapSqlParameterSource params = new MapSqlParameterSource();
         StringBuilder joinFilter = new StringBuilder();
         if (fromInclusive != null) {
@@ -197,8 +199,8 @@ public class ReportQueryRepository {
             String createdAtCol,
             Long managerId,
             Long recruitId,
-            Timestamp fromInclusive,
-            Timestamp toExclusive) {
+            LocalDateTime fromInclusive,
+            LocalDateTime toExclusive) {
         if (managerId != null) {
             sql.append(" AND ").append(userAlias).append(".manager_id = :managerId");
             params.addValue("managerId", managerId);

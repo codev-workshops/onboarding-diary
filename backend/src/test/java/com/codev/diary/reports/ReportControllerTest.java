@@ -17,9 +17,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Date;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -372,6 +372,7 @@ class ReportControllerTest {
             String status,
             LocalDate dueDate,
             Instant createdAt) {
+        LocalDateTime utcTime = LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC);
         jdbc.update(
                 "INSERT INTO tasks (recruit_id, created_by, title, category, status, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 recruitId,
@@ -380,12 +381,13 @@ class ReportControllerTest {
                 category,
                 status,
                 dueDate != null ? Date.valueOf(dueDate) : null,
-                Timestamp.from(createdAt),
-                Timestamp.from(createdAt));
+                utcTime,
+                utcTime);
     }
 
     private void insertIssue(
             Long reporterId, Long assigneeId, String title, String priority, String status, Instant createdAt) {
+        LocalDateTime utcTime = LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC);
         jdbc.update(
                 "INSERT INTO issues (reporter_id, assignee_id, title, description, priority, status, created_at, updated_at) VALUES (?, ?, ?, 'desc', ?, ?, ?, ?)",
                 reporterId,
@@ -393,12 +395,13 @@ class ReportControllerTest {
                 title,
                 priority,
                 status,
-                Timestamp.from(createdAt),
-                Timestamp.from(createdAt));
+                utcTime,
+                utcTime);
     }
 
     private void insertFeedback(
             Long authorId, Long recipientId, String direction, Integer rating, String body, Instant createdAt) {
+        LocalDateTime utcTime = LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC);
         jdbc.update(
                 "INSERT INTO feedback (author_id, recipient_id, direction, rating, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 authorId,
@@ -406,6 +409,6 @@ class ReportControllerTest {
                 direction,
                 rating,
                 body,
-                Timestamp.from(createdAt));
+                utcTime);
     }
 }
