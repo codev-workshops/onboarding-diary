@@ -2,8 +2,6 @@ package com.codev.diary.dashboard;
 
 import static com.codev.diary.support.AuthTestSupport.ADMIN;
 import static com.codev.diary.support.AuthTestSupport.DEV_PASSWORD;
-import static com.codev.diary.support.AuthTestSupport.MANAGER;
-import static com.codev.diary.support.AuthTestSupport.RECRUIT;
 import static com.codev.diary.support.AuthTestSupport.accessToken;
 import static com.codev.diary.support.AuthTestSupport.bearer;
 import static com.codev.diary.support.AuthTestSupport.json;
@@ -45,6 +43,8 @@ import org.springframework.test.web.servlet.MockMvc;
 class DashboardReportsApiTestSuite {
 
     private static final String TEST_DOMAIN = "@dash-e2e.local";
+    private static final String TEAM_MANAGER_EMAIL = "manager1" + TEST_DOMAIN;
+    private static final String TEAM_RECRUIT_EMAIL = "recruit1" + TEST_DOMAIN;
     private static final String OTHER_MANAGER_EMAIL = "manager2" + TEST_DOMAIN;
     private static final String OTHER_RECRUIT_EMAIL = "recruit2" + TEST_DOMAIN;
     private static final String UNASSIGNED_RECRUIT_EMAIL = "unassigned" + TEST_DOMAIN;
@@ -74,17 +74,17 @@ class DashboardReportsApiTestSuite {
         cleanTestData();
 
         adminToken = accessToken(mockMvc, ADMIN);
-        managerToken = accessToken(mockMvc, MANAGER);
-        recruitToken = accessToken(mockMvc, RECRUIT);
 
-        managerId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, MANAGER);
-        recruitId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, RECRUIT);
-
+        managerId = createUser(TEAM_MANAGER_EMAIL, "Taylor TeamManager", "MANAGER", null, null);
+        recruitId = createUser(
+                TEAM_RECRUIT_EMAIL, "Jordan TeamRecruit", "RECRUIT", managerId, LocalDate.of(2026, 1, 15));
         otherManagerId = createUser(OTHER_MANAGER_EMAIL, "Casey OtherManager", "MANAGER", null, null);
         otherRecruitId = createUser(
                 OTHER_RECRUIT_EMAIL, "Alex Beta", "RECRUIT", otherManagerId, LocalDate.of(2026, 2, 1));
         unassignedRecruitId = createUser(UNASSIGNED_RECRUIT_EMAIL, "Zoe Unassigned", "RECRUIT", null, null);
 
+        managerToken = accessToken(mockMvc, TEAM_MANAGER_EMAIL);
+        recruitToken = accessToken(mockMvc, TEAM_RECRUIT_EMAIL);
         otherManagerToken = accessToken(mockMvc, OTHER_MANAGER_EMAIL);
         otherRecruitToken = accessToken(mockMvc, OTHER_RECRUIT_EMAIL);
 
@@ -200,9 +200,9 @@ class DashboardReportsApiTestSuite {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items", hasSize(1)))
                 .andExpect(jsonPath("$.items[0].recruitId").value(recruitId))
-                .andExpect(jsonPath("$.items[0].fullName").value("Riley Recruit"))
+                .andExpect(jsonPath("$.items[0].fullName").value("Jordan TeamRecruit"))
                 .andExpect(jsonPath("$.items[0].managerId").value(managerId))
-                .andExpect(jsonPath("$.items[0].managerName").value("Morgan Manager"))
+                .andExpect(jsonPath("$.items[0].managerName").value("Taylor TeamManager"))
                 .andExpect(jsonPath("$.items[0].tasksDone").value(1))
                 .andExpect(jsonPath("$.items[0].tasksTotal").value(4))
                 .andExpect(jsonPath("$.items[0].completionPercent").value(25.0))
@@ -558,7 +558,7 @@ class DashboardReportsApiTestSuite {
 
         assertThat(csv)
                 .startsWith("recruitId,fullName,email,feedbackCount,ratedFeedbackCount,averageRating\r\n")
-                .contains(recruitId + ",Riley Recruit," + RECRUIT + ",3,2,4.5\r\n")
+                .contains(recruitId + ",Jordan TeamRecruit," + TEAM_RECRUIT_EMAIL + ",3,2,4.5\r\n")
                 .contains(otherRecruitId + ",Alex Beta," + OTHER_RECRUIT_EMAIL + ",1,1,2.0\r\n");
     }
 
