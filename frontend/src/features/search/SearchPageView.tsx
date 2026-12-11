@@ -154,6 +154,7 @@ export function SearchPageView() {
   }
 
   const data = searchQuery.data;
+  const groups = (data?.groups ?? []).filter((group) => group.items.length > 0);
 
   return (
     <div data-testid="search-page">
@@ -250,7 +251,7 @@ export function SearchPageView() {
             </Button>
           </div>
         </Alert>
-      ) : data && data.groups.length === 0 ? (
+      ) : data && groups.length === 0 ? (
         <EmptyState
           title="No matching results"
           description={`No tasks, issues, feedback, or notes matched "${debouncedQuery}".`}
@@ -269,7 +270,7 @@ export function SearchPageView() {
             </p>
           </div>
 
-          {data.groups.map((group) => (
+          {groups.map((group) => (
             <Card key={group.type} data-testid={`search-group-${group.type}`}>
               <div className="border-border mb-3 flex items-center justify-between border-b pb-2">
                 <h2 className="text-base font-semibold">{SEARCH_ENTITY_LABELS[group.type]}</h2>

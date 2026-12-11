@@ -116,7 +116,7 @@ export function GlobalSearchBox() {
     }
   }
 
-  const groups = searchQuery.data?.groups ?? [];
+  const groups = (searchQuery.data?.groups ?? []).filter((group) => group.items.length > 0);
   const hasMinLength = debouncedQuery.length >= 2;
   const isWaitingForDebounce = trimmedInput.length >= 2 && trimmedInput !== debouncedQuery;
 
