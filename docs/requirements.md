@@ -13,7 +13,7 @@ Onboarding Diary lets new recruits document their onboarding journey, managers f
 | `ADMIN`   | Manages users and roles.                               |
 
 ## Functional requirements
-_TBD — tasks, issues, feedback, notes, users, dashboard, reports._
+See [user-stories.md](./user-stories.md) for the MVP stories and [requirements-gaps.md](./requirements-gaps.md) for open questions and chosen defaults.
 
 ## Non-functional requirements
 - Every API requires login and a role check; only health is public.

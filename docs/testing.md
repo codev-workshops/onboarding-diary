@@ -16,3 +16,4 @@
 - Security tests per endpoint: no credentials → 401, wrong role → 403, right role → 200.
 - Playwright: select by `data-testid` or role + name, no fixed waits, test names start with the test case ID, tag `@smoke`/`@regression`.
 - Test cases: [`testing/test-cases.md`](./testing/test-cases.md). Manual flow: [`testing/manual-test-flow.md`](./testing/manual-test-flow.md). Run reports: [`reports/`](./reports/).
+- Feature test levels and per-feature case counts: [`test-plan.md`](./test-plan.md).

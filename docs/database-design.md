@@ -20,4 +20,4 @@
 | `meta_value` | VARCHAR(255) | NOT NULL                 |
 | `created_at` | TIMESTAMP    | NOT NULL, default now    |
 
-_Feature tables (users, tasks, issues, feedback, notes) — TBD in later PRs._
+_Feature tables (users, tasks, issues, feedback, notes) are designed in [database-schema.md](./database-schema.md) and added by later migrations._
