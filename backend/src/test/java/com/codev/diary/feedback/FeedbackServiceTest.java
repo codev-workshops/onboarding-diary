@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 class FeedbackServiceTest {
@@ -192,12 +193,16 @@ class FeedbackServiceTest {
         when(userRepository.findAllById(Set.of(2L, 3L)))
                 .thenReturn(List.of(user(2L, "m@test", "Morgan", Role.MANAGER, null)));
 
-        PageResponse<FeedbackDto> populated =
-                service.list(admin, FeedbackDirection.MANAGER_TO_RECRUIT, 3L, 2L, PageRequest.of(0, 20));
+        PageResponse<FeedbackDto> populated = service.list(
+                admin, FeedbackDirection.MANAGER_TO_RECRUIT, 3L, 2L, PageRequest.of(0, 20, Sort.by("createdAt")));
         assertThat(populated.items()).hasSize(1);
         assertThat(populated.items().getFirst().rating()).isNull();
         assertThat(populated.items().getFirst().authorName()).isEqualTo("Morgan");
         assertThat(populated.items().getFirst().recipientName()).isEmpty();
+
+        assertThatThrownBy(() -> service.list(admin, null, null, null, PageRequest.of(0, 20, Sort.by("authorName"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("authorName");
     }
 
     @Test

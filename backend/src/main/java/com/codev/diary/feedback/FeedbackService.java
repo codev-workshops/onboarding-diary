@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,8 @@ public class FeedbackService {
 
     private static final String RESOURCE_FEEDBACK = "Feedback";
     private static final String RESOURCE_RECIPIENT = "Recipient";
+    private static final Set<String> SORTABLE_FIELDS =
+            Set.of("id", "authorId", "recipientId", "direction", "rating", "createdAt");
 
     private final FeedbackRepository feedbackRepository;
     private final UserRepository userRepository;
@@ -46,11 +49,21 @@ public class FeedbackService {
             Long recipientId,
             Long authorId,
             Pageable pageable) {
+        validateSort(pageable.getSort());
         AccessScope scope = accessScopeService.scopeFor(caller);
         Specification<Feedback> spec = FeedbackSpecifications.filter(scope, direction, recipientId, authorId);
         Page<Feedback> page = feedbackRepository.findAll(spec, pageable);
         Map<Long, String> names = loadUserNames(page);
         return PageResponse.from(page, f -> toDto(f, names));
+    }
+
+    private static void validateSort(Sort sort) {
+        for (Sort.Order order : sort) {
+            if (!SORTABLE_FIELDS.contains(order.getProperty())) {
+                throw InvalidRequestException.forField(
+                        "sort", "Unsupported sort field: " + order.getProperty());
+            }
+        }
     }
 
     @Transactional

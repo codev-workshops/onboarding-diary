@@ -250,6 +250,14 @@ class FeedbackControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(f2.getId()));
 
+        // Unsupported sort field -> 400 problem+json
+        mockMvc.perform(get("/api/v1/feedback")
+                        .param("sort", "authorName,asc")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[0].field").value("sort"));
+
         // GET /{id}: in-scope succeeds, out-of-scope returns 404
         mockMvc.perform(get("/api/v1/feedback/{id}", f1.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(recruitToken)))
