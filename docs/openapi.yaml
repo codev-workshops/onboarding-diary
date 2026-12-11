@@ -1,0 +1,107 @@
+openapi: 3.1.0
+info:
+  title: Onboarding Diary API
+  version: 0.1.0
+  description: |
+    Machine-readable API contract. Update this file (and docs/api-spec.md) before changing API code.
+    Only `GET /api/health` is public. Every other endpoint requires authentication and a role check.
+    Errors use application/problem+json.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      summary: Service health check
+      description: "Public. Roles: none required."
+      security: []
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/ping:
+    get:
+      operationId: ping
+      summary: Placeholder protected endpoint
+      description: "Roles: RECRUIT, MANAGER, ADMIN."
+      responses:
+        "200":
+          description: Authenticated caller with any application role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/admin/ping:
+    get:
+      operationId: adminPing
+      summary: Placeholder admin-only endpoint
+      description: "Roles: ADMIN."
+      responses:
+        "200":
+          description: Authenticated admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PingResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token issuance (login) is not implemented yet.
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Forbidden:
+      description: Authenticated but missing the required role
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: [UP]
+    PingResponse:
+      type: object
+      required: [status, user]
+      properties:
+        status:
+          type: string
+          examples: [ok]
+        user:
+          type: string
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+security:
+  - bearerAuth: []
