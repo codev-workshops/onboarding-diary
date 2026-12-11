@@ -224,8 +224,7 @@ export function NotesView() {
       className: "whitespace-nowrap",
       cell: (note) => (
         <span data-testid={`note-author-${note.id}`}>
-          {note.authorName}
-          {note.authorId === user.id ? " (You)" : ""}
+          {note.authorId === user.id ? `${user.fullName} (You)` : note.authorName}
         </span>
       ),
     },
@@ -430,6 +429,7 @@ export function NotesView() {
       <NoteDetailModal
         note={viewingNote}
         currentUserId={user.id}
+        currentUserName={user.fullName}
         onClose={() => setViewingNote(null)}
         onEdit={openEditModal}
         onDelete={openDeleteModal}

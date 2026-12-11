@@ -342,6 +342,11 @@ describe("NotesView", () => {
 
     expect(await screen.findByTestId("notes-feedback")).toHaveTextContent("Note created.");
     expect(await screen.findByTestId("note-row-6")).toHaveTextContent("First signup note");
+    expect(screen.getByTestId("note-author-6")).toHaveTextContent("New Recruit (You)");
+
+    await user.click(screen.getByTestId("note-view-6"));
+    const detailModal = await screen.findByTestId("note-detail-modal");
+    expect(within(detailModal).getByTestId("note-detail-author")).toHaveTextContent("New Recruit (You)");
   });
 
   it("renders error state with retry and empty state when no notes exist", async () => {

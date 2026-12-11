@@ -6,6 +6,7 @@ import type { Note } from "./api";
 type NoteDetailModalProps = {
   note: Note | null;
   currentUserId: number;
+  currentUserName: string;
   onClose: () => void;
   onEdit: (note: Note) => void;
   onDelete: (note: Note) => void;
@@ -17,7 +18,14 @@ function formatTimestamp(iso: string): string {
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-export function NoteDetailModal({ note, currentUserId, onClose, onEdit, onDelete }: NoteDetailModalProps) {
+export function NoteDetailModal({
+  note,
+  currentUserId,
+  currentUserName,
+  onClose,
+  onEdit,
+  onDelete,
+}: NoteDetailModalProps) {
   const isAuthor = note !== null && note.authorId === currentUserId;
 
   return (
@@ -57,8 +65,7 @@ export function NoteDetailModal({ note, currentUserId, onClose, onEdit, onDelete
               ·
             </span>
             <span className="text-muted" data-testid="note-detail-author">
-              {note.authorName}
-              {isAuthor ? " (You)" : ""}
+              {isAuthor ? `${currentUserName} (You)` : note.authorName}
             </span>
           </div>
 
