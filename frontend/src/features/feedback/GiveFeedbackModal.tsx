@@ -128,7 +128,7 @@ export function GiveFeedbackModal({ open, user, onClose, onCreated }: GiveFeedba
         id="give-feedback-form"
         onSubmit={onSubmit}
         noValidate
-        className="flex flex-col gap-4"
+        className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1"
         data-testid="give-feedback-form"
       >
         {submitError ? (
