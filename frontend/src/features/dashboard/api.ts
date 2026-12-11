@@ -27,8 +27,8 @@ export type ManagerDashboardSummary = {
 
 export type AdminDashboardSummary = {
   role: "ADMIN";
-  totalUsers: number;
-  adminsCount: number;
+  totalUsers?: number;
+  adminsCount?: number;
   managersCount: number;
   recruitsCount: number;
   tasksTodo: number;
@@ -162,8 +162,6 @@ function normalizeDashboardSummary(raw: RawDashboardSummary): DashboardSummary {
   const managersCount = raw.activeManagers ?? 0;
   return {
     role: "ADMIN",
-    totalUsers: recruitsCount + managersCount,
-    adminsCount: 0,
     managersCount,
     recruitsCount,
     tasksTodo,
