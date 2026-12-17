@@ -99,13 +99,13 @@ public class EntriesTests
     }
 
     [Theory]
-    [InlineData("/api/tasks", """{"date":"TODAY","title":"","category":"Setup","status":"Completed","priority":"High"}""", "Title")]
+    [InlineData("/api/tasks", """{"date":"TODAY","title":"","category":"Setup","status":"Completed","priority":"High"}""", "title")]
     [InlineData("/api/tasks", """{"date":"TODAY","title":"x","category":"Nope","status":"Completed","priority":"High"}""", null)]
-    [InlineData("/api/tasks", """{"date":"FUTURE","title":"x","category":"Setup","status":"Completed","priority":"High"}""", "Date")]
-    [InlineData("/api/issues", """{"date":"TOMORROW","title":"x","description":"d","severity":"Low","status":"Open"}""", "Date")]
-    [InlineData("/api/issues", """{"date":"TODAY","title":"x","description":"d","severity":"Low","status":"Resolved"}""", "ResolutionNotes")]
-    [InlineData("/api/feedback", """{"date":"TODAY","subject":"x","type":"Positive","details":""}""", "Details")]
-    [InlineData("/api/notes", """{"date":"TODAY","title":"x","content":"c","tags":["no spaces allowed"]}""", "Tags")]
+    [InlineData("/api/tasks", """{"date":"FUTURE","title":"x","category":"Setup","status":"Completed","priority":"High"}""", "date")]
+    [InlineData("/api/issues", """{"date":"TOMORROW","title":"x","description":"d","severity":"Low","status":"Open"}""", "date")]
+    [InlineData("/api/issues", """{"date":"TODAY","title":"x","description":"d","severity":"Low","status":"Resolved"}""", "resolutionNotes")]
+    [InlineData("/api/feedback", """{"date":"TODAY","subject":"x","type":"Positive","details":""}""", "details")]
+    [InlineData("/api/notes", """{"date":"TODAY","title":"x","content":"c","tags":["no spaces allowed"]}""", "tags")]
     public async Task Invalid_entries_return_validation_problem(string url, string json, string? field)
     {
         using var f = new ApiFactory();

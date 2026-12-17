@@ -18,9 +18,9 @@ public sealed class ReportQuery : IValidatableObject
     {
         if (From is null || To is null) yield break;
         if (From > To)
-            yield return new ValidationResult("From must be on or before To.", [nameof(From)]);
+            yield return new ValidationResult("From must be on or before To.", ["from"]);
         else if (To.Value.DayNumber - From.Value.DayNumber >= MaxDays)
-            yield return new ValidationResult($"The date range cannot exceed {MaxDays} days.", [nameof(To)]);
+            yield return new ValidationResult($"The date range cannot exceed {MaxDays} days.", ["to"]);
     }
 }
 

@@ -35,7 +35,7 @@ public sealed class IssueRequest : IValidatableObject
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
     {
         if (Status is IssueStatus.Resolved or IssueStatus.Closed && string.IsNullOrWhiteSpace(ResolutionNotes))
-            yield return new ValidationResult("Resolution notes are required when an issue is resolved or closed.", [nameof(ResolutionNotes)]);
+            yield return new ValidationResult("Resolution notes are required when an issue is resolved or closed.", ["resolutionNotes"]);
     }
 }
 
@@ -78,9 +78,9 @@ public sealed partial class NoteRequest : IValidatableObject
     {
         var tags = NormalizedTags();
         if (tags.Count > MaxTags)
-            yield return new ValidationResult($"A note can have at most {MaxTags} tags.", [nameof(Tags)]);
+            yield return new ValidationResult($"A note can have at most {MaxTags} tags.", ["tags"]);
         if (tags.Any(t => !TagPattern().IsMatch(t)))
-            yield return new ValidationResult("Tags must be 1-30 characters: letters, digits or hyphens.", [nameof(Tags)]);
+            yield return new ValidationResult("Tags must be 1-30 characters: letters, digits or hyphens.", ["tags"]);
     }
 
     [GeneratedRegex("^[a-z0-9-]{1,30}$")]
