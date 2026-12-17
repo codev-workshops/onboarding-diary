@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+@import '../../devin_context/design-system/tokens.css';
+
+/*
+ * Tailwind utilities mapped onto the repository design tokens (devin_context/design-system).
+ * Default palettes/sizes are removed so only token-backed utilities exist.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-brand: var(--color-primary);
+  --color-brand-hover: var(--color-primary-hover);
+  --color-brand-light: var(--color-primary-light);
+  --color-card: var(--color-surface);
+  --color-page: var(--color-surface-muted);
+  --color-line: var(--border-color);
+  --color-heading: var(--color-text-heading);
+  --color-ink: var(--color-text-body);
+  --color-muted: var(--color-text-muted);
+  --color-link: var(--color-text-link);
+  --color-on-brand: var(--color-text-on-primary);
+  --color-on-brand-muted: var(--color-text-on-primary-muted);
+  --color-disabled: var(--color-text-disabled);
+  --color-alert: var(--color-danger);
+  --color-alert-hover: var(--color-danger-hover);
+
+  --font-sans: var(--font-family-base);
+
+  --text-*: initial;
+  --text-20: var(--font-size-lg);
+  --text-16: var(--font-size-md);
+  --text-14: var(--font-size-sm);
+  --text-12: var(--font-size-xs);
+  --text-10: var(--font-size-overline);
+
+  --radius-*: initial;
+  --radius-chip: var(--radius-sm);
+  --radius-box: var(--radius-md);
+  --radius-full: var(--radius-pill);
+
+  --shadow-*: initial;
+  --shadow-lift: var(--shadow-hover);
+  --shadow-lift-alert: var(--shadow-danger);
+  --shadow-float: var(--shadow-panel);
+
+  --spacing: var(--space-xs);
+  --default-transition-duration: var(--motion-duration);
+  --default-transition-timing-function: var(--motion-easing);
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text-body);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-md);
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
