@@ -21,7 +21,8 @@ public static class PdfReportWriter
 
         page.Header().PaddingBottom(12).Column(col =>
         {
-            col.Item().Text($"Onboarding Diary — {d.Type} report").FontSize(16).Bold().FontColor(Primary);
+            col.Item().Text("Onboarding Diary Report").FontSize(16).Bold().FontColor(Primary);
+            col.Item().Text($"{d.Type} report").Bold();
             col.Item().Text($"{d.Recruit.FullName} · {d.Recruit.Department} · started {d.Recruit.StartDate:yyyy-MM-dd}");
             col.Item().Text($"Manager: {d.Recruit.Manager?.FullName ?? "Unassigned"}");
             col.Item().Text($"Period {d.From:yyyy-MM-dd} to {d.To:yyyy-MM-dd} · generated {d.GeneratedAt:yyyy-MM-dd HH:mm} UTC by {d.GeneratedBy}")

@@ -55,7 +55,7 @@ public class DashboardAndReportTests
         var bytes = await res.Content.ReadAsByteArrayAsync();
         Assert.Equal(Encoding.UTF8.GetPreamble(), bytes[..3]);
         var lines = Encoding.UTF8.GetString(bytes[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("Date,Title,Category,Status,Priority,Description", lines[0]);
+        Assert.Equal("Date,Title,Description,Category,Status,Priority", lines[0]);
         Assert.Equal(4, lines.Length);
         Assert.Contains(lines, l => l.Contains("\"'=HYPERLINK(\"\"x\"\")\""));
         Assert.Contains(lines, l => l.Contains("\"Read, \"\"handbook\"\"\""));
@@ -69,7 +69,7 @@ public class DashboardAndReportTests
         await SeedAsync(s);
 
         var csv = await s.RecruitA.GetStringAsync($"/api/reports?type=Combined&format=Csv&from={Scenario.Today}&to={Scenario.Today}");
-        Assert.Contains("EntryType,Date,Title", csv);
+        Assert.Contains("EntryType,Date,Title,Details,Category/Type,Status,Priority/Severity,ResolutionNotes", csv);
         Assert.Contains("Issue,", csv);
         Assert.Contains("Feedback,", csv);
         Assert.DoesNotContain("Secret note", csv);
