@@ -25,6 +25,7 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pl
   const [highlight, setHighlight] = useState(-1)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
   const selected = options.find((o) => o.value === value)
 
   useEffect(() => {
@@ -33,11 +34,8 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pl
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
     }
     document.addEventListener('mousedown', close)
-    window.addEventListener('scroll', close, true)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      window.removeEventListener('scroll', close, true)
-    }
+    listRef.current?.scrollIntoView({ block: 'nearest' })
+    return () => document.removeEventListener('mousedown', close)
   }, [open])
 
   const openList = () => {
@@ -120,7 +118,7 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pl
         </svg>
       </button>
       {open && (
-        <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} className="absolute top-full z-30 mt-1 max-h-60 w-full overflow-auto rounded-box bg-card py-2 shadow-float">
+        <ul ref={listRef} id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} className="absolute top-full z-30 mt-1 max-h-60 w-full overflow-auto rounded-box bg-card py-2 shadow-float">
           {options.map((o, i) => (
             <li
               key={o.value}
