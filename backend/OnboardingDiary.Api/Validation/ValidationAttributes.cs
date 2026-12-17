@@ -25,3 +25,21 @@ public sealed class StartDateRangeAttribute(int daysAhead = 366) : ValidationAtt
             : new ValidationResult($"{context.DisplayName} must be after {Earliest:yyyy} and no more than {DaysAhead} days in the future.", [context.MemberName!]);
     }
 }
+
+/// <summary>Date may not be later than today (UTC) plus <see cref="DaysAhead"/> days. Null passes; combine with [Required].</summary>
+public sealed class NotAfterTodayAttribute(int daysAhead = 0) : ValidationAttribute
+{
+    public int DaysAhead { get; } = daysAhead;
+
+    protected override ValidationResult? IsValid(object? value, ValidationContext context)
+    {
+        if (value is not DateOnly date) return ValidationResult.Success;
+        // +1 day: "today" for users ahead of UTC (e.g. IST after midnight) is still tomorrow in UTC.
+        var limit = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(DaysAhead + 1);
+        if (date <= limit) return ValidationResult.Success;
+        var message = DaysAhead == 0
+            ? $"{context.DisplayName} cannot be in the future."
+            : $"{context.DisplayName} cannot be more than {DaysAhead} days in the future.";
+        return new ValidationResult(message, [context.MemberName!]);
+    }
+}
