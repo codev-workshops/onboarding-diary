@@ -11,17 +11,17 @@ public sealed class PasswordPolicyAttribute : ValidationAttribute
         value is null || (value is string s && s.Length is >= 8 and <= 100 && s.Any(char.IsLetter) && s.Any(char.IsDigit));
 }
 
-/// <summary>Date must lie within ±<see cref="Days"/> days of today (UTC). Null passes; combine with [Required].</summary>
-public sealed class WithinDaysOfTodayAttribute(int days) : ValidationAttribute
+/// <summary>Start date: from 1950-01-01 up to <see cref="DaysAhead"/> days after today (UTC). Null passes; combine with [Required].</summary>
+public sealed class StartDateRangeAttribute(int daysAhead = 366) : ValidationAttribute
 {
-    public int Days { get; } = days;
+    private static readonly DateOnly Earliest = new(1950, 1, 1);
+    public int DaysAhead { get; } = daysAhead;
 
     protected override ValidationResult? IsValid(object? value, ValidationContext context)
     {
         if (value is not DateOnly date) return ValidationResult.Success;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        return date >= today.AddDays(-Days) && date <= today.AddDays(Days)
+        return date >= Earliest && date <= DateOnly.FromDateTime(DateTime.UtcNow).AddDays(DaysAhead)
             ? ValidationResult.Success
-            : new ValidationResult($"{context.DisplayName} must be within {Days} days of today.", [context.MemberName!]);
+            : new ValidationResult($"{context.DisplayName} must be after {Earliest:yyyy} and no more than {DaysAhead} days in the future.", [context.MemberName!]);
     }
 }

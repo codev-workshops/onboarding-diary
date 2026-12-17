@@ -10,7 +10,7 @@ public sealed class RegisterRequest
     [Required, PasswordPolicy] public string? Password { get; init; }
     [Required, StringLength(100, MinimumLength = 2)] public string? FullName { get; init => field = value?.Trim(); }
     [Required, StringLength(100)] public string? Department { get; init => field = value?.Trim(); }
-    [Required, WithinDaysOfToday(366)] public DateOnly? StartDate { get; init; }
+    [Required, StartDateRange] public DateOnly? StartDate { get; init; }
 }
 
 public sealed class LoginRequest
@@ -23,7 +23,7 @@ public sealed class UpdateProfileRequest
 {
     [Required, StringLength(100, MinimumLength = 2)] public string? FullName { get; init => field = value?.Trim(); }
     [Required, StringLength(100)] public string? Department { get; init => field = value?.Trim(); }
-    [Required, WithinDaysOfToday(366)] public DateOnly? StartDate { get; init; }
+    [Required, StartDateRange] public DateOnly? StartDate { get; init; }
 }
 
 public sealed record AuthResponse(string Token, DateTime ExpiresAt, UserDto User);

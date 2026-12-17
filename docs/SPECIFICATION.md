@@ -330,7 +330,7 @@ flowchart LR
 | password | 8–100 chars, ≥1 letter and ≥1 digit |
 | fullName | required, trimmed, 2–100 |
 | department | required, ≤100 |
-| startDate | required, valid date, within ±1 year of today |
+| startDate | required, valid date, 1950-01-01 to 1 year ahead (past dates are open so existing staff and long-standing accounts stay editable) |
 | entry `date` | required; not in the future for issues/feedback/notes; tasks may be up to 30 days ahead (planned work) [A-18] |
 | title / subject | required, trimmed, 1–150 |
 | description (task) | optional, ≤2000 |
