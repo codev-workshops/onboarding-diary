@@ -59,10 +59,11 @@ function validatorFor(f: FieldDef): Validator {
   return rules.all(...checks)
 }
 
-function toPayload(fields: FieldDef[], values: Values) {
+function toPayload(fields: FieldDef[], values: Values, saved: Values | null) {
   const payload: Record<string, unknown> = {}
   for (const f of fields) {
-    const v = values[f.name] ?? ''
+    const hidden = f.visible && !f.visible(values)
+    const v = (hidden ? saved?.[f.name] : values[f.name]) ?? ''
     if (f.kind === 'tags') payload[f.name] = v.split(',').map((t) => t.trim()).filter(Boolean)
     else payload[f.name] = v.trim() === '' ? null : v
   }
@@ -82,7 +83,7 @@ function EntryForm<T extends { id: number }>({ config, entry, onSaved, onCancel 
     if (!form.validateAll(shown.map((f) => f.name))) return
     setBusy(true)
     try {
-      const body = toPayload(config.fields, form.values)
+      const body = toPayload(config.fields, form.values, entry ? config.toValues(entry) : null)
       if (entry) await apiSend('PUT', `/${config.resource}/${entry.id}`, body)
       else await apiSend('POST', `/${config.resource}`, body)
       toast(`${config.singular} ${entry ? 'updated' : 'added'}.`)
