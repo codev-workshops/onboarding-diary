@@ -36,10 +36,10 @@ public static class PdfReportWriter
 
             if (d.IncludesTasks)
                 Section(col, "Tasks", ["Date", "Title", "Category", "Status", "Priority"], [1.1f, 3, 1.3f, 1.3f, 1],
-                    d.Tasks.Select(t => new[] { t.Date.ToString("yyyy-MM-dd"), t.Title, t.Category.ToString(), t.Status.ToString(), t.Priority.ToString() }));
+                    d.Tasks.Select(t => new[] { t.Date.ToString("yyyy-MM-dd"), WithDetails(t.Title, t.Description), t.Category.ToString(), t.Status.ToString(), t.Priority.ToString() }));
             if (d.IncludesIssues)
                 Section(col, "Issues", ["Date", "Title", "Severity", "Status", "Resolution"], [1.1f, 2.5f, 1, 1.1f, 2.5f],
-                    d.Issues.Select(i => new[] { i.Date.ToString("yyyy-MM-dd"), i.Title, i.Severity.ToString(), i.Status.ToString(), i.ResolutionNotes ?? "" }));
+                    d.Issues.Select(i => new[] { i.Date.ToString("yyyy-MM-dd"), WithDetails(i.Title, i.Description), i.Severity.ToString(), i.Status.ToString(), i.ResolutionNotes ?? "" }));
             if (d.IncludesFeedback)
                 Section(col, "Feedback", ["Date", "Subject", "Type", "Details"], [1.1f, 2, 1, 4],
                     d.Feedback.Select(f => new[] { f.Date.ToString("yyyy-MM-dd"), f.Subject, f.Type.ToString(), f.Details }));
@@ -53,6 +53,9 @@ public static class PdfReportWriter
             t.TotalPages();
         });
     })).GeneratePdf();
+
+    private static string WithDetails(string title, string? description) =>
+        string.IsNullOrWhiteSpace(description) ? title : $"{title}\n{description}";
 
     private static string Summary(ReportData d)
     {
