@@ -69,7 +69,7 @@ public class UsersController(AppDbContext db, AccessService access, IPasswordHas
         if (id == access.CurrentUserId && (newRole != Role.Admin || req.IsActive == false))
             throw ApiProblemException.Validation("role", "You cannot demote or deactivate your own account.");
 
-        var managerId = await ValidateManagerAsync(newRole, req.ManagerId, id);
+        var managerId = await ValidateManagerAsync(newRole, req.ManagerId, id, user.ManagerId);
 
         if (user.Role == Role.Manager && newRole != Role.Manager)
             await db.Users.Where(u => u.ManagerId == id).ForEachAsync(u => u.ManagerId = null);
@@ -88,11 +88,12 @@ public class UsersController(AppDbContext db, AccessService access, IPasswordHas
         return UserDto.From(user);
     }
 
-    private async Task<int?> ValidateManagerAsync(Role role, int? managerId, int? userId)
+    private async Task<int?> ValidateManagerAsync(Role role, int? managerId, int? userId, int? currentManagerId = null)
     {
         if (managerId is null) return null;
         if (role != Role.Recruit)
             throw ApiProblemException.Validation("managerId", "Only recruits can be assigned a manager.");
+        if (managerId == currentManagerId) return managerId;
         if (managerId == userId || !await db.Users.AnyAsync(u => u.Id == managerId && u.Role == Role.Manager && u.IsActive))
             throw ApiProblemException.Validation("managerId", "Manager must be an active user with the Manager role.");
         return managerId;
