@@ -11,6 +11,11 @@ using Microsoft.IdentityModel.Tokens;
 using OnboardingDiary.Api.Auth;
 using OnboardingDiary.Api.Data;
 using OnboardingDiary.Api.Entities;
+using OnboardingDiary.Api.Errors;
+using OnboardingDiary.Api.Services;
+using QuestPDF.Infrastructure;
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +24,10 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
 builder.Services.AddControllers(o => o.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider()))
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiProblemExceptionHandler>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AccessService>();
+builder.Services.AddScoped<ReportService>();
 
 builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default") ?? "Data Source=onboarding.db"));

@@ -52,6 +52,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
         return (client, auth);
     }
+
+    public async Task<HttpClient> LoginAsync(string email, string password = "Secret123")
+    {
+        var client = CreateClient();
+        var res = await client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        res.EnsureSuccessStatusCode();
+        var auth = (await res.Content.ReadFromJsonAsync<AuthResult>(Json))!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        return client;
+    }
 }
 
 public sealed record AuthResult(string Token, DateTime ExpiresAt, UserResult User);
