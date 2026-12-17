@@ -64,7 +64,7 @@ function toPayload(fields: FieldDef[], values: Values) {
   for (const f of fields) {
     const v = values[f.name] ?? ''
     if (f.kind === 'tags') payload[f.name] = v.split(',').map((t) => t.trim()).filter(Boolean)
-    else payload[f.name] = v.trim() === '' || (f.visible && !f.visible(values)) ? null : v
+    else payload[f.name] = v.trim() === '' ? null : v
   }
   return payload
 }
