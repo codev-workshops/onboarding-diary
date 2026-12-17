@@ -6,23 +6,23 @@ namespace OnboardingDiary.Api.Dtos;
 
 public sealed class RegisterRequest
 {
-    [Required, EmailAddress, StringLength(254)] public string? Email { get; init; }
+    [Required, EmailAddress, StringLength(254)] public string? Email { get; init => field = value?.Trim(); }
     [Required, PasswordPolicy] public string? Password { get; init; }
-    [Required, StringLength(100, MinimumLength = 2)] public string? FullName { get; init; }
-    [Required, StringLength(100)] public string? Department { get; init; }
+    [Required, StringLength(100, MinimumLength = 2)] public string? FullName { get; init => field = value?.Trim(); }
+    [Required, StringLength(100)] public string? Department { get; init => field = value?.Trim(); }
     [Required, WithinDaysOfToday(366)] public DateOnly? StartDate { get; init; }
 }
 
 public sealed class LoginRequest
 {
-    [Required, EmailAddress] public string? Email { get; init; }
+    [Required, EmailAddress] public string? Email { get; init => field = value?.Trim(); }
     [Required] public string? Password { get; init; }
 }
 
 public sealed class UpdateProfileRequest
 {
-    [Required, StringLength(100, MinimumLength = 2)] public string? FullName { get; init; }
-    [Required, StringLength(100)] public string? Department { get; init; }
+    [Required, StringLength(100, MinimumLength = 2)] public string? FullName { get; init => field = value?.Trim(); }
+    [Required, StringLength(100)] public string? Department { get; init => field = value?.Trim(); }
     [Required, WithinDaysOfToday(366)] public DateOnly? StartDate { get; init; }
 }
 

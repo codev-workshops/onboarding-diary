@@ -56,6 +56,7 @@ public class AuthTests
     [InlineData("not-an-email", "Secret123", "email")]
     [InlineData("a@acme.com", "short1", "password")]
     [InlineData("a@acme.com", "lettersonly", "password")]
+    [InlineData("a@ ", "Secret123", "email")]
     public async Task Invalid_registration_returns_field_errors(string email, string password, string field)
     {
         using var factory = new ApiFactory();
@@ -67,7 +68,7 @@ public class AuthTests
 
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
-        Assert.Contains($"\"{char.ToUpperInvariant(field[0])}{field[1..]}\"", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"\"{field}\"", body);
     }
 
     [Fact]
