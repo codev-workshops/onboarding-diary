@@ -237,7 +237,7 @@ export function EntryPage<T extends { id: number }>({ config }: { config: EntryC
                   <h3 className="text-16 font-bold text-heading">{c.title}</h3>
                   {c.meta}
                 </div>
-                <p className="line-clamp-4 text-14 whitespace-pre-line text-ink">{c.body}</p>
+                <p className="text-14 break-words whitespace-pre-line text-ink">{c.body}</p>
                 {c.footer}
                 <div className="mt-auto pt-2">{rowActions(entry)}</div>
               </article>
