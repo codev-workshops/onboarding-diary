@@ -34,7 +34,8 @@ public sealed class NotAfterTodayAttribute(int daysAhead = 0) : ValidationAttrib
     protected override ValidationResult? IsValid(object? value, ValidationContext context)
     {
         if (value is not DateOnly date) return ValidationResult.Success;
-        var limit = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(DaysAhead);
+        // +1 day: "today" for users ahead of UTC (e.g. IST after midnight) is still tomorrow in UTC.
+        var limit = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(DaysAhead + 1);
         if (date <= limit) return ValidationResult.Success;
         var message = DaysAhead == 0
             ? $"{context.DisplayName} cannot be in the future."

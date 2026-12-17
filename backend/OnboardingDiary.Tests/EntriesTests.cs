@@ -112,8 +112,8 @@ public class EntriesTests
         var s = await Scenario.CreateAsync(f);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         json = json.Replace("TODAY", today.ToString("yyyy-MM-dd"))
-            .Replace("TOMORROW", today.AddDays(1).ToString("yyyy-MM-dd"))
-            .Replace("FUTURE", today.AddDays(31).ToString("yyyy-MM-dd"));
+            .Replace("TOMORROW", today.AddDays(2).ToString("yyyy-MM-dd"))
+            .Replace("FUTURE", today.AddDays(32).ToString("yyyy-MM-dd"));
 
         var res = await s.RecruitA.PostAsync(url, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
 
