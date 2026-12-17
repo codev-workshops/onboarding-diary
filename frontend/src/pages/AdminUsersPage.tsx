@@ -111,7 +111,11 @@ export function AdminUsersPage() {
     return () => clearTimeout(t)
   }, [load])
 
-  const managers = (users ?? []).filter((u) => u.role === 'Manager')
+  const [managers, setManagers] = useState<User[]>([])
+  useEffect(() => {
+    if (editing === null) return
+    api<User[]>('/users?role=Manager').then(setManagers).catch(() => setManagers([]))
+  }, [editing])
 
   return (
     <>
