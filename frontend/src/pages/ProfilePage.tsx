@@ -9,6 +9,11 @@ import { useToast } from '../components/Toast'
 import { rules, useForm } from '../components/useForm'
 
 export function ProfilePage() {
+  const { user } = useAuth()
+  return <ProfileForm key={`${user!.id}|${user!.fullName}|${user!.department}|${user!.startDate}`} />
+}
+
+function ProfileForm() {
   const { user, setUser } = useAuth()
   const toast = useToast()
   const [error, setError] = useState<string | null>(null)
