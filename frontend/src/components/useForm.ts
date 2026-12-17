@@ -47,7 +47,7 @@ export const rules = {
       v.length > n ? `Please keep this under ${n} characters` : undefined,
   email: ((v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? undefined : 'Please enter a valid email address')) as Validator,
   password: ((v) =>
-    v.length >= 8 && v.length <= 100 && /[A-Za-z]/.test(v) && /\d/.test(v)
+    v.length >= 8 && v.length <= 100 && /\p{L}/u.test(v) && /\p{Nd}/u.test(v)
       ? undefined
       : 'Please use 8–100 characters with at least one letter and one digit') as Validator,
   all:
