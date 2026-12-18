@@ -106,8 +106,10 @@ public class EntriesTests
         var filtered = await Json(await s.RecruitA.GetAsync("/api/issues?priority=P1"));
         Assert.Equal("Urgent v2", Assert.Single(filtered.EnumerateArray()).GetProperty("title").GetString());
 
-        var invalid = await s.RecruitA.PostAsJsonAsync("/api/issues", I("Bad", "P5"));
-        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        // "P1, P4" parses as flags (value 5); it must be rejected, not saved.
+        foreach (var bad in new[] { "P5", "P1, P4" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await s.RecruitA.PostAsJsonAsync("/api/issues", I("Bad", bad))).StatusCode);
+        Assert.Equal(2, (await Json(await s.RecruitA.GetAsync("/api/issues"))).GetArrayLength());
     }
 
     [Fact]

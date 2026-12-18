@@ -11,9 +11,9 @@ public sealed class TaskRequest : IValidatableObject
     [Required, NotAfterToday(30)] public DateOnly? Date { get; init; }
     [Required, StringLength(150)] public string? Title { get; init; }
     [StringLength(2000)] public string? Description { get; init; }
-    [Required] public TaskCategory? Category { get; init; }
-    [Required] public TaskStatus? Status { get; init; }
-    [Required] public Priority? Priority { get; init; }
+    [Required, EnumDataType(typeof(TaskCategory))] public TaskCategory? Category { get; init; }
+    [Required, EnumDataType(typeof(TaskStatus))] public TaskStatus? Status { get; init; }
+    [Required, EnumDataType(typeof(Priority))] public Priority? Priority { get; init; }
     public DateOnly? DueDate { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
@@ -35,10 +35,10 @@ public sealed class IssueRequest : IValidatableObject
     [Required, NotAfterToday] public DateOnly? Date { get; init; }
     [Required, StringLength(150)] public string? Title { get; init; }
     [Required, StringLength(2000)] public string? Description { get; init; }
-    [Required] public IssueSeverity? Severity { get; init; }
-    [Required] public IssueStatus? Status { get; init; }
+    [Required, EnumDataType(typeof(IssueSeverity))] public IssueSeverity? Severity { get; init; }
+    [Required, EnumDataType(typeof(IssueStatus))] public IssueStatus? Status { get; init; }
     /// <summary>Optional for older clients: P3 on create, unchanged on update.</summary>
-    public IssuePriority? Priority { get; init; }
+    [EnumDataType(typeof(IssuePriority))] public IssuePriority? Priority { get; init; }
     [StringLength(2000)] public string? ResolutionNotes { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
@@ -59,7 +59,7 @@ public sealed class FeedbackRequest
 {
     [Required, NotAfterToday] public DateOnly? Date { get; init; }
     [Required, StringLength(150)] public string? Subject { get; init; }
-    [Required] public FeedbackType? Type { get; init; }
+    [Required, EnumDataType(typeof(FeedbackType))] public FeedbackType? Type { get; init; }
     [Required, StringLength(4000)] public string? Details { get; init; }
 }
 
