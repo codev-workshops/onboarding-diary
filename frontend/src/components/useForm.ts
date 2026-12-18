@@ -34,7 +34,11 @@ export function useForm(initial: Values, validators: Record<string, Validator | 
   }
 }
 
-export const today = () => new Date().toLocaleDateString('en-CA')
+/** Local calendar date as YYYY-MM-DD, independent of browser locale data. */
+export const isoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+export const today = () => isoDate(new Date())
 
 export const rules = {
   required:

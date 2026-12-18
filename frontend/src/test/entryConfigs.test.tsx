@@ -1,13 +1,13 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { IssueEntry, TaskEntry } from '../api/types'
-import { today } from '../components/useForm'
+import { isoDate, today } from '../components/useForm'
 import { isOverdue, issuesConfig, tasksConfig } from '../pages/entryConfigs'
 
 const shift = (days: number) => {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return d.toLocaleDateString('en-CA')
+  return isoDate(d)
 }
 
 const task = (over: Partial<TaskEntry>): TaskEntry => ({
