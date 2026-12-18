@@ -5,7 +5,7 @@ import { Card, ErrorBanner, PageHeader } from '../components/Card'
 import { Dropdown } from '../components/Dropdown'
 import { Input } from '../components/Input'
 import { useToast } from '../components/Toast'
-import { rules, today, useForm } from '../components/useForm'
+import { isoDate, rules, today, useForm } from '../components/useForm'
 import { useViewing } from '../components/Viewing'
 import { NoRecruitSelected } from './EntryPage'
 
@@ -23,7 +23,7 @@ const FORMATS = [
 const monthAgo = () => {
   const d = new Date()
   d.setDate(d.getDate() - 30)
-  return d.toLocaleDateString('en-CA')
+  return isoDate(d)
 }
 
 export function ReportsPage() {

@@ -3,13 +3,13 @@ import {
   type FeedbackEntry, type IssueEntry, type NoteEntry, type TaskEntry,
 } from '../api/types'
 import { Badge } from '../components/Badge'
-import { today, type Validator } from '../components/useForm'
+import { isoDate, today, type Validator } from '../components/useForm'
 import type { EntryConfig } from './EntryPage'
 
 const addDays = (days: number) => {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return d.toLocaleDateString('en-CA')
+  return isoDate(d)
 }
 
 const notFuture: Validator = (v) => (v && v > today() ? 'Please choose today or an earlier date' : undefined)
