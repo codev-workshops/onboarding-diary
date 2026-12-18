@@ -1,20 +1,27 @@
 import {
-  FEEDBACK_TYPES, ISSUE_SEVERITIES, ISSUE_STATUSES, PRIORITIES, TASK_CATEGORIES, TASK_STATUSES,
+  FEEDBACK_TYPES, ISSUE_PRIORITIES, ISSUE_SEVERITIES, ISSUE_STATUSES, PRIORITIES, TASK_CATEGORIES, TASK_DUE, TASK_STATUSES,
   type FeedbackEntry, type IssueEntry, type NoteEntry, type TaskEntry,
 } from '../api/types'
 import { Badge } from '../components/Badge'
-import { today, type Validator } from '../components/useForm'
+import { isoDate, today, type Validator } from '../components/useForm'
 import type { EntryConfig } from './EntryPage'
 
 const addDays = (days: number) => {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return d.toLocaleDateString('en-CA')
+  return isoDate(d)
 }
 
 const notFuture: Validator = (v) => (v && v > today() ? 'Please choose today or an earlier date' : undefined)
 const within30Days: Validator = (v) => (v && v > addDays(30) ? 'Please choose a date no more than 30 days ahead' : undefined)
+const dueAfterDate: Validator = (v, all) => (v && all.date && v < all.date ? 'Please choose a due date on or after the task date' : undefined)
 const resolved = (values: Record<string, string>) => values.status === 'Resolved' || values.status === 'Closed'
+
+/** Past due and not completed, judged by the user's local date. */
+export const isOverdue = (t: TaskEntry) => t.dueDate !== null && t.dueDate < today() && t.status !== 'Completed'
+
+const dueLabels: Record<string, string> = { Overdue: 'Overdue', Today: 'Due today', Next7Days: 'Due in next 7 days', NoDueDate: 'No due date' }
+const issuePriorityLabels: Record<string, string> = { P1: 'P1 (highest)', P2: 'P2', P3: 'P3', P4: 'P4 (lowest)' }
 
 export const tasksConfig: EntryConfig<TaskEntry> = {
   resource: 'tasks',
@@ -27,20 +34,32 @@ export const tasksConfig: EntryConfig<TaskEntry> = {
     { name: 'category', label: 'Category', kind: 'select', options: TASK_CATEGORIES, required: true },
     { name: 'status', label: 'Status', kind: 'select', options: TASK_STATUSES, required: true },
     { name: 'priority', label: 'Priority', kind: 'select', options: PRIORITIES, required: true },
+    { name: 'dueDate', label: 'Due date', kind: 'date', hint: 'Optional', validate: dueAfterDate },
   ],
   filters: [
     { name: 'category', label: 'Category', options: TASK_CATEGORIES },
     { name: 'status', label: 'Status', options: TASK_STATUSES },
+    { name: 'due', label: 'Due', options: TASK_DUE, labels: dueLabels },
   ],
+  extraQuery: (f) => ({ today: f.due ? today() : null }),
   columns: [
     { header: 'Date', render: (e) => e.date, className: 'whitespace-nowrap' },
     { header: 'Title', render: (e) => (<><span className="font-semibold">{e.title}</span>{e.description && <span className="block text-12 text-muted">{e.description}</span>}</>) },
     { header: 'Category', render: (e) => e.category },
     { header: 'Status', render: (e) => <Badge value={e.status} /> },
     { header: 'Priority', render: (e) => <Badge value={e.priority} /> },
+    {
+      header: 'Due',
+      className: 'whitespace-nowrap',
+      render: (e) => e.dueDate === null
+        ? <span className="text-muted">—</span>
+        : isOverdue(e)
+          ? <span className="flex flex-col items-start gap-1 font-semibold text-alert">{e.dueDate}<Badge value="Overdue" /></span>
+          : e.dueDate,
+    },
   ],
-  toValues: (e) => ({ date: e.date, title: e.title, description: e.description ?? '', category: e.category, status: e.status, priority: e.priority }),
-  emptyValues: () => ({ date: today(), title: '', description: '', category: '', status: 'NotStarted', priority: 'Medium' }),
+  toValues: (e) => ({ date: e.date, title: e.title, description: e.description ?? '', category: e.category, status: e.status, priority: e.priority, dueDate: e.dueDate ?? '' }),
+  emptyValues: () => ({ date: today(), title: '', description: '', category: '', status: 'NotStarted', priority: 'Medium', dueDate: '' }),
 }
 
 export const issuesConfig: EntryConfig<IssueEntry> = {
@@ -53,21 +72,24 @@ export const issuesConfig: EntryConfig<IssueEntry> = {
     { name: 'description', label: 'Description', kind: 'textarea', required: true, max: 2000 },
     { name: 'severity', label: 'Severity', kind: 'select', options: ISSUE_SEVERITIES, required: true },
     { name: 'status', label: 'Status', kind: 'select', options: ISSUE_STATUSES, required: true },
+    { name: 'priority', label: 'Priority', kind: 'select', options: ISSUE_PRIORITIES, labels: issuePriorityLabels, required: true },
     { name: 'resolutionNotes', label: 'Resolution notes', kind: 'textarea', required: true, max: 2000, visible: resolved, hint: 'How was this resolved?' },
   ],
   filters: [
     { name: 'status', label: 'Status', options: ISSUE_STATUSES },
     { name: 'severity', label: 'Severity', options: ISSUE_SEVERITIES },
+    { name: 'priority', label: 'Priority', options: ISSUE_PRIORITIES, labels: issuePriorityLabels },
   ],
   columns: [
     { header: 'Date', render: (e) => e.date, className: 'whitespace-nowrap' },
     { header: 'Title', render: (e) => (<><span className="font-semibold">{e.title}</span><span className="block text-12 text-muted">{e.description}</span></>) },
+    { header: 'Priority', render: (e) => <Badge value={e.priority} /> },
     { header: 'Severity', render: (e) => <Badge value={e.severity} /> },
     { header: 'Status', render: (e) => <Badge value={e.status} /> },
     { header: 'Resolution', render: (e) => <span className="text-12 text-muted">{e.resolutionNotes ?? '—'}</span> },
   ],
-  toValues: (e) => ({ date: e.date, title: e.title, description: e.description, severity: e.severity, status: e.status, resolutionNotes: e.resolutionNotes ?? '' }),
-  emptyValues: () => ({ date: today(), title: '', description: '', severity: 'Medium', status: 'Open', resolutionNotes: '' }),
+  toValues: (e) => ({ date: e.date, title: e.title, description: e.description, severity: e.severity, status: e.status, priority: e.priority, resolutionNotes: e.resolutionNotes ?? '' }),
+  emptyValues: () => ({ date: today(), title: '', description: '', severity: 'Medium', status: 'Open', priority: 'P3', resolutionNotes: '' }),
 }
 
 export const feedbackConfig: EntryConfig<FeedbackEntry> = {

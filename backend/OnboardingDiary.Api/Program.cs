@@ -98,6 +98,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.EnsureCreated();
+    SchemaUpgrade.Run(db);
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Demo"))
         DemoSeed.Run(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>());
     if (!db.Users.Any())

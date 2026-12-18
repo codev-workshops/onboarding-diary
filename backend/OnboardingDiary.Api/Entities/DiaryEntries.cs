@@ -17,6 +17,7 @@ public class TaskEntry : DiaryEntry
     public TaskCategory Category { get; set; }
     public TaskStatus Status { get; set; }
     public Priority Priority { get; set; }
+    public DateOnly? DueDate { get; set; }
 }
 
 public class Issue : DiaryEntry
@@ -25,6 +26,7 @@ public class Issue : DiaryEntry
     public string Description { get; set; } = "";
     public IssueSeverity Severity { get; set; }
     public IssueStatus Status { get; set; }
+    public IssuePriority Priority { get; set; } = IssuePriority.P3;
     public string? ResolutionNotes { get; set; }
 }
 

@@ -71,9 +71,9 @@ Enforcement is server-side in one place (`AccessService.CanView(currentUser, rec
 - FR-1.5 Deactivated users cannot log in; existing tokens are rejected (checked on token validation).
 - FR-1.6 Admin onboarding: only the first sign-up becomes Admin; further Admins are created or promoted by an existing Admin (§9.1). All roles use the same login page.
 
-**FR-2 Task Log** — CRUD on own tasks. Fields: date, title, description, category, status, priority. Filter by date range, category, status. Sorted by date desc, then created desc.
+**FR-2 Task Log** — CRUD on own tasks. Fields: date, title, description, category, status, priority, optional due date (on or after the task date). Filter by date range, category, status, due (Overdue, Due today, Due in next 7 days, No due date). A task is overdue when its due date is before the user's local today and it isn't Completed; overdue tasks are highlighted in red with an Overdue badge. Sorted by date desc, then created desc.
 
-**FR-3 Issue Log** — CRUD on own issues. Fields: date, title, description, severity, status, resolution notes. Filter by status, severity (and date range). Resolution notes required when status is Resolved or Closed [A-17].
+**FR-3 Issue Log** — CRUD on own issues. Fields: date, title, description, severity, status, priority (`P1` highest to `P4` lowest, default `P3`), resolution notes. Filter by status, severity, priority (and date range). Resolution notes required when status is Resolved or Closed [A-17].
 
 **FR-4 Feedback** — CRUD on own feedback. Fields: date, subject, type (Positive / Suggestion / Concern), details. Filter by type and date range.
 
@@ -174,9 +174,10 @@ All tables have `Id INTEGER PK AUTOINCREMENT`. Enums stored as strings (readable
 | Category | TEXT | `Training` \| `Setup` \| `Meeting` \| `Documentation` \| `Development` \| `Other` [A-6] |
 | Status | TEXT | `NotStarted` \| `InProgress` \| `Completed` \| `Blocked` |
 | Priority | TEXT | `Low` \| `Medium` \| `High` |
+| DueDate | DATE | optional, ≥ Date |
 | CreatedAt, UpdatedAt | DATETIME | UTC |
 
-**Issues** — UserId, Date, Title(150, req), Description(2000, req), Severity (`Low`\|`Medium`\|`High`\|`Critical`), Status (`Open`\|`InProgress`\|`Resolved`\|`Closed`), ResolutionNotes(2000, req if Resolved/Closed), CreatedAt, UpdatedAt.
+**Issues** — UserId, Date, Title(150, req), Description(2000, req), Severity (`Low`\|`Medium`\|`High`\|`Critical`), Status (`Open`\|`InProgress`\|`Resolved`\|`Closed`), Priority (`P1`\|`P2`\|`P3`\|`P4`, default `P3`), ResolutionNotes(2000, req if Resolved/Closed), CreatedAt, UpdatedAt.
 
 **Feedback** — UserId, Date, Subject(150, req), Type (`Positive`\|`Suggestion`\|`Concern`), Details(4000, req), CreatedAt, UpdatedAt.
 
@@ -244,8 +245,8 @@ No DELETE for users — deactivate instead (preserves report history) [A-9].
 
 | Resource | Extra filters | Request body (POST/PUT) |
 |---|---|---|
-| `tasks` | `category`, `status` | `{ date, title, description?, category, status, priority }` |
-| `issues` | `status`, `severity` | `{ date, title, description, severity, status, resolutionNotes? }` |
+| `tasks` | `category`, `status`, `due` (`Overdue`\|`Today`\|`Next7Days`\|`NoDueDate`), `today` (client's local date for `due`; defaults to UTC today) | `{ date, title, description?, category, status, priority, dueDate? }` |
+| `issues` | `status`, `severity`, `priority` | `{ date, title, description, severity, status, priority?, resolutionNotes? }` (`priority` omitted: `P3` on create, unchanged on update) |
 | `feedback` | `type` | `{ date, subject, type, details }` |
 | `notes` | `tag` | `{ date, title, content, tags: string[] }` |
 
@@ -283,8 +284,8 @@ Response DTO = request fields + `id`, `userId`, `createdAt`, `updatedAt`. Exampl
 |---|---|---|
 | `/login`, `/register` | Centered card forms; link between them | anonymous |
 | `/` | Dashboard: 4 stat cards, completion progress bar, open-issues list, recent-entries list | all |
-| `/tasks` | Filter bar (from/to, category, status) + table (date, title, category, status badge, priority) + "New task" → modal form; row actions Edit/Delete | all (write: Recruit) |
-| `/issues` | Filters (status, severity, dates) + table + modal; resolution notes field appears when status is Resolved/Closed | all (write: Recruit) |
+| `/tasks` | Filter bar (from/to, category, status, due) + table (date, title, category, status badge, priority, due date with Overdue highlight) + "New task" → modal form; row actions Edit/Delete | all (write: Recruit) |
+| `/issues` | Filters (status, severity, priority, dates) + table with priority badge + modal; resolution notes field appears when status is Resolved/Closed | all (write: Recruit) |
 | `/feedback` | Filters (type, dates) + card list with type badge + modal | all (write: Recruit) |
 | `/notes` | Tag filter + card grid (title, date, excerpt, tag chips) + modal | all (write: Recruit) |
 | `/reports` | Form: recruit (Manager/Admin), type, from, to, format → "Download" | all |
@@ -478,4 +479,4 @@ Each phase ends in a runnable, committed state.
 
 **Repository & branching** — repo `codev-workshops/onboarding-diary` is shared with other workshop participants (many branches/PRs exist; `main` holds only a README; `develop` adds the design system). Integration branch `dsprasad/main` created from `develop`; one PR per phase (`devin/<ts>-<phase>`) targeting `dsprasad/main`. Note: a scheduled workflow deletes branches whose last commit is older than 30 days.
 
-**Simplicity choices that keep this inside the time-box:** controllers + EF Core directly (no repository/CQRS layers); `EnsureCreated()` instead of migrations; one generic table/form component driven by field config for the four entry types; no state-management or UI-component library; no Docker. Risk: one hour is tight for full UI polish — core flows take priority, visual polish and Vitest coverage are the first things to trim if time runs short.
+**Simplicity choices that keep this inside the time-box:** controllers + EF Core directly (no repository/CQRS layers); `EnsureCreated()` instead of migrations (columns added later are added by the idempotent `SchemaUpgrade` at startup, so existing databases keep their data); one generic table/form component driven by field config for the four entry types; no state-management or UI-component library; no Docker. Risk: one hour is tight for full UI polish — core flows take priority, visual polish and Vitest coverage are the first things to trim if time runs short.

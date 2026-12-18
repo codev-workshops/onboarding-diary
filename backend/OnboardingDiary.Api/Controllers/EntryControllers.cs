@@ -12,12 +12,22 @@ public class TasksController(AppDbContext db, AccessService access)
     : EntriesControllerBase<TaskEntry, TaskRequest, TaskDto>(db, access)
 {
     [HttpGet]
-    public Task<List<TaskDto>> List(int? recruitId, DateOnly? from, DateOnly? to, TaskCategory? category, TaskStatus? status) =>
+    public Task<List<TaskDto>> List(int? recruitId, DateOnly? from, DateOnly? to, TaskCategory? category, TaskStatus? status,
+        TaskDue? due, DateOnly? today) =>
         ListAsync(recruitId, from, to, q =>
         {
             if (category is not null) q = q.Where(e => e.Category == category);
             if (status is not null) q = q.Where(e => e.Status == status);
-            return q;
+            // The client passes its local date so "today" matches the user's timezone.
+            var day = today ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            return due switch
+            {
+                TaskDue.Overdue => q.Where(e => e.DueDate < day && e.Status != TaskStatus.Completed),
+                TaskDue.Today => q.Where(e => e.DueDate == day),
+                TaskDue.Next7Days => q.Where(e => e.DueDate >= day && e.DueDate <= day.AddDays(7)),
+                TaskDue.NoDueDate => q.Where(e => e.DueDate == null),
+                _ => q,
+            };
         });
 
     protected override void Apply(TaskRequest r, TaskEntry e)
@@ -28,6 +38,7 @@ public class TasksController(AppDbContext db, AccessService access)
         e.Category = r.Category!.Value;
         e.Status = r.Status!.Value;
         e.Priority = r.Priority!.Value;
+        e.DueDate = r.DueDate;
     }
 
     protected override TaskDto ToDto(TaskEntry e) => TaskDto.From(e);
@@ -38,11 +49,13 @@ public class IssuesController(AppDbContext db, AccessService access)
     : EntriesControllerBase<Issue, IssueRequest, IssueDto>(db, access)
 {
     [HttpGet]
-    public Task<List<IssueDto>> List(int? recruitId, DateOnly? from, DateOnly? to, IssueStatus? status, IssueSeverity? severity) =>
+    public Task<List<IssueDto>> List(int? recruitId, DateOnly? from, DateOnly? to, IssueStatus? status, IssueSeverity? severity,
+        IssuePriority? priority) =>
         ListAsync(recruitId, from, to, q =>
         {
             if (status is not null) q = q.Where(e => e.Status == status);
             if (severity is not null) q = q.Where(e => e.Severity == severity);
+            if (priority is not null) q = q.Where(e => e.Priority == priority);
             return q;
         });
 
@@ -53,6 +66,7 @@ public class IssuesController(AppDbContext db, AccessService access)
         e.Description = r.Description!.Trim();
         e.Severity = r.Severity!.Value;
         e.Status = r.Status!.Value;
+        e.Priority = r.Priority ?? e.Priority;
         e.ResolutionNotes = string.IsNullOrWhiteSpace(r.ResolutionNotes) ? null : r.ResolutionNotes.Trim();
     }
 
