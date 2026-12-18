@@ -54,6 +54,63 @@ public class EntriesTests
     }
 
     [Fact]
+    public async Task Tasks_store_due_dates_and_filter_by_due()
+    {
+        using var f = new ApiFactory();
+        var s = await Scenario.CreateAsync(f);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        string D(int days) => today.AddDays(days).ToString("yyyy-MM-dd");
+        object T(string title, string status, string date, string? dueDate) =>
+            new { date, title, category = "Setup", status, priority = "Medium", dueDate };
+
+        var late = await s.RecruitA.PostAsJsonAsync("/api/tasks", T("Late", "InProgress", D(-5), D(-1)));
+        Assert.Equal(D(-1), (await Json(late)).GetProperty("dueDate").GetString());
+        await s.RecruitA.PostAsJsonAsync("/api/tasks", T("Done late", "Completed", D(-5), D(-1)));
+        await s.RecruitA.PostAsJsonAsync("/api/tasks", T("Due today", "NotStarted", D(-1), D(0)));
+        await s.RecruitA.PostAsJsonAsync("/api/tasks", T("Next week", "NotStarted", D(0), D(6)));
+        await s.RecruitA.PostAsJsonAsync("/api/tasks", T("Someday", "NotStarted", D(0), null));
+
+        async Task<string[]> Titles(string q) =>
+            (await Json(await s.RecruitA.GetAsync($"/api/tasks?{q}"))).EnumerateArray().Select(e => e.GetProperty("title").GetString()!).Order().ToArray();
+        Assert.Equal(["Late"], await Titles($"due=Overdue&today={D(0)}"));
+        Assert.Equal(["Due today"], await Titles($"due=Today&today={D(0)}"));
+        Assert.Equal(["Due today", "Next week"], await Titles($"due=Next7Days&today={D(0)}"));
+        Assert.Equal(["Someday"], await Titles("due=NoDueDate"));
+        // The client's local date decides what counts as overdue.
+        Assert.Equal(["Due today", "Late"], await Titles($"due=Overdue&today={D(1)}"));
+        Assert.Equal(5, (await Titles("")).Length);
+
+        var bad = await s.RecruitA.PostAsJsonAsync("/api/tasks", T("Bad", "NotStarted", D(0), D(-1)));
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.True((await Json(bad)).GetProperty("errors").TryGetProperty("dueDate", out _));
+    }
+
+    [Fact]
+    public async Task Issues_store_priority_and_filter_by_it()
+    {
+        using var f = new ApiFactory();
+        var s = await Scenario.CreateAsync(f);
+        object I(string title, string? priority) =>
+            new { date = Scenario.Today, title, description = "d", severity = "Low", status = "Open", priority };
+
+        var p1 = await Json(await s.RecruitA.PostAsJsonAsync("/api/issues", I("Urgent", "P1")));
+        Assert.Equal("P1", p1.GetProperty("priority").GetString());
+        var legacy = await Json(await s.RecruitA.PostAsJsonAsync("/api/issues", I("No priority sent", null)));
+        Assert.Equal("P3", legacy.GetProperty("priority").GetString());
+
+        // Omitting priority on update keeps the stored value.
+        var id = p1.GetProperty("id").GetInt32();
+        var updated = await Json(await s.RecruitA.PutAsJsonAsync($"/api/issues/{id}", I("Urgent v2", null)));
+        Assert.Equal("P1", updated.GetProperty("priority").GetString());
+
+        var filtered = await Json(await s.RecruitA.GetAsync("/api/issues?priority=P1"));
+        Assert.Equal("Urgent v2", Assert.Single(filtered.EnumerateArray()).GetProperty("title").GetString());
+
+        var invalid = await s.RecruitA.PostAsJsonAsync("/api/issues", I("Bad", "P5"));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
     public async Task Recruit_cannot_see_or_change_another_recruits_entries()
     {
         using var f = new ApiFactory();

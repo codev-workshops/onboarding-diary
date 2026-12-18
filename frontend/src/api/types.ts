@@ -4,6 +4,8 @@ export const TASK_CATEGORIES = ['Training', 'Setup', 'Meeting', 'Documentation',
 export const TASK_STATUSES = ['NotStarted', 'InProgress', 'Completed', 'Blocked'] as const
 export const PRIORITIES = ['Low', 'Medium', 'High'] as const
 export const ISSUE_SEVERITIES = ['Low', 'Medium', 'High', 'Critical'] as const
+export const ISSUE_PRIORITIES = ['P1', 'P2', 'P3', 'P4'] as const
+export const TASK_DUE = ['Overdue', 'Today', 'Next7Days', 'NoDueDate'] as const
 export const ISSUE_STATUSES = ['Open', 'InProgress', 'Resolved', 'Closed'] as const
 export const FEEDBACK_TYPES = ['Positive', 'Suggestion', 'Concern'] as const
 export const ROLES: readonly Role[] = ['Recruit', 'Manager', 'Admin']
@@ -40,6 +42,7 @@ export interface TaskEntry extends EntryBase {
   category: string
   status: string
   priority: string
+  dueDate: string | null
 }
 
 export interface IssueEntry extends EntryBase {
@@ -47,6 +50,7 @@ export interface IssueEntry extends EntryBase {
   description: string
   severity: string
   status: string
+  priority: string
   resolutionNotes: string | null
 }
 

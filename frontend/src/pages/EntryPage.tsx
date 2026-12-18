@@ -15,6 +15,8 @@ export interface FieldDef {
   label: string
   kind: 'date' | 'text' | 'textarea' | 'select' | 'tags'
   options?: readonly string[]
+  /** Display labels for options; defaults to the split enum name. */
+  labels?: Record<string, string>
   required?: boolean
   max?: number
   hint?: string
@@ -35,7 +37,9 @@ export interface EntryConfig<T extends { id: number }> {
   singular: string
   fields: FieldDef[]
   /** Enum filters (query param name -> options); date range is always available. */
-  filters: { name: string; label: string; options: readonly string[] }[]
+  filters: { name: string; label: string; options: readonly string[]; labels?: Record<string, string> }[]
+  /** Extra query params derived from the active filters. */
+  extraQuery?: (filters: Values) => Record<string, string | null>
   tagFilter?: boolean
   columns?: Column<T>[]
   card?: (entry: T) => { title: string; meta: ReactNode; body: string; footer?: ReactNode }
@@ -106,7 +110,7 @@ function EntryForm<T extends { id: number }>({ config, entry, onSaved, onCancel 
         if (f.kind === 'select')
           return (
             <Dropdown key={f.name} label={f.label} error={form.errors[f.name]} value={form.values[f.name] || null}
-              options={f.options!.map((o) => ({ value: o, label: label(o) }))}
+              options={f.options!.map((o) => ({ value: o, label: f.labels?.[o] ?? label(o) }))}
               onChange={(v) => { form.set(f.name, v) }} />
           )
         if (f.kind === 'textarea')
@@ -136,7 +140,7 @@ export function EntryPage<T extends { id: number }>({ config }: { config: EntryC
 
   const load = useCallback(() => {
     if (recruitId === null) return
-    api<T[]>(`/${config.resource}${query({ ...filters, recruitId: readOnly ? recruitId : null })}`)
+    api<T[]>(`/${config.resource}${query({ ...filters, ...config.extraQuery?.(filters), recruitId: readOnly ? recruitId : null })}`)
       .then((list) => {
         setItems(list)
         setError(null)
@@ -145,7 +149,7 @@ export function EntryPage<T extends { id: number }>({ config }: { config: EntryC
         setItems([])
         setError(e instanceof ApiError ? (Object.values(e.fieldErrors)[0] ?? e.message) : 'Failed to load.')
       })
-  }, [config.resource, filters, recruitId, readOnly])
+  }, [config, filters, recruitId, readOnly])
 
   useEffect(load, [load])
 
@@ -188,7 +192,7 @@ export function EntryPage<T extends { id: number }>({ config }: { config: EntryC
           <Input label="To" type="date" value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
           {config.filters.map((f) => (
             <Dropdown key={f.name} label={f.label} value={filters[f.name] ?? ''}
-              options={[{ value: '', label: 'All' }, ...f.options.map((o) => ({ value: o, label: label(o) }))]}
+              options={[{ value: '', label: 'All' }, ...f.options.map((o) => ({ value: o, label: f.labels?.[o] ?? label(o) }))]}
               onChange={(v) => setFilter(f.name, v)} />
           ))}
           {config.tagFilter && <Input label="Tag" placeholder="e.g. git" value={filters.tag ?? ''} onChange={(e) => setFilter('tag', e.target.value)} />}

@@ -13,7 +13,8 @@ const toneFor: Record<string, Tone> = {
   Completed: 'brand', Resolved: 'brand', Closed: 'neutral', Positive: 'brand',
   InProgress: 'soft', Open: 'soft', Suggestion: 'soft', Medium: 'soft',
   NotStarted: 'neutral', Low: 'neutral',
-  Blocked: 'alert', High: 'alert', Critical: 'alert', Concern: 'alert',
+  Blocked: 'alert', High: 'alert', Critical: 'alert', Concern: 'alert', Overdue: 'alert',
+  P1: 'alert', P2: 'brand', P3: 'soft', P4: 'neutral',
 }
 
 /** Status/severity pill. Colour is paired with the text label, never the only signal. */
