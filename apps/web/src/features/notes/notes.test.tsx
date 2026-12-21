@@ -1,5 +1,6 @@
 import type { Note } from '@onboarding-diary/shared';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearAccessToken } from '../../lib/api';
@@ -181,6 +182,37 @@ describe('note editor', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/notes'));
     expect(api.callsTo(`PATCH /notes/${note.id}`)[0]?.body).toEqual({ tags: ['til'] });
     expect(localStorage.getItem(noteDraftKey(RECRUIT.id, note.id))).toBeNull();
+  });
+
+  it('keeps fields edited elsewhere after the note is refetched', async () => {
+    const note = makeNote(5);
+    let current = note;
+    const api = mockApi({
+      ...signedIn(RECRUIT),
+      [`GET /notes/${note.id}`]: () => Response.json({ data: current }),
+      [`PATCH /notes/${note.id}`]: ({ body }) =>
+        Response.json({ data: { ...current, ...(body as object) } }),
+      'GET /notes': () => page([note]),
+    });
+    renderApp(`/notes/${note.id}/edit`);
+    const user = userEvent.setup();
+
+    const title = await screen.findByLabelText('Title');
+    // Another tab changes the content; this tab picks it up on refocus.
+    current = { ...note, content: 'Edited in another tab', updatedAt: '2026-12-02T10:00:00.000Z' };
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    focusManager.setFocused(undefined);
+    await waitFor(() => expect(api.callsTo(`GET /notes/${note.id}`).length).toBeGreaterThan(1));
+
+    await user.clear(title);
+    await user.type(title, 'Renamed');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(api.callsTo(`PATCH /notes/${note.id}`)[0]?.body).toEqual({ title: 'Renamed' }),
+    );
   });
 
   it('requires a title and content', async () => {

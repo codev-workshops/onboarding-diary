@@ -119,10 +119,10 @@ function NoteForm({ note }: { note?: Note }) {
   const mutation = useMutation({
     mutationFn: (body: CreateNoteRequest) => {
       if (!note) return createNote(body);
-      // Only changed fields, so an older tab can't revert edits saved elsewhere.
+      // Only fields changed since the form loaded, so edits saved elsewhere meanwhile survive.
       const changes = Object.fromEntries(
         Object.entries(body).filter(
-          ([field, value]) => !sameValue(value, note[field as keyof Note]),
+          ([field, value]) => !sameValue(value, saved[field as keyof NoteDraftValues]),
         ),
       ) as UpdateNoteRequest;
       return updateNote(note.id, changes);
