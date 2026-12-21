@@ -44,3 +44,9 @@ export type ReportType = z.infer<typeof ReportType>;
 
 export const ReportFormat = z.enum(['json', 'pdf', 'csv']);
 export type ReportFormat = z.infer<typeof ReportFormat>;
+
+export const ROLE_LABELS: Record<Role, string> = {
+  RECRUIT: 'Recruit',
+  MANAGER: 'Manager',
+  ADMIN: 'Admin',
+};
