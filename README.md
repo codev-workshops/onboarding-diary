@@ -2,7 +2,7 @@
 
 A web application for new recruits to document their onboarding journey. Recruits log tasks, issues, feedback and notes; managers follow their assigned recruits read-only and generate reports; admins manage users and see everything.
 
-The full specification is in the requirements document ([PR #240](https://github.com/codev-workshops/onboarding-diary/pull/240)).
+The full specification is in [docs/requirements.md](docs/requirements.md).
 
 ## Stack
 
