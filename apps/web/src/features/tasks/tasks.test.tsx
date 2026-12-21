@@ -35,6 +35,7 @@ describe('task list', () => {
       ...signedIn(RECRUIT),
       'GET /tasks': ({ query }) =>
         page(tasks, 25, Number(new URLSearchParams(query).get('page') ?? 1)),
+      [`GET /tasks/${tasks[1]!.id}`]: () => Response.json({ data: tasks[1] }),
     });
     const router = renderApp('/tasks');
     const user = userEvent.setup();
@@ -53,7 +54,13 @@ describe('task list', () => {
     );
     await waitFor(() => expect(api.calls.at(-1)?.query).toBe('category=TRAINING&status=DONE'));
 
-    await user.click(screen.getByRole('button', { name: /Next/ }));
+    await user.click(table().getByRole('link', { name: 'Edit Task number 2' }));
+    await user.click(await screen.findByRole('link', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(router.state.location.search).toBe('?status=DONE&category=TRAINING'),
+    );
+
+    await user.click(await screen.findByRole('button', { name: /Next/ }));
     await waitFor(() => expect(router.state.location.search).toContain('page=2'));
     expect(await screen.findByText('Showing 21–40 of 25')).toBeInTheDocument();
 

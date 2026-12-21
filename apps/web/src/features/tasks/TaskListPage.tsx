@@ -92,11 +92,20 @@ function FilterFields({
   );
 }
 
-function RowActions({ task, onDelete }: { task: Task; onDelete: () => void }) {
+function RowActions({
+  task,
+  listState,
+  onDelete,
+}: {
+  task: Task;
+  listState: { listSearch: string };
+  onDelete: () => void;
+}) {
   return (
     <div className="flex items-center gap-1">
       <Link
         to={`/tasks/${task.id}/edit`}
+        state={listState}
         aria-label={`Edit ${task.title}`}
         className={buttonClasses('ghost', 'px-3')}
       >
@@ -236,7 +245,11 @@ export function TaskListPage() {
                     <StatusSelect task={task} />
                   </td>
                   <td className="px-2 py-2">
-                    <RowActions task={task} onDelete={() => setDeleting(task)} />
+                    <RowActions
+                      task={task}
+                      listState={detailState}
+                      onDelete={() => setDeleting(task)}
+                    />
                   </td>
                 </tr>
               ))}
@@ -262,7 +275,11 @@ export function TaskListPage() {
               </p>
               <div className="mt-3 flex items-center justify-between gap-2">
                 <StatusSelect task={task} className="flex-1" />
-                <RowActions task={task} onDelete={() => setDeleting(task)} />
+                <RowActions
+                  task={task}
+                  listState={detailState}
+                  onDelete={() => setDeleting(task)}
+                />
               </div>
             </li>
           ))}
