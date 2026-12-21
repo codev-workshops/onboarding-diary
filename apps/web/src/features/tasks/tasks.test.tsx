@@ -2,6 +2,7 @@ import type { Task } from '@onboarding-diary/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { shiftIsoDate } from '@onboarding-diary/shared';
 import { localTodayIso } from '../../lib/dates';
 import { apiError, MANAGER, mockApi, RECRUIT, signedIn } from '../../test/mock-api';
 import { renderApp } from '../../test/render-app';
@@ -209,6 +210,29 @@ describe('task form', () => {
     expect(await screen.findByText('Task saved')).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'));
     expect(api.callsTo(`PATCH /tasks/${task.id}`)[0]?.body).toEqual({ description: null });
+  });
+});
+
+describe('task form with an old date', () => {
+  it('saves other fields when the saved date is before the current window', async () => {
+    const task = makeTask(5, { date: shiftIsoDate(RECRUIT.startDate, { days: -45 }) });
+    const api = mockApi({
+      ...signedIn(RECRUIT),
+      [`GET /tasks/${task.id}`]: () => Response.json({ data: task }),
+      [`PATCH /tasks/${task.id}`]: ({ body }) =>
+        Response.json({ data: { ...task, ...(body as object) } }),
+      'GET /tasks': () => page([task]),
+    });
+    renderApp(`/tasks/${task.id}/edit`);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Title'), ' (late)');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(api.callsTo(`PATCH /tasks/${task.id}`)[0]?.body).toEqual({
+        title: 'Task number 5 (late)',
+      }),
+    );
   });
 });
 

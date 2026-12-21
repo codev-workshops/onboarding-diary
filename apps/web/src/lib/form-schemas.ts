@@ -42,10 +42,16 @@ export const ChangePasswordForm = ChangePasswordRequest.safeExtend({ confirmPass
 );
 export type ChangePasswordFormInput = z.input<typeof ChangePasswordForm>;
 
-/** The shared task body, plus the owner's earliest allowed entry date and friendlier messages. */
-export function taskFormFor(earliestDate: IsoDate) {
+/**
+ * The shared task body, plus the owner's earliest allowed entry date and friendlier messages.
+ * An edited task's saved date stays valid (e.g. after a later start date moved the window).
+ */
+export function taskFormFor(earliestDate: IsoDate, savedDate?: IsoDate) {
   return CreateTaskRequest.extend({
-    date: EntryDate.refine((d) => d >= earliestDate, `Must be on or after ${earliestDate}`),
+    date: EntryDate.refine(
+      (d) => d === savedDate || d >= earliestDate,
+      `Must be on or after ${earliestDate}`,
+    ),
     category: z.string().pipe(z.enum(TaskCategory.options, { error: 'Choose a category' })),
   });
 }

@@ -46,7 +46,7 @@ function TaskForm({ task }: { task?: Task }) {
     control,
     formState: { errors, isDirty, dirtyFields },
   } = useForm({
-    resolver: useMemo(() => zodResolver(taskFormFor(earliest)), [earliest]),
+    resolver: useMemo(() => zodResolver(taskFormFor(earliest, task?.date)), [earliest, task?.date]),
     defaultValues: {
       date: task?.date ?? today,
       title: task?.title ?? '',
