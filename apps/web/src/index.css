@@ -1,0 +1,7 @@
+@import 'tailwindcss';
+
+@layer components {
+  .link {
+    @apply font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-800;
+  }
+}
