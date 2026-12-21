@@ -70,7 +70,11 @@ describe('ChangePasswordRequest', () => {
 
 describe('shiftIsoDate', () => {
   it('handles month and leap-year boundaries', () => {
-    expect(shiftIsoDate('2024-02-29', { years: -1 })).toBe('2023-03-01');
+    expect(shiftIsoDate('2024-02-29', { years: -1 })).toBe('2023-02-28');
+    expect(shiftIsoDate('2026-08-31', { months: 6 })).toBe('2027-02-28');
+    expect(shiftIsoDate('2026-08-31', { months: 6, days: 1 })).toBe('2027-03-01');
+    expect(shiftIsoDate('2027-08-31', { months: 6 })).toBe('2028-02-29');
+    expect(shiftIsoDate('2026-01-31', { months: -2 })).toBe('2025-11-30');
     expect(shiftIsoDate('2026-12-31', { days: 1 })).toBe('2027-01-01');
   });
 });
