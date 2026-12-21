@@ -106,7 +106,7 @@ OR  C.role == ADMIN
 
 **AU3 — Profile.** As a user, I can view and edit my name, department and start date and change my password.
 - Email and role are displayed read-only.
-- Password change requires the current password and revokes all other refresh tokens.
+- Password change requires the current password, revokes all other refresh tokens and immediately invalidates every earlier access token (via `User.tokenVersion`); the current client gets new tokens.
 
 ### 4.2 New Recruit
 
@@ -210,6 +210,7 @@ OR  C.role == ADMIN
 | `startDate` | date | |
 | `managerId` | uuid? | FK → User; only set when `role = RECRUIT` |
 | `isActive` | boolean | default `true` |
+| `tokenVersion` | int | default `0`; incremented on password change, which invalidates every access token issued before it |
 | `createdAt`, `updatedAt` | timestamptz | |
 
 **RefreshToken** — `id`, `userId` (FK, cascade), `tokenHash`, `expiresAt`, `revokedAt?`, `createdAt`.
@@ -273,10 +274,10 @@ Guard legend: **P** public · **A** any authenticated · **R / M / Ad** role · 
 | POST | `/auth/signup` | P | `{ name, email, password, department, startDate }` | `201 { accessToken, user }` + refresh cookie |
 | POST | `/auth/login` | P | `{ email, password }` | `200 { accessToken, user }` + refresh cookie |
 | POST | `/auth/refresh` | cookie | — | `200 { accessToken }` (rotates refresh token) |
-| POST | `/auth/logout` | A | — | `204` |
+| POST | `/auth/logout` | cookie | — | `204` (works with an expired access token) |
 | GET | `/me` | A | — | `200 { data: User }` |
 | PATCH | `/me` | A | `{ name?, department?, startDate? }` | `200 { data: User }` |
-| POST | `/me/password` | A | `{ currentPassword, newPassword }` | `204` |
+| POST | `/me/password` | A | `{ currentPassword, newPassword }` | `200 { accessToken }` + new refresh cookie |
 
 `User` response shape (never includes `passwordHash`):
 
