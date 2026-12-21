@@ -281,12 +281,13 @@ describe('auth API', () => {
       ]);
 
       const ok = await change(DEFAULT_SEED_PASSWORDS.recruit, 'a-brand-new-password').expect(204);
-      await http().post('/api/v1/auth/refresh').set('Cookie', refreshCookie(ok)).expect(200);
+      // The signed-out device refreshing first must not end the session that changed the password.
       expectError(
         await http().post('/api/v1/auth/refresh').set('Cookie', other),
         401,
         'UNAUTHENTICATED',
       );
+      await http().post('/api/v1/auth/refresh').set('Cookie', refreshCookie(ok)).expect(200);
 
       expectError(
         await login('recruit@onboarding.local', DEFAULT_SEED_PASSWORDS.recruit),
