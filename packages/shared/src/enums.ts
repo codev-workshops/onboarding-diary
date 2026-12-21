@@ -50,3 +50,15 @@ export const ROLE_LABELS: Record<Role, string> = {
   MANAGER: 'Manager',
   ADMIN: 'Admin',
 };
+
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  TODO: 'To do',
+  IN_PROGRESS: 'In progress',
+  DONE: 'Done',
+};
+
+export const PRIORITY_LABELS: Record<Priority, string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+};

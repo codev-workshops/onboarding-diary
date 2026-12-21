@@ -5,6 +5,8 @@ import { vi } from 'vitest';
 export interface ApiCall {
   method: string;
   path: string;
+  /** Query string without the leading `?`. */
+  query: string;
   auth: string | null;
   body: unknown;
 }
@@ -17,10 +19,12 @@ export function mockApi(handlers: Record<string, Handler>) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string, init: RequestInit = {}) => {
-      const path = new URL(input, 'http://localhost').pathname.replace(/^\/api\/v1/, '');
+      const url = new URL(input, 'http://localhost');
+      const path = url.pathname.replace(/^\/api\/v1/, '');
       const call: ApiCall = {
         method: init.method ?? 'GET',
         path,
+        query: url.searchParams.toString(),
         auth: new Headers(init.headers).get('Authorization'),
         body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
       };
