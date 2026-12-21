@@ -11,6 +11,7 @@ import { TaskLoadState } from './TaskLoadState';
 import { useEntryScope } from '../entries/entry-scope';
 import { formatDate, useListPath } from './task-format';
 import { DeleteTaskDialog, PriorityBadge, StatusBadge } from './task-ui';
+import { DocumentTitle } from '../../components/DocumentTitle';
 
 export function TaskDetailPage() {
   const { id = '' } = useParams();
@@ -36,6 +37,7 @@ export function TaskDetailPage() {
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
+            <DocumentTitle title={task.title} />
             <h1 className="text-xl font-semibold break-words text-slate-900">{task.title}</h1>
             <p className="mt-1 text-sm text-slate-600">
               {formatDate(task.date)} · {TASK_CATEGORY_LABELS[task.category]}

@@ -1,5 +1,6 @@
 import { BookOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { DocumentTitle } from '../components/DocumentTitle';
 
 /** Centered card used by the login and sign-up pages. */
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
@@ -11,6 +12,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
           Onboarding Diary
         </p>
         <section className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
+          <DocumentTitle title={title} />
           <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
           <div className="mt-6">{children}</div>
         </section>

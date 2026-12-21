@@ -1,6 +1,6 @@
 import { ROLE_LABELS } from '@onboarding-diary/shared';
 import { BookOpen, Ellipsis, LogOut, Menu, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth, useCurrentUser } from '../auth/auth-context';
@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button';
 import { cn } from '../lib/cn';
 import { confirmDiscardUnsavedChanges } from '../lib/use-unsaved-changes';
 import { type NavItem, navItemsFor, tabItemsFor } from './nav';
+
+const MAIN_ID = 'main-content';
 
 function Brand() {
   return (
@@ -154,8 +156,20 @@ export function AppLayout() {
   const items = navItemsFor(user.role);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
+  const skipToMain = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    document.getElementById(MAIN_ID)?.focus();
+  };
+
   return (
     <div className="min-h-dvh bg-slate-50 lg:flex">
+      <a
+        href={`#${MAIN_ID}`}
+        onClick={skipToMain}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-indigo-700 focus:shadow-lg focus:outline-2 focus:outline-indigo-600"
+      >
+        Skip to main content
+      </a>
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:gap-6 lg:border-r lg:border-slate-200 lg:bg-white lg:p-4">
         <div className="px-3 pt-2">
           <Brand />
@@ -183,7 +197,11 @@ export function AppLayout() {
             <Brand />
           </span>
         </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 sm:p-6 lg:p-8">
+        <main
+          id={MAIN_ID}
+          tabIndex={-1}
+          className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 focus:outline-none sm:p-6 lg:p-8"
+        >
           <Outlet />
         </main>
       </div>

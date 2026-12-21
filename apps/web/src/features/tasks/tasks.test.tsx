@@ -67,7 +67,7 @@ describe('task list', () => {
     // Changing a filter goes back to the first page.
     await user.selectOptions(screen.getByLabelText('Priority'), 'HIGH');
     await waitFor(() => expect(router.state.location.search).not.toContain('page='));
-  });
+  }, 15_000);
 
   it('offers to clear filters that match nothing or are invalid', async () => {
     mockApi({

@@ -18,6 +18,9 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': apiTarget },
   },
+  preview: {
+    proxy: { '/api': apiTarget },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
