@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { HealthResponse } from '@onboarding-diary/shared';
 import request from 'supertest';
@@ -7,11 +7,11 @@ import { AppModule } from '../src/app.module.js';
 import { setupApp } from '../src/setup-app.js';
 
 describe('GET /api/v1/health', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
     setupApp(app);
     await app.init();
   });

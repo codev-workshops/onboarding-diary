@@ -1,10 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { HealthResponse } from '@onboarding-diary/shared';
+import { Public } from '../auth/auth-user.js';
 
 export const SERVICE_NAME = 'onboarding-diary-api';
 
 @ApiTags('health')
+@Public()
 @Controller('health')
 export class HealthController {
   @Get()
