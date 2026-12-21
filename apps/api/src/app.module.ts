@@ -9,6 +9,7 @@ import { PrismaModule } from './database/prisma.module.js';
 import { HealthModule } from './health/health.module.js';
 import { IssuesModule } from './issues/issues.module.js';
 import { NotesModule } from './notes/notes.module.js';
+import { UsersModule } from './users/users.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 
 @Module({
@@ -25,6 +26,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     IssuesModule,
     FeedbackModule,
     NotesModule,
+    UsersModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })

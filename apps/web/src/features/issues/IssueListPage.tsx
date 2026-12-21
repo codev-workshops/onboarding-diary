@@ -25,6 +25,7 @@ import { issueKeys, listIssues } from '../../lib/issues-api';
 import { PageHeader } from '../../pages/PageHeader';
 import { errorMessage, formatDate } from '../tasks/task-format';
 import { ISSUE_STATUS_OPTIONS, SEVERITY_OPTIONS } from './issue-format';
+import { useEntryScope } from '../entries/entry-scope';
 import { DeleteIssueDialog, IssueStatusBadge, ResolveIssueDialog, SeverityBadge } from './issue-ui';
 
 const FILTER_KEYS = ['from', 'to', 'status', 'severity'] as const;
@@ -139,7 +140,8 @@ export function IssueListPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [resolving, setResolving] = useState<Issue | null>(null);
   const [deleting, setDeleting] = useState<Issue | null>(null);
-  const query = apiQuery(params);
+  const scope = useEntryScope();
+  const query = scope.withOwner(apiQuery(params));
   const { data, isPending, isError, error, isFetching, isPlaceholderData } = useQuery({
     queryKey: issueKeys.list(query),
     queryFn: () => listIssues(query),
@@ -213,7 +215,11 @@ export function IssueListPage() {
     content = (
       <Card>
         <p className="text-sm text-slate-600">
-          {activeFilters ? 'No issues match these filters.' : 'No issues logged. Nice!'}
+          {activeFilters
+            ? 'No issues match these filters.'
+            : scope.readOnly
+              ? 'No issues logged.'
+              : 'No issues logged. Nice!'}
         </p>
         {activeFilters > 0 && (
           <Button variant="secondary" className="mt-4" onClick={clearFilters}>
@@ -243,9 +249,11 @@ export function IssueListPage() {
                 <th scope="col" className="px-4 py-3 font-medium">
                   Status
                 </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  <span className="sr-only">Actions</span>
-                </th>
+                {!scope.readOnly && (
+                  <th scope="col" className="px-4 py-3 font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -256,7 +264,7 @@ export function IssueListPage() {
                   </td>
                   <td className="px-4 py-2">
                     <Link
-                      to={`/issues/${issue.id}`}
+                      to={scope.path(`/issues/${issue.id}`)}
                       state={listState}
                       className="font-medium text-slate-900 hover:underline"
                     >
@@ -269,9 +277,11 @@ export function IssueListPage() {
                   <td className="px-4 py-2">
                     <IssueStatusBadge status={issue.status} />
                   </td>
-                  <td className="px-2 py-2">
-                    <div className="flex justify-end">{actions(issue)}</div>
-                  </td>
+                  {!scope.readOnly && (
+                    <td className="px-2 py-2">
+                      <div className="flex justify-end">{actions(issue)}</div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -283,7 +293,7 @@ export function IssueListPage() {
             <li key={issue.id} className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
               <div className="flex items-start justify-between gap-2">
                 <Link
-                  to={`/issues/${issue.id}`}
+                  to={scope.path(`/issues/${issue.id}`)}
                   state={listState}
                   className="font-medium text-slate-900 hover:underline"
                 >
@@ -294,7 +304,7 @@ export function IssueListPage() {
               <p className="mt-1 flex items-center gap-2 text-sm text-slate-600">
                 {formatDate(issue.date)} <IssueStatusBadge status={issue.status} />
               </p>
-              <div className="mt-2 flex justify-end">{actions(issue)}</div>
+              {!scope.readOnly && <div className="mt-2 flex justify-end">{actions(issue)}</div>}
             </li>
           ))}
         </ul>
@@ -333,16 +343,21 @@ export function IssueListPage() {
 
   return (
     <>
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader title="Issues" description="Blockers and problems you ran into." />
-        <div className="hidden sm:block">
-          <Link to="/issues/new" state={listState} className={buttonClasses('primary', 'shrink-0')}>
-            <Plus aria-hidden="true" className="size-4" />
-            Log issue
-          </Link>
+      {!scope.readOnly && (
+        <div className="flex items-start justify-between gap-4">
+          <PageHeader title="Issues" description="Blockers and problems you ran into." />
+          <div className="hidden sm:block">
+            <Link
+              to="/issues/new"
+              state={listState}
+              className={buttonClasses('primary', 'shrink-0')}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Log issue
+            </Link>
+          </div>
         </div>
-      </div>
-
+      )}
       <section aria-label="Filters" className="mb-4">
         <div className="hidden flex-col gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:flex">
           <FilterFields params={params} onChange={setFilter} />
@@ -362,14 +377,16 @@ export function IssueListPage() {
 
       {content}
 
-      <Link
-        to="/issues/new"
-        state={listState}
-        aria-label="Log issue"
-        className="fixed right-4 bottom-20 z-20 flex size-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
-      >
-        <Plus aria-hidden="true" className="size-6" />
-      </Link>
+      {!scope.readOnly && (
+        <Link
+          to="/issues/new"
+          state={listState}
+          aria-label="Log issue"
+          className="fixed right-4 bottom-20 z-20 flex size-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
+        >
+          <Plus aria-hidden="true" className="size-6" />
+        </Link>
+      )}
 
       {filtersOpen && (
         <Dialog title="Filter issues" variant="sheet" onClose={() => setFiltersOpen(false)}>

@@ -8,6 +8,7 @@ import { buttonClasses } from '../../components/ui/button-classes';
 import { Card } from '../../components/ui/Card';
 import { getTask, taskKeys } from '../../lib/tasks-api';
 import { TaskLoadState } from './TaskLoadState';
+import { useEntryScope } from '../entries/entry-scope';
 import { formatDate, useListPath } from './task-format';
 import { DeleteTaskDialog, PriorityBadge, StatusBadge } from './task-ui';
 
@@ -15,9 +16,14 @@ export function TaskDetailPage() {
   const { id = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const scope = useEntryScope();
   const listPath = useListPath();
   const [deleting, setDeleting] = useState(false);
-  const query = useQuery({ queryKey: taskKeys.detail(id), queryFn: () => getTask(id) });
+  const query = useQuery({
+    queryKey: taskKeys.detail(id),
+    queryFn: () => getTask(id),
+    select: scope.ensureOwner,
+  });
   if (!query.isSuccess) return <TaskLoadState query={query} />;
   const task = query.data;
 
@@ -39,20 +45,22 @@ export function TaskDetailPage() {
               <PriorityBadge priority={task.priority} />
             </div>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <Link
-              to={`/tasks/${task.id}/edit`}
-              state={location.state}
-              className={buttonClasses('secondary')}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-              Edit
-            </Link>
-            <Button variant="secondary" onClick={() => setDeleting(true)}>
-              <Trash2 aria-hidden="true" className="size-4 text-red-600" />
-              Delete
-            </Button>
-          </div>
+          {!scope.readOnly && (
+            <div className="flex shrink-0 gap-2">
+              <Link
+                to={`/tasks/${task.id}/edit`}
+                state={location.state}
+                className={buttonClasses('secondary')}
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                Edit
+              </Link>
+              <Button variant="secondary" onClick={() => setDeleting(true)}>
+                <Trash2 aria-hidden="true" className="size-4 text-red-600" />
+                Delete
+              </Button>
+            </div>
+          )}
         </div>
         <div className="mt-6 border-t border-slate-100 pt-4">
           <h2 className="text-sm font-medium text-slate-800">Description</h2>

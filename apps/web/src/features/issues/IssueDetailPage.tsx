@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { buttonClasses } from '../../components/ui/button-classes';
 import { Card } from '../../components/ui/Card';
 import { getIssue, issueKeys } from '../../lib/issues-api';
+import { useEntryScope } from '../entries/entry-scope';
 import { formatDate } from '../tasks/task-format';
 import { IssueLoadState } from './IssueLoadState';
 import { useIssueListPath } from './issue-format';
@@ -15,9 +16,14 @@ export function IssueDetailPage() {
   const { id = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const scope = useEntryScope();
   const listPath = useIssueListPath();
   const [dialog, setDialog] = useState<'resolve' | 'delete' | null>(null);
-  const query = useQuery({ queryKey: issueKeys.detail(id), queryFn: () => getIssue(id) });
+  const query = useQuery({
+    queryKey: issueKeys.detail(id),
+    queryFn: () => getIssue(id),
+    select: scope.ensureOwner,
+  });
   if (!query.isSuccess) return <IssueLoadState query={query} />;
   const issue = query.data;
 
@@ -37,26 +43,28 @@ export function IssueDetailPage() {
               <SeverityBadge severity={issue.severity} />
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {issue.status !== 'RESOLVED' && (
-              <Button variant="secondary" onClick={() => setDialog('resolve')}>
-                <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />
-                Resolve
+          {!scope.readOnly && (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {issue.status !== 'RESOLVED' && (
+                <Button variant="secondary" onClick={() => setDialog('resolve')}>
+                  <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-600" />
+                  Resolve
+                </Button>
+              )}
+              <Link
+                to={`/issues/${issue.id}/edit`}
+                state={location.state}
+                className={buttonClasses('secondary')}
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                Edit
+              </Link>
+              <Button variant="secondary" onClick={() => setDialog('delete')}>
+                <Trash2 aria-hidden="true" className="size-4 text-red-600" />
+                Delete
               </Button>
-            )}
-            <Link
-              to={`/issues/${issue.id}/edit`}
-              state={location.state}
-              className={buttonClasses('secondary')}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-              Edit
-            </Link>
-            <Button variant="secondary" onClick={() => setDialog('delete')}>
-              <Trash2 aria-hidden="true" className="size-4 text-red-600" />
-              Delete
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
         <div className="mt-6 border-t border-slate-100 pt-4">
           <h2 className="text-sm font-medium text-slate-800">Description</h2>

@@ -11,6 +11,7 @@ import {
 import type { AuthUser } from '../auth/auth-user.js';
 import { ownerScopeWhere } from '../auth/scope.js';
 import { notFound } from '../common/api-exception.js';
+import { escapeLike } from '../common/escape-like.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { EntryScopeService } from '../entries/entry-scope.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -35,11 +36,6 @@ const ORDER_BY: Record<NoteSort, Prisma.AdditionalNoteOrderByWithRelationInput[]
   'date:asc': [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   'createdAt:desc': [{ createdAt: 'desc' }, { id: 'asc' }],
 };
-
-/** Prisma's `contains` passes `%` and `_` through to ILIKE; escape them so `q` is plain text. */
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, '\\$&');
-}
 
 function toNote(row: NoteRow): Note {
   return {

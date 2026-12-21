@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
+import { useEntryScope } from './entry-scope';
 
 interface ListPage {
   page: number;
@@ -24,7 +25,7 @@ export function useEntryList<T extends ListPage>({
 }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const query = apiQuery(params, [...filterKeys, 'sort', 'page']);
+  const query = useEntryScope().withOwner(apiQuery(params, [...filterKeys, 'sort', 'page']));
   const result = useQuery({
     queryKey: queryKey(query),
     queryFn: () => fetch(query),

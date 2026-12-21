@@ -34,13 +34,18 @@ const PositiveInt = (fallback: number, max?: number) =>
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 
+/** `page` and `pageSize`, shared by every paginated list (spec §8.4). */
+export const PAGE_QUERY = {
+  page: PositiveInt(1),
+  pageSize: PositiveInt(DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+};
+
 /** Query parameters every entry list accepts (spec §6.4, §8.4). */
 export const ListQueryBase = z.strictObject({
   ownerId: Uuid.optional(),
   from: IsoDate.optional(),
   to: IsoDate.optional(),
-  page: PositiveInt(1),
-  pageSize: PositiveInt(DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+  ...PAGE_QUERY,
 });
 
 /** `?status=OPEN,IN_PROGRESS` → `['OPEN', 'IN_PROGRESS']`; each value must be in `values`. */

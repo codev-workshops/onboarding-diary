@@ -21,7 +21,8 @@ import {
   PRIORITY_OPTIONS,
   STATUS_OPTIONS,
 } from './task-format';
-import { DeleteTaskDialog, PriorityBadge, StatusSelect } from './task-ui';
+import { useEntryScope } from '../entries/entry-scope';
+import { DeleteTaskDialog, PriorityBadge, StatusBadge, StatusSelect } from './task-ui';
 
 const FILTER_KEYS = ['from', 'to', 'category', 'status', 'priority'] as const;
 const QUERY_KEYS = [...FILTER_KEYS, 'sort', 'page'] as const;
@@ -128,7 +129,8 @@ export function TaskListPage() {
   const location = useLocation();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
-  const query = apiQuery(params);
+  const scope = useEntryScope();
+  const query = scope.withOwner(apiQuery(params));
   const { data, isPending, isError, error, isFetching, isPlaceholderData } = useQuery({
     queryKey: taskKeys.list(query),
     queryFn: () => listTasks(query),
@@ -194,16 +196,22 @@ export function TaskListPage() {
     content = (
       <Card>
         <p className="text-sm text-slate-600">
-          {activeFilters ? 'No tasks match these filters.' : 'No tasks yet. Log your first one!'}
+          {activeFilters
+            ? 'No tasks match these filters.'
+            : scope.readOnly
+              ? 'No tasks yet.'
+              : 'No tasks yet. Log your first one!'}
         </p>
         {activeFilters > 0 ? (
           <Button variant="secondary" className="mt-4" onClick={clearFilters}>
             Clear filters
           </Button>
         ) : (
-          <Link to="/tasks/new" state={detailState} className={buttonClasses('primary', 'mt-4')}>
-            New task
-          </Link>
+          !scope.readOnly && (
+            <Link to="/tasks/new" state={detailState} className={buttonClasses('primary', 'mt-4')}>
+              New task
+            </Link>
+          )
         )}
       </Card>
     );
@@ -231,9 +239,11 @@ export function TaskListPage() {
                 <th scope="col" className="px-4 py-3 font-medium">
                   Status
                 </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  <span className="sr-only">Actions</span>
-                </th>
+                {!scope.readOnly && (
+                  <th scope="col" className="px-4 py-3 font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -244,7 +254,7 @@ export function TaskListPage() {
                   </td>
                   <td className="px-4 py-2">
                     <Link
-                      to={`/tasks/${task.id}`}
+                      to={scope.path(`/tasks/${task.id}`)}
                       state={detailState}
                       className="font-medium text-slate-900 hover:underline"
                     >
@@ -258,15 +268,21 @@ export function TaskListPage() {
                     <PriorityBadge priority={task.priority} />
                   </td>
                   <td className="px-4 py-2">
-                    <StatusSelect task={task} />
+                    {scope.readOnly ? (
+                      <StatusBadge status={task.status} />
+                    ) : (
+                      <StatusSelect task={task} />
+                    )}
                   </td>
-                  <td className="px-2 py-2">
-                    <RowActions
-                      task={task}
-                      listState={detailState}
-                      onDelete={() => setDeleting(task)}
-                    />
-                  </td>
+                  {!scope.readOnly && (
+                    <td className="px-2 py-2">
+                      <RowActions
+                        task={task}
+                        listState={detailState}
+                        onDelete={() => setDeleting(task)}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -278,7 +294,7 @@ export function TaskListPage() {
             <li key={task.id} className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
               <div className="flex items-start justify-between gap-2">
                 <Link
-                  to={`/tasks/${task.id}`}
+                  to={scope.path(`/tasks/${task.id}`)}
                   state={detailState}
                   className="font-medium text-slate-900 hover:underline"
                 >
@@ -290,12 +306,18 @@ export function TaskListPage() {
                 {formatDate(task.date)} · {TASK_CATEGORY_LABELS[task.category]}
               </p>
               <div className="mt-3 flex items-center justify-between gap-2">
-                <StatusSelect task={task} className="flex-1" />
-                <RowActions
-                  task={task}
-                  listState={detailState}
-                  onDelete={() => setDeleting(task)}
-                />
+                {scope.readOnly ? (
+                  <StatusBadge status={task.status} />
+                ) : (
+                  <StatusSelect task={task} className="flex-1" />
+                )}
+                {!scope.readOnly && (
+                  <RowActions
+                    task={task}
+                    listState={detailState}
+                    onDelete={() => setDeleting(task)}
+                  />
+                )}
               </div>
             </li>
           ))}
@@ -335,20 +357,21 @@ export function TaskListPage() {
 
   return (
     <>
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader title="Tasks" description="What you worked on during onboarding." />
-        <div className="hidden sm:block">
-          <Link
-            to="/tasks/new"
-            state={detailState}
-            className={buttonClasses('primary', 'shrink-0')}
-          >
-            <Plus aria-hidden="true" className="size-4" />
-            New task
-          </Link>
+      {!scope.readOnly && (
+        <div className="flex items-start justify-between gap-4">
+          <PageHeader title="Tasks" description="What you worked on during onboarding." />
+          <div className="hidden sm:block">
+            <Link
+              to="/tasks/new"
+              state={detailState}
+              className={buttonClasses('primary', 'shrink-0')}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              New task
+            </Link>
+          </div>
         </div>
-      </div>
-
+      )}
       <section aria-label="Filters" className="mb-4">
         <div className="hidden gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:grid sm:grid-cols-3 lg:grid-cols-6">
           <FilterFields params={params} onChange={setFilter} />
@@ -368,14 +391,16 @@ export function TaskListPage() {
 
       {content}
 
-      <Link
-        to="/tasks/new"
-        state={detailState}
-        aria-label="New task"
-        className="fixed right-4 bottom-20 z-20 flex size-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
-      >
-        <Plus aria-hidden="true" className="size-6" />
-      </Link>
+      {!scope.readOnly && (
+        <Link
+          to="/tasks/new"
+          state={detailState}
+          aria-label="New task"
+          className="fixed right-4 bottom-20 z-20 flex size-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
+        >
+          <Plus aria-hidden="true" className="size-6" />
+        </Link>
+      )}
 
       {filtersOpen && (
         <Dialog title="Filter tasks" variant="sheet" onClose={() => setFiltersOpen(false)}>

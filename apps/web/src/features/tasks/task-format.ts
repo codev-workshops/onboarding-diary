@@ -3,9 +3,10 @@ import {
   TASK_CATEGORY_LABELS,
   TASK_STATUS_LABELS,
 } from '@onboarding-diary/shared';
-import { useLocation } from 'react-router-dom';
 import { optionsFrom } from '../../components/ui/options';
 import { ApiError } from '../../lib/api';
+import { useEntryListPath } from '../entries/entry-list';
+import { useEntryScope } from '../entries/entry-scope';
 
 export const CATEGORY_OPTIONS = optionsFrom(TASK_CATEGORY_LABELS);
 export const STATUS_OPTIONS = optionsFrom(TASK_STATUS_LABELS);
@@ -25,6 +26,5 @@ export function formatDate(iso: string): string {
 
 /** The task list with the filters it had when the user left it, if they came from it. */
 export function useListPath(): string {
-  const state = useLocation().state as { listSearch?: string } | null;
-  return `/tasks${state?.listSearch ?? ''}`;
+  return useEntryListPath(useEntryScope().path('/tasks'));
 }
