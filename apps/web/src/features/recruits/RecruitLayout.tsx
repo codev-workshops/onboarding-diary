@@ -13,6 +13,7 @@ import { type EntryScope, EntryScopeContext } from '../entries/entry-scope';
 import { errorMessage, formatDate } from '../tasks/task-format';
 import { formatDaysSinceStart, formatLastActivity } from './recruit-format';
 import { InactiveBadge, TaskProgress } from './recruit-ui';
+import { DocumentTitle } from '../../components/DocumentTitle';
 
 const TABS = [
   ['tasks', 'Tasks'],
@@ -67,6 +68,7 @@ export function RecruitLayout() {
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
+            <DocumentTitle title={recruit.name} />
             <h1 className="text-2xl font-semibold break-words text-slate-900">{recruit.name}</h1>
             <InactiveBadge isActive={recruit.isActive} />
           </div>

@@ -11,6 +11,7 @@ import { useEntryListPath } from '../entries/entry-list';
 import { useEntryScope } from '../entries/entry-scope';
 import { formatDate } from '../tasks/task-format';
 import { DeleteFeedbackDialog, FeedbackTypeBadge } from './feedback-ui';
+import { DocumentTitle } from '../../components/DocumentTitle';
 
 export function FeedbackDetailPage() {
   const { id = '' } = useParams();
@@ -45,6 +46,7 @@ export function FeedbackDetailPage() {
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
+            <DocumentTitle title={feedback.subject} />
             <h1 className="text-xl font-semibold break-words text-slate-900">{feedback.subject}</h1>
             <p className="mt-1 text-sm text-slate-600">{formatDate(feedback.date)}</p>
             <div className="mt-3 flex gap-2">

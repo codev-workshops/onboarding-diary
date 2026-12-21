@@ -12,6 +12,7 @@ import { useEntryScope } from '../entries/entry-scope';
 import { formatDate } from '../tasks/task-format';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { DeleteNoteDialog, TagChips } from './notes-ui';
+import { DocumentTitle } from '../../components/DocumentTitle';
 
 export function NoteDetailPage() {
   const { id = '' } = useParams();
@@ -46,6 +47,7 @@ export function NoteDetailPage() {
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
+            <DocumentTitle title={note.title} />
             <h1 className="text-xl font-semibold break-words text-slate-900">{note.title}</h1>
             <p className="mt-1 text-sm text-slate-600">{formatDate(note.date)}</p>
             <TagChips tags={note.tags} className="mt-3" />

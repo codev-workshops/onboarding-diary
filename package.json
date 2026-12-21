@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @onboarding-diary/shared build && pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @onboarding-diary/e2e e2e",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

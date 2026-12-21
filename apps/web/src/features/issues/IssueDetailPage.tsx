@@ -11,6 +11,7 @@ import { formatDate } from '../tasks/task-format';
 import { IssueLoadState } from './IssueLoadState';
 import { useIssueListPath } from './issue-format';
 import { DeleteIssueDialog, IssueStatusBadge, ResolveIssueDialog, SeverityBadge } from './issue-ui';
+import { DocumentTitle } from '../../components/DocumentTitle';
 
 export function IssueDetailPage() {
   const { id = '' } = useParams();
@@ -36,6 +37,7 @@ export function IssueDetailPage() {
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
+            <DocumentTitle title={issue.title} />
             <h1 className="text-xl font-semibold break-words text-slate-900">{issue.title}</h1>
             <p className="mt-1 text-sm text-slate-600">{formatDate(issue.date)}</p>
             <div className="mt-3 flex gap-2">
