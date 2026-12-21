@@ -158,6 +158,9 @@ describe('admin user edit', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'));
     expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+    // The demoted user is published as the edit page unmounts, a render after the redirect.
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument(),
+    );
   });
 });
