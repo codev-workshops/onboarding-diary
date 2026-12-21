@@ -288,9 +288,11 @@ describe('auth API', () => {
     it('returns the error envelope for malformed JSON and unknown routes', async () => {
       const malformed = await http()
         .post('/api/v1/auth/login')
+        .set('Origin', 'http://localhost:5173')
         .set('Content-Type', 'application/json')
         .send('{"email":');
       expectError(malformed, 400, 'VALIDATION_ERROR');
+      expect(malformed.headers['access-control-allow-origin']).toBe('http://localhost:5173');
       expectError(await http().get('/api/v1/nope'), 404, 'NOT_FOUND');
     });
 
