@@ -76,9 +76,18 @@ function DetailsForm({ user }: { user: PublicUser }) {
     defaultValues: formValues(user),
   });
   useUnsavedChangesPrompt(isDirty && !leaveTo);
+  // A self-demoted admin's new role is published only once this admin-only page has
+  // unmounted; otherwise `RequireRole` would send them to Access denied first.
+  const [demotedSelf, setDemotedSelf] = useState<PublicUser | null>(null);
   useEffect(() => {
     if (leaveTo) navigate(leaveTo, { replace: true });
   }, [leaveTo, navigate]);
+  useEffect(
+    () => () => {
+      if (demotedSelf) setUser(demotedSelf);
+    },
+    [demotedSelf, setUser],
+  );
   const role = useWatch({ control, name: 'role' });
   const isRecruit = role === 'RECRUIT';
 
@@ -104,8 +113,12 @@ function DetailsForm({ user }: { user: PublicUser }) {
       reset(formValues(updated));
       toast.success(`Saved ${updated.name}`);
       if (updated.id === currentUser.id) {
-        setUser(updated);
-        if (updated.role !== 'ADMIN') setLeaveTo('/dashboard');
+        if (updated.role === 'ADMIN') {
+          setUser(updated);
+        } else {
+          setDemotedSelf(updated);
+          setLeaveTo('/dashboard');
+        }
       }
     } catch (error) {
       setFormError(
@@ -254,11 +267,9 @@ export function UserEditPage() {
             </span>
           }
         />
-        {user.role === 'RECRUIT' && (
-          <Link to={`/recruits/${user.id}/tasks`} className={buttonClasses('secondary')}>
-            View entries
-          </Link>
-        )}
+        <Link to={`/recruits/${user.id}/tasks`} className={buttonClasses('secondary')}>
+          View entries
+        </Link>
       </div>
       <div className="flex flex-col gap-6">
         <DetailsForm key={user.id} user={user} />

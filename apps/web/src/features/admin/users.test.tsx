@@ -144,4 +144,20 @@ describe('admin user edit', () => {
     expect(await screen.findByText('You can’t deactivate your own account.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
   });
+
+  it('sends a self-demoted admin to the dashboard', async () => {
+    mockApi({
+      ...signedIn(ADMIN),
+      'GET /users': usersHandler,
+      [`GET /users/${ADMIN.id}`]: () => Response.json({ data: ADMIN }),
+      [`PATCH /users/${ADMIN.id}`]: () => Response.json({ data: { ...ADMIN, role: 'MANAGER' } }),
+    });
+    const router = renderApp(`/admin/users/${ADMIN.id}`);
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Role'), 'MANAGER');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'));
+    expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+  });
 });
