@@ -11,12 +11,22 @@ export const DEFAULT_SEED_PASSWORDS: SeedPasswords = {
   recruit: 'Demo-Recruit-Pass-2026',
 };
 
+const PASSWORD_LENGTH = { min: 12, max: 128 };
+
 export function seedPasswordsFromEnv(env: NodeJS.ProcessEnv = process.env): SeedPasswords {
-  return {
+  const passwords: SeedPasswords = {
     admin: env.SEED_ADMIN_PASSWORD || DEFAULT_SEED_PASSWORDS.admin,
     manager: env.SEED_MANAGER_PASSWORD || DEFAULT_SEED_PASSWORDS.manager,
     recruit: env.SEED_RECRUIT_PASSWORD || DEFAULT_SEED_PASSWORDS.recruit,
   };
+  for (const [key, password] of Object.entries(passwords)) {
+    if (password.length < PASSWORD_LENGTH.min || password.length > PASSWORD_LENGTH.max) {
+      throw new Error(
+        `SEED_${key.toUpperCase()}_PASSWORD must be ${PASSWORD_LENGTH.min}-${PASSWORD_LENGTH.max} characters.`,
+      );
+    }
+  }
+  return passwords;
 }
 
 export interface SeedResult {
