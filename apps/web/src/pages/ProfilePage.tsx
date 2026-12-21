@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PASSWORD_MIN_LENGTH, ROLE_LABELS, shiftIsoDate } from '@onboarding-diary/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useAuth, useCurrentUser } from '../auth/auth-context';
@@ -11,7 +11,7 @@ import { TextField } from '../components/ui/TextField';
 import { changePassword, updateMe } from '../lib/api';
 import { localTodayIso } from '../lib/dates';
 import { applyServerErrors } from '../lib/form-errors';
-import { ChangePasswordForm, ProfileForm } from '../lib/form-schemas';
+import { ChangePasswordForm, profileFormFor } from '../lib/form-schemas';
 import { useUnsavedChangesPrompt } from '../lib/use-unsaved-changes';
 import { PageHeader } from './PageHeader';
 
@@ -34,9 +34,9 @@ function DetailsForm({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => voi
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting, isDirty },
+    formState: { errors, isSubmitting, isDirty, dirtyFields },
   } = useForm({
-    resolver: zodResolver(ProfileForm),
+    resolver: useMemo(() => zodResolver(profileFormFor(user.startDate)), [user.startDate]),
     defaultValues: { name: user.name, department: user.department, startDate: user.startDate },
   });
   useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
@@ -44,7 +44,11 @@ function DetailsForm({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => voi
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      const updated = await updateMe(values);
+      // Only changed fields are sent, so a stale tab can't revert edits saved elsewhere.
+      const changes = Object.fromEntries(
+        Object.entries(values).filter(([field]) => dirtyFields[field as keyof typeof values]),
+      );
+      const updated = await updateMe(changes);
       setUser(updated);
       reset({ name: updated.name, department: updated.department, startDate: updated.startDate });
       toast.success('Profile saved');

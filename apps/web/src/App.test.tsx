@@ -192,11 +192,7 @@ describe('profile and token refresh', () => {
       `Bearer ${tokenFor(RECRUIT, 1)}`,
       `Bearer ${tokenFor(RECRUIT, 2)}`,
     ]);
-    expect(api.callsTo('PATCH /me')[1]?.body).toEqual({
-      name: 'Nimal Fernando',
-      department: RECRUIT.department,
-      startDate: RECRUIT.startDate,
-    });
+    expect(api.callsTo('PATCH /me')[1]?.body).toEqual({ name: 'Nimal Fernando' });
   });
 
   it('sends the user to login when the session can no longer be refreshed', async () => {
@@ -255,6 +251,32 @@ describe('profile and token refresh', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(api.callsTo('PATCH /me')).toHaveLength(1));
     expect(api.callsTo('PATCH /me')[0]?.auth).toBe('Bearer access-after-change');
+  });
+
+  it('saves other fields when the saved start date is now outside the allowed window', async () => {
+    const veteran = { ...RECRUIT, startDate: '2020-01-06' };
+    const api = mockApi({
+      ...signedIn(veteran),
+      'PATCH /me': ({ body }) => Response.json({ data: { ...veteran, ...(body as object) } }),
+    });
+    renderApp('/profile');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Department'), ' Ops');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(api.callsTo('PATCH /me')[0]?.body).toEqual({ department: 'Engineering Ops' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled(),
+    );
+
+    await user.clear(screen.getByLabelText('Start date'));
+    await user.type(screen.getByLabelText('Start date'), '2019-01-07');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('Must be within the last year or the next 6 months'),
+    ).toBeInTheDocument();
   });
 
   it('shows a wrong current password on its field', async () => {
