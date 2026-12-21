@@ -7,6 +7,7 @@ import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { HealthModule } from './health/health.module.js';
+import { IssuesModule } from './issues/issues.module.js';
 import { NotesModule } from './notes/notes.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 
@@ -21,6 +22,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     AuthModule,
     HealthModule,
     TasksModule,
+    IssuesModule,
     FeedbackModule,
     NotesModule,
   ],

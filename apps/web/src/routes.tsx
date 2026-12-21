@@ -4,6 +4,9 @@ import { PublicOnly, RequireAuth, RequireRole } from './auth/guards';
 import { FeedbackDetailPage } from './features/feedback/FeedbackDetailPage';
 import { FeedbackFormPage } from './features/feedback/FeedbackFormPage';
 import { FeedbackListPage } from './features/feedback/FeedbackListPage';
+import { IssueDetailPage } from './features/issues/IssueDetailPage';
+import { IssueFormPage } from './features/issues/IssueFormPage';
+import { IssueListPage } from './features/issues/IssueListPage';
 import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { NoteFormPage } from './features/notes/NoteFormPage';
 import { NoteListPage } from './features/notes/NoteListPage';
@@ -56,6 +59,10 @@ export const routes: RouteObject[] = [
               { path: '/tasks/new', element: <TaskFormPage /> },
               { path: '/tasks/:id', element: <TaskDetailPage /> },
               { path: '/tasks/:id/edit', element: <TaskFormPage /> },
+              { path: '/issues', element: <IssueListPage /> },
+              { path: '/issues/new', element: <IssueFormPage /> },
+              { path: '/issues/:id', element: <IssueDetailPage /> },
+              { path: '/issues/:id/edit', element: <IssueFormPage /> },
               { path: '/feedback', element: <FeedbackListPage /> },
               { path: '/feedback/new', element: <FeedbackFormPage /> },
               { path: '/feedback/:id', element: <FeedbackDetailPage /> },
@@ -66,7 +73,6 @@ export const routes: RouteObject[] = [
               { path: '/notes/:id/edit', element: <NoteFormPage /> },
             ],
           },
-          placeholders(['RECRUIT'], [['/issues', 'Issues']]),
           placeholders(['MANAGER', 'ADMIN'], [['/recruits', 'Recruits']]),
           placeholders(['ADMIN'], [['/admin/users', 'Users']]),
         ],

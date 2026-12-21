@@ -62,3 +62,16 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   MEDIUM: 'Medium',
   HIGH: 'High',
 };
+
+export const ISSUE_SEVERITY_LABELS: Record<IssueSeverity, string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  CRITICAL: 'Critical',
+};
+
+export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
+  OPEN: 'Open',
+  IN_PROGRESS: 'In progress',
+  RESOLVED: 'Resolved',
+};
