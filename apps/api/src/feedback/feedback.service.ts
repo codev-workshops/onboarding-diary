@@ -16,7 +16,7 @@ import { EntryScopeService } from '../entries/entry-scope.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromIsoDate } from '../users/public-user.js';
 
-const FEEDBACK_SELECT = {
+export const FEEDBACK_SELECT = {
   id: true,
   date: true,
   subject: true,
@@ -27,7 +27,7 @@ const FEEDBACK_SELECT = {
   owner: { select: { id: true, name: true } },
 } as const satisfies Prisma.FeedbackNoteSelect;
 
-type FeedbackRow = Prisma.FeedbackNoteGetPayload<{ select: typeof FEEDBACK_SELECT }>;
+export type FeedbackRow = Prisma.FeedbackNoteGetPayload<{ select: typeof FEEDBACK_SELECT }>;
 
 // `id` last keeps pagination stable when dates tie.
 const ORDER_BY: Record<FeedbackSort, Prisma.FeedbackNoteOrderByWithRelationInput[]> = {
@@ -36,7 +36,7 @@ const ORDER_BY: Record<FeedbackSort, Prisma.FeedbackNoteOrderByWithRelationInput
   'createdAt:desc': [{ createdAt: 'desc' }, { id: 'asc' }],
 };
 
-function toFeedback(row: FeedbackRow): Feedback {
+export function toFeedback(row: FeedbackRow): Feedback {
   return {
     ...row,
     date: toIsoDate(row.date),

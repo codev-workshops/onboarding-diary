@@ -10,3 +10,4 @@ export * from './issues.js';
 export * from './notes.js';
 export * from './users.js';
 export * from './dashboard.js';
+export * from './reports.js';

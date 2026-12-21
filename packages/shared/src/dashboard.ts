@@ -1,19 +1,16 @@
 import { z } from 'zod';
-import { IsoDate, shiftIsoDate, todayIso } from './dates.js';
+import { IsoDate, isNotAfterToday, NOT_IN_FUTURE } from './dates.js';
 import { EntryOwner, FROM_AFTER_TO, fromBeforeTo, Uuid } from './entries.js';
 import { IssueSeverity } from './enums.js';
 
 export const DASHBOARD_RECENT_LIMIT = 5;
-
-// One day of slack, as for entry dates, so a browser ahead of UTC can pick "today".
-const notAfterToday = (date: IsoDate) => date <= shiftIsoDate(todayIso(), { days: 1 });
 
 /** Spec §6.5 / §8.5: `GET /dashboard`. Omitted `from`/`to` means all time. */
 export const DashboardQuery = z
   .strictObject({
     ownerId: Uuid.optional(),
     from: IsoDate.optional(),
-    to: IsoDate.refine(notAfterToday, 'Must not be in the future').optional(),
+    to: IsoDate.refine(isNotAfterToday, NOT_IN_FUTURE).optional(),
   })
   .refine(fromBeforeTo, FROM_AFTER_TO);
 export type DashboardQuery = z.infer<typeof DashboardQuery>;

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
 import {
   DASHBOARD_RECENT_LIMIT,
   type DashboardQuery,
@@ -41,57 +42,19 @@ export class DashboardService {
     { ownerId, from, to }: DashboardQuery,
   ): Promise<DashboardSummary> {
     const { owner } = await this.scope.listOwnerWhere(caller, ownerId);
-    const where = {
-      owner,
-      ...((from || to) && {
-        date: { ...(from && { gte: fromIsoDate(from) }), ...(to && { lte: fromIsoDate(to) }) },
-      }),
-    };
+    const where = entryWhere(owner, from, to);
     const recent = { where, orderBy: [...RECENT_ORDER], take: DASHBOARD_RECENT_LIMIT };
 
-    const [
-      tasks,
-      issues,
-      feedback,
-      notes,
-      open,
-      recentTasks,
-      recentIssues,
-      recentFeedback,
-      recentNotes,
-    ] = await Promise.all([
-      this.prisma.taskEntry.groupBy({ by: ['status'], where, _count: { _all: true } }),
-      this.prisma.issueEntry.count({ where }),
-      this.prisma.feedbackNote.count({ where }),
-      this.prisma.additionalNote.count({ where }),
-      this.prisma.issueEntry.groupBy({
-        by: ['severity'],
-        where: { ...where, status: { not: 'RESOLVED' } },
-        _count: { _all: true },
-      }),
+    const [totals, recentTasks, recentIssues, recentFeedback, recentNotes] = await Promise.all([
+      this.totals(where),
       this.prisma.taskEntry.findMany({ ...recent, select: { ...RECENT_SELECT, title: true } }),
       this.prisma.issueEntry.findMany({ ...recent, select: { ...RECENT_SELECT, title: true } }),
       this.prisma.feedbackNote.findMany({ ...recent, select: { ...RECENT_SELECT, subject: true } }),
       this.prisma.additionalNote.findMany({ ...recent, select: { ...RECENT_SELECT, title: true } }),
     ]);
 
-    const totalTasks = tasks.reduce((sum, t) => sum + t._count._all, 0);
-    const done = tasks.find((t) => t.status === 'DONE')?._count._all ?? 0;
-    const bySeverity = Object.fromEntries(
-      IssueSeverityEnum.options.map((s) => [
-        s,
-        open.find((o) => o.severity === s)?._count._all ?? 0,
-      ]),
-    ) as Record<IssueSeverity, number>;
-
     return {
-      counts: { tasks: totalTasks, issues, feedback, notes },
-      taskCompletion: {
-        done,
-        total: totalTasks,
-        pct: totalTasks ? Math.round((done / totalTasks) * 1000) / 10 : 0,
-      },
-      openIssues: { total: open.reduce((sum, o) => sum + o._count._all, 0), bySeverity },
+      ...totals,
       recent: [
         ...recentTasks.map((r) => ({ ...r, type: 'task' as const })),
         ...recentIssues.map((r) => ({ ...r, type: 'issue' as const })),
@@ -113,6 +76,55 @@ export class DashboardService {
         })),
     };
   }
+
+  /** Counts, task completion and open issues for the entries matching `where` (also in reports). */
+  async totals(where: EntryWhere): Promise<Omit<DashboardSummary, 'recent'>> {
+    const [tasks, issues, feedback, notes, open] = await Promise.all([
+      this.prisma.taskEntry.groupBy({ by: ['status'], where, _count: { _all: true } }),
+      this.prisma.issueEntry.count({ where }),
+      this.prisma.feedbackNote.count({ where }),
+      this.prisma.additionalNote.count({ where }),
+      this.prisma.issueEntry.groupBy({
+        by: ['severity'],
+        where: { ...where, status: { not: 'RESOLVED' } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const totalTasks = tasks.reduce((sum, t) => sum + t._count._all, 0);
+    const done = tasks.find((t) => t.status === 'DONE')?._count._all ?? 0;
+    const bySeverity = Object.fromEntries(
+      IssueSeverityEnum.options.map((s) => [
+        s,
+        open.find((o) => o.severity === s)?._count._all ?? 0,
+      ]),
+    ) as Record<IssueSeverity, number>;
+
+    return {
+      counts: { tasks: totalTasks, issues, feedback, notes },
+      taskCompletion: {
+        done,
+        total: totalTasks,
+        pct: totalTasks ? Math.round((done / totalTasks) * 1000) / 10 : 0,
+      },
+      openIssues: { total: open.reduce((sum, o) => sum + o._count._all, 0), bySeverity },
+    };
+  }
+}
+
+export interface EntryWhere {
+  owner: Prisma.UserWhereInput;
+  date?: { gte?: Date; lte?: Date };
+}
+
+/** Entries of `owner` dated within `from`–`to` (either may be open-ended). */
+export function entryWhere(owner: Prisma.UserWhereInput, from?: string, to?: string): EntryWhere {
+  return {
+    owner,
+    ...((from || to) && {
+      date: { ...(from && { gte: fromIsoDate(from) }), ...(to && { lte: fromIsoDate(to) }) },
+    }),
+  };
 }
 
 /** Same order as each entry list's `date:desc`: newest date, then newest created, then id. */

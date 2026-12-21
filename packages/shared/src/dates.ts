@@ -24,3 +24,10 @@ export function shiftIsoDate(
   d.setUTCDate(Math.min(day, lastDay) + days);
   return toIsoDate(d);
 }
+
+export const NOT_IN_FUTURE = 'Must not be in the future';
+
+/** Allows one day of slack, so a browser ahead of UTC can pick its local "today". */
+export function isNotAfterToday(date: IsoDate): boolean {
+  return date <= shiftIsoDate(todayIso(), { days: 1 });
+}

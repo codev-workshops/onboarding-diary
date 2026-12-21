@@ -123,16 +123,38 @@ export async function apiRequest<T = void>(
   path: string,
   { method = 'GET', body, schema, auth = true }: RequestOptions<T> = {},
 ): Promise<T> {
-  const attempt = () => {
-    const headers: Record<string, string> = {};
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
-    return send(path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await authorizedSend(
+    path,
+    { method, headers, body: body === undefined ? undefined : JSON.stringify(body) },
+    auth,
+  );
+  if (!schema || res.status === 204) return undefined as T;
+  return schema.parse(await res.json());
+}
+
+/** A file from the API, with the name from its `Content-Disposition` header. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await authorizedSend(path, { method: 'GET', headers: {} }, true);
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  return { blob: await res.blob(), filename: /filename="([^"]+)"/.exec(disposition)?.[1] ?? null };
+}
+
+/** Sends with the access token (when `auth`), refreshing it once on a 401; throws on errors. */
+async function authorizedSend(
+  path: string,
+  init: RequestInit & { headers: Record<string, string> },
+  auth: boolean,
+): Promise<Response> {
+  const attempt = () =>
+    send(path, {
+      ...init,
+      headers: {
+        ...init.headers,
+        ...(auth && accessToken && { Authorization: `Bearer ${accessToken}` }),
+      },
     });
-  };
 
   let res = await attempt();
   if (auth && res.status === 401) {
@@ -143,8 +165,7 @@ export async function apiRequest<T = void>(
     }
   }
   if (!res.ok) throw await toApiError(res);
-  if (!schema || res.status === 204) return undefined as T;
-  return schema.parse(await res.json());
+  return res;
 }
 
 export async function login(body: LoginRequest): Promise<PublicUser> {
