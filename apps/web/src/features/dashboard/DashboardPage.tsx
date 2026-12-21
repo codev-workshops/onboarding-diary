@@ -161,6 +161,10 @@ function RecruitSelect({ value, onChange }: { value: string; onChange: (id: stri
     value: r.id,
     label: r.isActive ? r.name : `${r.name} (inactive)`,
   }));
+  // A saved recruit who has left scope (e.g. reassigned) stays selected, so "All" can clear it.
+  if (value && recruits.isSuccess && !options.some((o) => o.value === value)) {
+    options.push({ value, label: 'Recruit not found' });
+  }
   return (
     <SelectField
       label="Recruit"

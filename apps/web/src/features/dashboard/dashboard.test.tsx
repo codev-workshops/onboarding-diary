@@ -143,6 +143,29 @@ describe('dashboard', () => {
     expect(api.callsTo('GET /recruits')).toHaveLength(2);
   });
 
+  it('lets a manager clear a recruit who is no longer theirs', async () => {
+    const gone = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const { api, user } = setup(MANAGER, SUMMARY, {
+      'GET /dashboard': ({ query }) =>
+        query.includes(gone)
+          ? Response.json(
+              { error: { code: 'NOT_FOUND', message: 'User not found' } },
+              { status: 404 },
+            )
+          : Response.json({ data: SUMMARY }),
+    });
+    const router = renderApp(`/dashboard?ownerId=${gone}`);
+    expect(await screen.findByText('User not found')).toBeInTheDocument();
+    const select = screen.getByLabelText('Recruit');
+    await waitFor(() => expect(select).toHaveValue(gone));
+    expect(within(select).getByRole('option', { name: 'Recruit not found' })).toBeInTheDocument();
+
+    await user.selectOptions(select, '');
+    expect(await screen.findByText('24')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    expect(queryOf(api.callsTo('GET /dashboard').at(-1))).toEqual({});
+  });
+
   it('shows empty states', async () => {
     setup(RECRUIT, EMPTY);
     renderApp('/dashboard');
