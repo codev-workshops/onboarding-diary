@@ -31,12 +31,16 @@ export class LoginRateLimiter {
     return true;
   }
 
-  /** Undoes a successful `tryAttempt`: clears the email's failures and drops this IP attempt. */
-  succeeded([emailKey, ipKey]: [string, string], attemptAt: number): void {
-    this.reset(emailKey);
-    const attempts = this.failures.get(ipKey);
-    const index = attempts?.lastIndexOf(attemptAt) ?? -1;
-    if (attempts && index >= 0) attempts.splice(index, 1);
+  /**
+   * Undoes only this successful `tryAttempt`. Other entries stay, since they may be concurrent
+   * guesses still being checked and can't be told apart from real failures.
+   */
+  succeeded(keys: [string, string], attemptAt: number): void {
+    for (const key of keys) {
+      const attempts = this.failures.get(key);
+      const index = attempts?.lastIndexOf(attemptAt) ?? -1;
+      if (attempts && index >= 0) attempts.splice(index, 1);
+    }
   }
 
   recordFailure(keys: string[], now = Date.now()): void {

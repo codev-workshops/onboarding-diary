@@ -31,13 +31,13 @@ describe('LoginRateLimiter', () => {
     expect(admitted).toEqual([true, true, true, true, true, false]);
   });
 
-  it('succeeded forgets the email failures and only this attempt for the IP', () => {
+  it('succeeded forgets only that attempt, keeping other pending or failed guesses', () => {
     const limiter = new LoginRateLimiter();
     for (let i = 0; i < 4; i++) limiter.tryAttempt(keys, 1000 + i);
     limiter.tryAttempt(keys, 2000);
     limiter.succeeded(keys, 2000);
-    expect(limiter.isBlocked([keys[0]], 2000)).toBe(false);
-    expect(limiter.tryAttempt([keys[1]], 2000)).toBe(true);
+    expect(limiter.tryAttempt(keys, 2000)).toBe(true);
+    expect(limiter.isBlocked([keys[0]], 2000)).toBe(true);
     expect(limiter.isBlocked([keys[1]], 2000)).toBe(true);
   });
 
