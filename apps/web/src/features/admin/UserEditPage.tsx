@@ -254,9 +254,11 @@ export function UserEditPage() {
             </span>
           }
         />
-        <Link to={`/recruits/${user.id}/tasks`} className={buttonClasses('secondary')}>
-          View entries
-        </Link>
+        {user.role === 'RECRUIT' && (
+          <Link to={`/recruits/${user.id}/tasks`} className={buttonClasses('secondary')}>
+            View entries
+          </Link>
+        )}
       </div>
       <div className="flex flex-col gap-6">
         <DetailsForm key={user.id} user={user} />
