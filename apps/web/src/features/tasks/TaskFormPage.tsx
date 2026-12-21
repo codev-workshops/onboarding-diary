@@ -72,8 +72,9 @@ function TaskForm({ task }: { task?: Task }) {
       ) as UpdateTaskRequest;
       return updateTask(task.id, changes);
     },
-    onSuccess: async (saved) => {
-      queryClient.setQueryData(taskKeys.detail(saved.id), saved);
+    // Invalidate rather than write the result into the cache: a save that finishes after
+    // logout cleared the cache must not leave this recruit's task there for the next user.
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: taskKeys.all });
       toast.success(task ? 'Task saved' : 'Task added');
       setSavedTo(listPath);
