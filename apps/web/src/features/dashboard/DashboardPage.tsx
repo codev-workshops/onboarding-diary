@@ -65,7 +65,7 @@ export function DashboardPage() {
   }
   const queryString = query.toString();
   const summary = useQuery({
-    queryKey: dashboardKeys.summary(queryString),
+    queryKey: dashboardKeys.summary(user.role, queryString),
     queryFn: () => getDashboard(queryString),
     enabled: !rangeError,
     placeholderData: keepPreviousData,
