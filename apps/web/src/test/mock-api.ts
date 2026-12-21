@@ -65,6 +65,12 @@ export const MANAGER: PublicUser = {
   manager: null,
 };
 
+/** A JWT-shaped (unsigned) access token for `user`; `label` makes each one distinct. */
+export function tokenFor(user: PublicUser, label: string | number = 1): string {
+  const payload = btoa(JSON.stringify({ sub: user.id, label })).replace(/=+$/, '');
+  return `header.${payload}.signature`;
+}
+
 /** Handlers for a browser that already has a valid refresh cookie for `user`. */
 export function signedIn(user: PublicUser, accessToken = 'access-1') {
   return {

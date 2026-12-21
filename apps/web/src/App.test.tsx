@@ -2,7 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { UNSAVED_CHANGES_MESSAGE } from './lib/use-unsaved-changes';
-import { apiError, MANAGER, mockApi, RECRUIT, signedIn, signedOut } from './test/mock-api';
+import {
+  apiError,
+  MANAGER,
+  mockApi,
+  RECRUIT,
+  signedIn,
+  signedOut,
+  tokenFor,
+} from './test/mock-api';
 import { renderApp } from './test/render-app';
 
 const mainNav = () => within(screen.getByRole('navigation', { name: 'Main' }));
@@ -165,10 +173,10 @@ describe('profile and token refresh', () => {
   it('refreshes an expired access token once and retries the request', async () => {
     let refreshes = 0;
     const api = mockApi({
-      'POST /auth/refresh': () => Response.json({ accessToken: `access-${++refreshes}` }),
+      'POST /auth/refresh': () => Response.json({ accessToken: tokenFor(RECRUIT, ++refreshes) }),
       'GET /me': () => Response.json({ data: RECRUIT }),
       'PATCH /me': ({ auth, body }) =>
-        auth === 'Bearer access-1'
+        auth === `Bearer ${tokenFor(RECRUIT, 1)}`
           ? apiError(401, 'UNAUTHENTICATED', 'Access token is invalid or expired')
           : Response.json({ data: { ...RECRUIT, ...(body as object) } }),
     });
@@ -181,8 +189,8 @@ describe('profile and token refresh', () => {
 
     expect(await screen.findByText('Profile saved')).toBeInTheDocument();
     expect(api.callsTo('PATCH /me').map((c) => c.auth)).toEqual([
-      'Bearer access-1',
-      'Bearer access-2',
+      `Bearer ${tokenFor(RECRUIT, 1)}`,
+      `Bearer ${tokenFor(RECRUIT, 2)}`,
     ]);
     expect(api.callsTo('PATCH /me')[1]?.body).toEqual({
       name: 'Nimal Fernando',
@@ -208,6 +216,24 @@ describe('profile and token refresh', () => {
 
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     expect(router.state.location.search).toBe('?next=%2Fprofile');
+  });
+
+  it('does not retry as a different user who logged in from another tab', async () => {
+    let refreshes = 0;
+    const api = mockApi({
+      'POST /auth/refresh': () =>
+        Response.json({ accessToken: tokenFor(++refreshes === 1 ? RECRUIT : MANAGER) }),
+      'GET /me': () => Response.json({ data: RECRUIT }),
+      'PATCH /me': () => apiError(401, 'UNAUTHENTICATED', 'Access token is invalid or expired'),
+    });
+    const router = renderApp('/profile');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Department'), ' Ops');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?next=%2Fprofile');
+    expect(api.callsTo('PATCH /me')).toHaveLength(1);
   });
 
   it('changes the password and uses the new access token afterwards', async () => {

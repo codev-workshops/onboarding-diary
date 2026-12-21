@@ -29,6 +29,8 @@ export class ApiError extends Error {
 
 // The access token lives only in memory; the refresh token is an httpOnly cookie.
 let accessToken: string | null = null;
+/** Who this tab is signed in as; a refreshed token for anyone else is not used. */
+let sessionUserId: string | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
 
 export function getAccessToken(): string | null {
@@ -37,6 +39,24 @@ export function getAccessToken(): string | null {
 
 export function clearAccessToken(): void {
   accessToken = null;
+  sessionUserId = null;
+}
+
+function startSession(token: string, user: PublicUser): PublicUser {
+  accessToken = token;
+  sessionUserId = user.id;
+  return user;
+}
+
+/** Reads `sub` without verifying the signature; the API verifies the token on every request. */
+function tokenSubject(token: string): string | null {
+  try {
+    const payload = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    const { sub } = JSON.parse(atob(payload)) as { sub?: unknown };
+    return typeof sub === 'string' ? sub : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Called when a request is rejected and the session can't be refreshed. */
@@ -78,7 +98,12 @@ let refreshing: Promise<string | null> | null = null;
 export function refreshAccessToken(): Promise<string | null> {
   refreshing ??= withRefreshLock(async () => {
     const res = await send('/auth/refresh', { method: 'POST' });
-    accessToken = res.ok ? RefreshResponse.parse(await res.json()).accessToken : null;
+    const token = res.ok ? RefreshResponse.parse(await res.json()).accessToken : null;
+    // The cookie is shared by all tabs, so another tab may have logged in as someone else since.
+    // Retrying this tab's requests with that account's token would act on the wrong account.
+    const sameUser = token && (sessionUserId === null || tokenSubject(token) === sessionUserId);
+    accessToken = sameUser ? token : null;
+    if (!sameUser) sessionUserId = null;
     return accessToken;
   }).finally(() => {
     refreshing = null;
@@ -129,8 +154,7 @@ export async function login(body: LoginRequest): Promise<PublicUser> {
     schema: AuthResponse,
     auth: false,
   });
-  accessToken = res.accessToken;
-  return res.user;
+  return startSession(res.accessToken, res.user);
 }
 
 export async function signup(body: SignupRequest): Promise<PublicUser> {
@@ -140,14 +164,14 @@ export async function signup(body: SignupRequest): Promise<PublicUser> {
     schema: AuthResponse,
     auth: false,
   });
-  accessToken = res.accessToken;
-  return res.user;
+  return startSession(res.accessToken, res.user);
 }
 
 /** Restores a session from the refresh cookie on page load; `null` when there is none. */
 export async function restoreSession(): Promise<PublicUser | null> {
-  if (!(await refreshAccessToken())) return null;
-  return (await apiRequest('/me', { schema: MeResponse })).data;
+  const token = await refreshAccessToken();
+  if (!token) return null;
+  return startSession(token, (await apiRequest('/me', { schema: MeResponse })).data);
 }
 
 /**
