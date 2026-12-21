@@ -1,6 +1,12 @@
 import type { Role } from '@onboarding-diary/shared';
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards';
+import { FeedbackDetailPage } from './features/feedback/FeedbackDetailPage';
+import { FeedbackFormPage } from './features/feedback/FeedbackFormPage';
+import { FeedbackListPage } from './features/feedback/FeedbackListPage';
+import { NoteDetailPage } from './features/notes/NoteDetailPage';
+import { NoteFormPage } from './features/notes/NoteFormPage';
+import { NoteListPage } from './features/notes/NoteListPage';
 import { TaskDetailPage } from './features/tasks/TaskDetailPage';
 import { TaskFormPage } from './features/tasks/TaskFormPage';
 import { TaskListPage } from './features/tasks/TaskListPage';
@@ -50,16 +56,17 @@ export const routes: RouteObject[] = [
               { path: '/tasks/new', element: <TaskFormPage /> },
               { path: '/tasks/:id', element: <TaskDetailPage /> },
               { path: '/tasks/:id/edit', element: <TaskFormPage /> },
+              { path: '/feedback', element: <FeedbackListPage /> },
+              { path: '/feedback/new', element: <FeedbackFormPage /> },
+              { path: '/feedback/:id', element: <FeedbackDetailPage /> },
+              { path: '/feedback/:id/edit', element: <FeedbackFormPage /> },
+              { path: '/notes', element: <NoteListPage /> },
+              { path: '/notes/new', element: <NoteFormPage /> },
+              { path: '/notes/:id', element: <NoteDetailPage /> },
+              { path: '/notes/:id/edit', element: <NoteFormPage /> },
             ],
           },
-          placeholders(
-            ['RECRUIT'],
-            [
-              ['/issues', 'Issues'],
-              ['/feedback', 'Feedback'],
-              ['/notes', 'Notes'],
-            ],
-          ),
+          placeholders(['RECRUIT'], [['/issues', 'Issues']]),
           placeholders(['MANAGER', 'ADMIN'], [['/recruits', 'Recruits']]),
           placeholders(['ADMIN'], [['/admin/users', 'Users']]),
         ],
