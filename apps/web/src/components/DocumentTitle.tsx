@@ -1,9 +1,13 @@
 import { useEffect } from 'react';
 
-/** Names the browser tab after the current page, so tabs, history and screen readers can tell pages apart. */
+/** Sets the browser tab title while mounted and restores the previous one on unmount. */
 export function DocumentTitle({ title }: { title: string }) {
   useEffect(() => {
+    const previous = document.title;
     document.title = `${title} · Onboarding Diary`;
+    return () => {
+      document.title = previous;
+    };
   }, [title]);
   return null;
 }
