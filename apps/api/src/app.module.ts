@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './config.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -27,6 +28,7 @@ import { TasksModule } from './tasks/tasks.module.js';
     FeedbackModule,
     NotesModule,
     UsersModule,
+    DashboardModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })
