@@ -80,6 +80,18 @@ describe('note list', () => {
     renderApp('/notes?tag=nothing');
     expect(await screen.findByText('No notes match these filters.')).toBeInTheDocument();
   });
+
+  it('applies search text typed in the filter sheet when it closes', async () => {
+    mockApi({ ...signedIn(RECRUIT), 'GET /notes': () => page([makeNote(1)]) });
+    const router = renderApp('/notes');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Filters' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Filter notes' }));
+    await user.type(sheet.getByLabelText('Search'), 'vpn');
+    await user.click(sheet.getByRole('button', { name: 'Show results' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?q=vpn'));
+  });
 });
 
 describe('note editor', () => {
