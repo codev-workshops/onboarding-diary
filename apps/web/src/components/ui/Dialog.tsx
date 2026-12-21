@@ -22,6 +22,12 @@ export function Dialog({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Parents often pass a new `onClose` each render; reading it from a ref keeps the effect
+  // below from re-running and moving focus back to the first field.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -32,7 +38,7 @@ export function Dialog({
     )?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
       if (event.key !== 'Tab') return;
       const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
       const first = items[0];
@@ -50,7 +56,7 @@ export function Dialog({
       document.removeEventListener('keydown', onKeyDown);
       opener?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div

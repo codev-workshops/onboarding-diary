@@ -100,6 +100,23 @@ describe('task list', () => {
     expect(router.state.location.search).toBe('?status=TODO');
   });
 
+  it('keeps focus on a field in the mobile filter sheet', async () => {
+    mockApi({ ...signedIn(RECRUIT), 'GET /tasks': () => page([makeTask(1)]) });
+    renderApp('/tasks');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Filters' }));
+    const priority = within(screen.getByRole('dialog', { name: 'Filter tasks' })).getByLabelText(
+      'Priority',
+    );
+    await user.selectOptions(priority, 'HIGH');
+    await screen.findByRole('button', { name: 'Filters (1)' });
+    expect(priority).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('changes a status from the list', async () => {
     const task = makeTask(1);
     const api = mockApi({
