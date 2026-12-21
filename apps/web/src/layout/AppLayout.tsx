@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useAuth, useCurrentUser } from '../auth/auth-context';
 import { Button } from '../components/ui/Button';
 import { cn } from '../lib/cn';
+import { confirmDiscardUnsavedChanges } from '../lib/use-unsaved-changes';
 import { type NavItem, navItemsFor, tabItemsFor } from './nav';
 
 function Brand() {
@@ -49,6 +50,7 @@ function UserSummary() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const onLogout = async () => {
+    if (!confirmDiscardUnsavedChanges()) return;
     setIsLoggingOut(true);
     try {
       await logout();

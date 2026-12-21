@@ -310,6 +310,22 @@ describe('profile and token refresh', () => {
     expect(router.state.location.pathname).toBe('/profile');
   });
 
+  it('asks before logging out with unsaved profile changes', async () => {
+    const api = mockApi({
+      ...signedIn(RECRUIT),
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const router = renderApp('/profile');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Department'), ' Ops');
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
+
+    expect(confirm).toHaveBeenCalledWith(UNSAVED_CHANGES_MESSAGE);
+    expect(api.callsTo('POST /auth/logout')).toHaveLength(0);
+    expect(router.state.location.pathname).toBe('/profile');
+  });
+
   it('shows the not-found page for unknown routes', async () => {
     mockApi(signedOut);
     renderApp('/does-not-exist');
