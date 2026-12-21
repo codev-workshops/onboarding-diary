@@ -10,21 +10,29 @@ import {
   TASK_CATEGORY_LABELS,
   TASK_STATUS_LABELS,
 } from '@onboarding-diary/shared';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import pdfmake from 'pdfmake';
 import type { Content, TableCell } from 'pdfmake';
 import type { SectionRows } from './report-files.js';
 
-const HELVETICA = {
-  normal: 'Helvetica',
-  bold: 'Helvetica-Bold',
-  italics: 'Helvetica-Oblique',
-  bolditalics: 'Helvetica-BoldOblique',
+// DejaVu Sans rather than PDF's built-in fonts (or pdfmake's Roboto subset), which only cover
+// Latin text and would garble characters such as "→" in entries.
+const FONT_DIR = join(
+  dirname(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/package.json')),
+  'ttf',
+);
+const DEJAVU = {
+  normal: join(FONT_DIR, 'DejaVuSans.ttf'),
+  bold: join(FONT_DIR, 'DejaVuSans-Bold.ttf'),
+  italics: join(FONT_DIR, 'DejaVuSans-Oblique.ttf'),
+  bolditalics: join(FONT_DIR, 'DejaVuSans-BoldOblique.ttf'),
 };
-const BUILT_IN_FONTS = new Set(Object.values(HELVETICA));
-pdfmake.setFonts({ Helvetica: HELVETICA });
-// Only PDFKit's built-in fonts are ever loaded: no remote or local files (e.g. images).
+const FONT_FILES = new Set(Object.values(DEJAVU));
+pdfmake.setFonts({ DejaVuSans: DEJAVU });
+// Only the font files are ever read: no remote or other local files (e.g. images).
 pdfmake.setUrlAccessPolicy(() => false);
-pdfmake.setLocalAccessPolicy((path) => BUILT_IN_FONTS.has(path));
+pdfmake.setLocalAccessPolicy((path) => FONT_FILES.has(path));
 
 export type ReportData = Omit<ReportPreview, 'sections'> & {
   sections: { [K in ReportSection]?: { total: number; rows: SectionRows[K] } };
@@ -142,7 +150,7 @@ export function reportPdf(report: ReportData): Promise<Buffer> {
       info: { title: `Onboarding report: ${owner.name}` },
       pageSize: 'A4',
       pageMargins: [40, 50, 40, 50],
-      defaultStyle: { font: 'Helvetica', fontSize: 9 },
+      defaultStyle: { font: 'DejaVuSans', fontSize: 9 },
       styles: {
         title: { fontSize: 20, bold: true, margin: [0, 0, 0, 4] },
         subtitle: { fontSize: 13, margin: [0, 0, 0, 16] },
