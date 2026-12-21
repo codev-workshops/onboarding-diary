@@ -10,7 +10,7 @@ import {
   type UpdateNoteRequest,
 } from '@onboarding-diary/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -145,10 +145,16 @@ function NoteForm({ note }: { note?: Note }) {
     onError: (error) => setFormError(applyServerErrors(error, setError, FIELDS)),
   });
 
-  const onSubmit = handleSubmit((body) => {
+  const submit = handleSubmit((body) => {
     setFormError(null);
     return mutation.mutateAsync(body).catch(() => undefined);
   });
+  // Typed text the tag field couldn't turn into a chip; its error is shown there.
+  const tagTextPending = useRef(false);
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    if (!tagTextPending.current) return submit(event);
+    event.preventDefault();
+  };
 
   const discardDraft = () => {
     clearNoteDraft(draftKey);
@@ -210,6 +216,7 @@ function NoteForm({ note }: { note?: Note }) {
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
+                onPendingTextChange={(pending) => (tagTextPending.current = pending)}
                 error={tagsError}
               />
             )}

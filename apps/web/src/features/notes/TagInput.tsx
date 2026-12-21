@@ -12,16 +12,23 @@ export function TagInput({
   value,
   onChange,
   onBlur,
+  onPendingTextChange,
   error,
 }: {
   label: string;
   value: string[];
   onChange: (tags: string[]) => void;
   onBlur?: () => void;
+  /** Whether text not yet turned into a chip (i.e. an invalid tag) is left in the field. */
+  onPendingTextChange?: (pending: boolean) => void;
   error?: string;
 }) {
   const id = useId();
-  const [text, setText] = useState('');
+  const [text, setTextState] = useState('');
+  const setText = (next: string) => {
+    setTextState(next);
+    onPendingTextChange?.(next.trim() !== '');
+  };
   const [inputError, setInputError] = useState<string | null>(null);
   const full = value.length >= NOTE_TAGS_MAX;
   const shownError = inputError ?? error;

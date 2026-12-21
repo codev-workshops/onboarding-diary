@@ -227,6 +227,19 @@ describe('note editor', () => {
     );
   });
 
+  it('does not save while an invalid tag is left in the tag field', async () => {
+    const api = mockApi({ ...signedIn(RECRUIT), 'GET /notes': () => page([]) });
+    renderApp('/notes/new');
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Title'), 'Tagged');
+    await user.type(screen.getByLabelText('Content'), 'Body');
+    await user.type(screen.getByLabelText('Tags (optional)'), 'bad tag');
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByText('"bad tag": Use lowercase letters, numbers and hyphens')).toBeVisible();
+    expect(api.callsTo('POST /notes')).toHaveLength(0);
+  });
+
   it('requires a title and content', async () => {
     const api = mockApi(signedIn(RECRUIT));
     renderApp('/notes/new');
