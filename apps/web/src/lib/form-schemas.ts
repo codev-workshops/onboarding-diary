@@ -1,10 +1,13 @@
 import {
   ChangePasswordRequest,
+  CreateTaskRequest,
   Department,
+  EntryDate,
   type IsoDate,
   PersonName,
   SignupRequest,
   StartDate,
+  TaskCategory,
 } from '@onboarding-diary/shared';
 import { z } from 'zod';
 
@@ -38,3 +41,11 @@ export const ChangePasswordForm = ChangePasswordRequest.safeExtend({ confirmPass
   { path: ['confirmPassword'], message: 'Passwords do not match' },
 );
 export type ChangePasswordFormInput = z.input<typeof ChangePasswordForm>;
+
+/** The shared task body, plus the owner's earliest allowed entry date and friendlier messages. */
+export function taskFormFor(earliestDate: IsoDate) {
+  return CreateTaskRequest.extend({
+    date: EntryDate.refine((d) => d >= earliestDate, `Must be on or after ${earliestDate}`),
+    category: z.string().pipe(z.enum(TaskCategory.options, { error: 'Choose a category' })),
+  });
+}
