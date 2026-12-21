@@ -66,8 +66,15 @@ export class RefreshTokenService {
     return { user: { id: found.user.id, role: found.user.role }, refreshToken };
   }
 
+  /** Ends the presented session. A rotated (already revoked) token here is a replay, as in `rotate`. */
   async revoke(token: string): Promise<void> {
-    await this.prisma.refreshToken.deleteMany({ where: { tokenHash: hashToken(token) } });
+    const found = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hashToken(token) },
+      select: { id: true, userId: true, revokedAt: true },
+    });
+    if (!found) return;
+    if (found.revokedAt) await this.revokeAll(found.userId);
+    else await this.prisma.refreshToken.deleteMany({ where: { id: found.id } });
   }
 
   async revokeAll(userId: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {

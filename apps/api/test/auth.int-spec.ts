@@ -209,6 +209,22 @@ describe('auth API', () => {
       );
     });
 
+    it('logging out with a rotated token also revokes the newer session', async () => {
+      const first = refreshCookie(
+        await login('admin@onboarding.local', DEFAULT_SEED_PASSWORDS.admin),
+      );
+      const second = refreshCookie(
+        await http().post('/api/v1/auth/refresh').set('Cookie', first).expect(200),
+      );
+
+      await http().post('/api/v1/auth/logout').set('Cookie', first).expect(204);
+      expectError(
+        await http().post('/api/v1/auth/refresh').set('Cookie', second),
+        401,
+        'UNAUTHENTICATED',
+      );
+    });
+
     it('logout revokes the refresh token and clears the cookie', async () => {
       const cookie = refreshCookie(
         await login('admin@onboarding.local', DEFAULT_SEED_PASSWORDS.admin),
