@@ -58,7 +58,12 @@ export function ResolveIssueDialog({ issue, onClose }: { issue: Issue; onClose: 
   });
   const notes = useWatch({ control, name: 'resolutionNotes' });
   const mutation = useMutation({
-    mutationFn: (body: ResolveIssueRequest) => updateIssue(issue.id, body),
+    // Untouched notes aren't sent, so this can't overwrite notes saved since the dialog opened.
+    mutationFn: ({ status, resolutionNotes }: ResolveIssueRequest) =>
+      updateIssue(
+        issue.id,
+        resolutionNotes === issue.resolutionNotes ? { status } : { status, resolutionNotes },
+      ),
     onSuccess: async () => {
       toast.success(`Resolved "${issue.title}"`);
       onClose();

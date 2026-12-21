@@ -81,6 +81,27 @@ describe('issue list', () => {
     });
   });
 
+  it('resolves with saved notes without resending them', async () => {
+    const issue = makeIssue(2, { status: 'IN_PROGRESS', resolutionNotes: NOTES });
+    const api = mockApi({
+      ...signedIn(RECRUIT),
+      'GET /issues': () => page([issue]),
+      [`PATCH /issues/${issue.id}`]: () =>
+        Response.json({ data: { ...issue, status: 'RESOLVED' } }),
+    });
+    renderApp('/issues');
+    const user = userEvent.setup();
+
+    await screen.findByRole('table');
+    await user.click(table().getByRole('button', { name: 'Resolve Issue number 2' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Resolve issue' }));
+    expect(dialog.getByLabelText('Resolution notes')).toHaveValue(NOTES);
+    await user.click(dialog.getByRole('button', { name: 'Mark resolved' }));
+    await waitFor(() =>
+      expect(api.callsTo(`PATCH /issues/${issue.id}`)[0]?.body).toEqual({ status: 'RESOLVED' }),
+    );
+  });
+
   it('hides Resolve for resolved issues and deletes after confirmation', async () => {
     const issue = makeIssue(1, { status: 'RESOLVED', resolutionNotes: NOTES });
     const api = mockApi({
@@ -140,6 +161,17 @@ describe('issue form', () => {
       status: 'RESOLVED',
       resolutionNotes: NOTES,
     });
+  });
+
+  it('keeps typed resolution notes visible after leaving Resolved', async () => {
+    mockApi({ ...signedIn(RECRUIT) });
+    renderApp('/issues/new');
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText('Status'), 'RESOLVED');
+    await user.type(screen.getByLabelText('Resolution notes'), 'Draft');
+    await user.selectOptions(screen.getByLabelText('Status'), 'OPEN');
+    expect(screen.getByLabelText('Resolution notes (optional)')).toHaveValue('Draft');
   });
 
   it('requires a severity and shows server errors on their field', async () => {
