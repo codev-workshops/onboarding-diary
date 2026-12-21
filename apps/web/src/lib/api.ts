@@ -150,12 +150,13 @@ export async function restoreSession(): Promise<PublicUser | null> {
   return (await apiRequest('/me', { schema: MeResponse })).data;
 }
 
+/**
+ * Throws if the server can't be reached: only the server can clear the httpOnly refresh cookie,
+ * so the session is kept and the user can retry instead of believing they are logged out.
+ */
 export async function logout(): Promise<void> {
-  try {
-    await apiRequest('/auth/logout', { method: 'POST', auth: false });
-  } finally {
-    clearAccessToken();
-  }
+  await apiRequest('/auth/logout', { method: 'POST', auth: false });
+  clearAccessToken();
 }
 
 export async function updateMe(body: UpdateMeRequest): Promise<PublicUser> {

@@ -39,12 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await api.logout();
-    } finally {
-      queryClient.clear();
-      setState({ status: 'anonymous', loggedOut: true });
-    }
+    await api.logout();
+    queryClient.clear();
+    setState({ status: 'anonymous', loggedOut: true });
   }, [queryClient]);
 
   const setUser = useCallback((user: PublicUser) => {

@@ -113,6 +113,20 @@ describe('authentication', () => {
     expect(router.state.location.search).toBe('');
     expect(api.callsTo('POST /auth/logout')).toHaveLength(1);
   });
+  it('stays logged in when the logout request fails', async () => {
+    mockApi({
+      ...signedIn(RECRUIT),
+      'POST /auth/logout': () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+    const router = renderApp('/dashboard');
+    await screen.findByRole('heading', { name: 'Welcome, Nimal' });
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Log out' }));
+
+    expect(await screen.findByText(/Couldn't log out/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/dashboard');
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
+  });
 });
 
 describe('role-based navigation', () => {

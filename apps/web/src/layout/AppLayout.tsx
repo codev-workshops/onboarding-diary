@@ -53,7 +53,8 @@ function UserSummary() {
     try {
       await logout();
     } catch {
-      toast.error('Logged out on this device, but the server could not be reached.');
+      setIsLoggingOut(false);
+      toast.error("Couldn't log out. Check your connection and try again.");
     }
   };
 
