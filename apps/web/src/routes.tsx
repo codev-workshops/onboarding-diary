@@ -1,9 +1,15 @@
 import type { Role } from '@onboarding-diary/shared';
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards';
+import { FeedbackDetailPage } from './features/feedback/FeedbackDetailPage';
+import { FeedbackFormPage } from './features/feedback/FeedbackFormPage';
+import { FeedbackListPage } from './features/feedback/FeedbackListPage';
 import { IssueDetailPage } from './features/issues/IssueDetailPage';
 import { IssueFormPage } from './features/issues/IssueFormPage';
 import { IssueListPage } from './features/issues/IssueListPage';
+import { NoteDetailPage } from './features/notes/NoteDetailPage';
+import { NoteFormPage } from './features/notes/NoteFormPage';
+import { NoteListPage } from './features/notes/NoteListPage';
 import { TaskDetailPage } from './features/tasks/TaskDetailPage';
 import { TaskFormPage } from './features/tasks/TaskFormPage';
 import { TaskListPage } from './features/tasks/TaskListPage';
@@ -57,15 +63,16 @@ export const routes: RouteObject[] = [
               { path: '/issues/new', element: <IssueFormPage /> },
               { path: '/issues/:id', element: <IssueDetailPage /> },
               { path: '/issues/:id/edit', element: <IssueFormPage /> },
+              { path: '/feedback', element: <FeedbackListPage /> },
+              { path: '/feedback/new', element: <FeedbackFormPage /> },
+              { path: '/feedback/:id', element: <FeedbackDetailPage /> },
+              { path: '/feedback/:id/edit', element: <FeedbackFormPage /> },
+              { path: '/notes', element: <NoteListPage /> },
+              { path: '/notes/new', element: <NoteFormPage /> },
+              { path: '/notes/:id', element: <NoteDetailPage /> },
+              { path: '/notes/:id/edit', element: <NoteFormPage /> },
             ],
           },
-          placeholders(
-            ['RECRUIT'],
-            [
-              ['/feedback', 'Feedback'],
-              ['/notes', 'Notes'],
-            ],
-          ),
           placeholders(['MANAGER', 'ADMIN'], [['/recruits', 'Recruits']]),
           placeholders(['ADMIN'], [['/admin/users', 'Users']]),
         ],
