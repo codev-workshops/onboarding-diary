@@ -98,8 +98,16 @@ function NoteForm({ note }: { note?: Note }) {
     if (draft) reset(draft.values, { keepDefaultValues: true });
   }, [draft, reset]);
 
+  // Set while a draft of this form's edits is stored, so undoing every edit removes it again.
+  const draftStored = useRef(false);
   useEffect(() => {
-    if (!isDirty || savedTo || savedRef.current) return;
+    if (savedTo || savedRef.current) return;
+    if (!isDirty) {
+      if (draftStored.current) clearNoteDraft(draftKey);
+      draftStored.current = false;
+      return;
+    }
+    draftStored.current = true;
     writeNoteDraft(draftKey, {
       values: {
         date: values.date ?? '',

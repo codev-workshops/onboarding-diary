@@ -152,6 +152,18 @@ describe('note editor', () => {
     expect(localStorage.getItem(noteDraftKey(RECRUIT.id))).toBeNull();
   });
 
+  it('removes the draft when every edit is undone', async () => {
+    mockApi({ ...signedIn(RECRUIT), 'GET /notes': () => page([]) });
+    renderApp('/notes/new');
+    const user = userEvent.setup();
+
+    const title = await screen.findByLabelText('Title');
+    await user.type(title, 'Oops');
+    expect(localStorage.getItem(noteDraftKey(RECRUIT.id))).toContain('Oops');
+    await user.clear(title);
+    await waitFor(() => expect(localStorage.getItem(noteDraftKey(RECRUIT.id))).toBeNull());
+  });
+
   it('edits only the changed fields and ignores drafts of an older version', async () => {
     const note = makeNote(3);
     localStorage.setItem(
