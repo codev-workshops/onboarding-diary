@@ -19,7 +19,7 @@ import { TaskFormPage } from './features/tasks/TaskFormPage';
 import { TaskListPage } from './features/tasks/TaskListPage';
 import { AppLayout } from './layout/AppLayout';
 import { ComingSoonPage } from './pages/ComingSoonPage';
-import { DashboardPage } from './pages/DashboardPage';
+import { DashboardPage } from './features/dashboard/DashboardPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
