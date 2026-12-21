@@ -15,7 +15,11 @@ export interface IssuedRefreshToken {
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const invalidSession = () => unauthenticated('Session expired; please log in again');
 
-/** Opaque refresh tokens; only their SHA-256 is stored. Each refresh rotates the token. */
+/**
+ * Opaque refresh tokens; only their SHA-256 is stored. Each refresh rotates the token and keeps
+ * the old row as revoked, so a replay can be detected. Logout and sign-out-everywhere delete rows
+ * instead, so a stale cookie from an ended session is just "not found" and revokes nothing else.
+ */
 @Injectable()
 export class RefreshTokenService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -63,16 +67,10 @@ export class RefreshTokenService {
   }
 
   async revoke(token: string): Promise<void> {
-    await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: hashToken(token), revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.prisma.refreshToken.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
 
   async revokeAll(userId: string, db: Prisma.TransactionClient = this.prisma): Promise<void> {
-    await db.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await db.refreshToken.deleteMany({ where: { userId } });
   }
 }
