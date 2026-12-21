@@ -1,5 +1,4 @@
-import { PrismaPg } from '@prisma/adapter-pg';
-import { DEFAULT_DATABASE_URL } from '../src/database/database-url.js';
+import { createPgAdapter, DEFAULT_DATABASE_URL } from '../src/database/database-url.js';
 import { seed, seedPasswordsFromEnv } from '../src/database/seed/seed.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 
@@ -9,7 +8,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL }),
+  adapter: createPgAdapter(process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL),
 });
 
 try {

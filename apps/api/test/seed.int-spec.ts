@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyPassword } from '../src/auth/password.js';
+import { createPgAdapter } from '../src/database/database-url.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEFAULT_SEED_PASSWORDS, seed } from '../src/database/seed/seed.js';
 
@@ -12,12 +12,13 @@ describe('database migrations and seed', () => {
 
   beforeAll(async () => {
     container = await new PostgreSqlContainer('postgres:16-alpine').start();
-    const url = container.getConnectionUri();
+    // A non-default schema proves migrations and the adapter honour `?schema=`.
+    const url = `${container.getConnectionUri()}?schema=diary`;
     execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
       env: { ...process.env, DATABASE_URL: url },
       stdio: 'pipe',
     });
-    prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+    prisma = new PrismaClient({ adapter: createPgAdapter(url) });
   });
 
   afterAll(async () => {
