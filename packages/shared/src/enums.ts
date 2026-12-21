@@ -1,0 +1,46 @@
+import { z } from 'zod';
+
+export const Role = z.enum(['RECRUIT', 'MANAGER', 'ADMIN']);
+export type Role = z.infer<typeof Role>;
+
+export const TaskCategory = z.enum([
+  'TRAINING',
+  'SETUP',
+  'DOCUMENTATION',
+  'MEETING',
+  'SHADOWING',
+  'PROJECT_WORK',
+  'OTHER',
+]);
+export type TaskCategory = z.infer<typeof TaskCategory>;
+
+export const TASK_CATEGORY_LABELS: Record<TaskCategory, string> = {
+  TRAINING: 'Training',
+  SETUP: 'Setup',
+  DOCUMENTATION: 'Documentation',
+  MEETING: 'Meeting',
+  SHADOWING: 'Shadowing',
+  PROJECT_WORK: 'Project Work',
+  OTHER: 'Other',
+};
+
+export const TaskStatus = z.enum(['TODO', 'IN_PROGRESS', 'DONE']);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+export const Priority = z.enum(['LOW', 'MEDIUM', 'HIGH']);
+export type Priority = z.infer<typeof Priority>;
+
+export const IssueSeverity = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+export type IssueSeverity = z.infer<typeof IssueSeverity>;
+
+export const IssueStatus = z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED']);
+export type IssueStatus = z.infer<typeof IssueStatus>;
+
+export const FeedbackType = z.enum(['POSITIVE', 'SUGGESTION', 'CONCERN']);
+export type FeedbackType = z.infer<typeof FeedbackType>;
+
+export const ReportType = z.enum(['tasks', 'issues', 'feedback', 'combined']);
+export type ReportType = z.infer<typeof ReportType>;
+
+export const ReportFormat = z.enum(['json', 'pdf', 'csv']);
+export type ReportFormat = z.infer<typeof ReportFormat>;
