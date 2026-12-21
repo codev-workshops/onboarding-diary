@@ -11,6 +11,7 @@ import { ApiError } from '../../lib/api';
 import { PageHeader } from '../../pages/PageHeader';
 import { errorMessage } from '../tasks/task-format';
 import type { useEntryList } from './entry-list';
+import { useEntryScope } from './entry-scope';
 
 type EntryList = ReturnType<typeof useEntryList>;
 
@@ -26,27 +27,35 @@ export function EntryListLayout({
 }: {
   title: string;
   description: string;
-  newLabel: string;
-  newPath: string;
+  newLabel?: string;
+  newPath?: string;
   list: EntryList;
   /** Rendered both inline (≥ 640 px) and in the mobile filter sheet. */
   filters: ReactNode;
   children: ReactNode;
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const scope = useEntryScope();
   const { activeFilters, clearFilters, detailState } = list;
   return (
     <>
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader title={title} description={description} />
-        <div className="hidden sm:block">
-          <Link to={newPath} state={detailState} className={buttonClasses('primary', 'shrink-0')}>
-            <Plus aria-hidden="true" className="size-4" />
-            {newLabel}
-          </Link>
+      {!scope.readOnly && (
+        <div className="flex items-start justify-between gap-4">
+          <PageHeader title={title} description={description} />
+          {newPath && (
+            <div className="hidden sm:block">
+              <Link
+                to={newPath}
+                state={detailState}
+                className={buttonClasses('primary', 'shrink-0')}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                {newLabel}
+              </Link>
+            </div>
+          )}
         </div>
-      </div>
-
+      )}
       <section aria-label="Filters" className="mb-4">
         <div className="hidden gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:grid sm:grid-cols-3 lg:grid-cols-5">
           {filters}
@@ -66,14 +75,16 @@ export function EntryListLayout({
 
       {children}
 
-      <Link
-        to={newPath}
-        state={detailState}
-        aria-label={newLabel}
-        className="fixed right-4 bottom-20 z-20 flex size-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
-      >
-        <Plus aria-hidden="true" className="size-6" />
-      </Link>
+      {newPath && !scope.readOnly && (
+        <Link
+          to={newPath}
+          state={detailState}
+          aria-label={newLabel}
+          className="fixed right-4 bottom-20 z-20 flex size-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
+        >
+          <Plus aria-hidden="true" className="size-6" />
+        </Link>
+      )}
 
       {filtersOpen && (
         <Dialog
@@ -108,10 +119,11 @@ export function EntryListBody<
   /** Plural, lowercase, e.g. "notes". */
   noun: string;
   emptyMessage: string;
-  newLabel: string;
-  newPath: string;
+  newLabel?: string;
+  newPath?: string;
   children: (data: T) => ReactNode;
 }) {
+  const { readOnly } = useEntryScope();
   const { activeFilters, clearFilters, detailState, pageTooHigh, update } = list;
   const { data, isPending, isError, error, isFetching } = result;
 
@@ -142,16 +154,23 @@ export function EntryListBody<
     return (
       <Card>
         <p className="text-sm text-slate-600">
-          {activeFilters ? `No ${noun} match these filters.` : emptyMessage}
+          {activeFilters
+            ? `No ${noun} match these filters.`
+            : readOnly
+              ? `No ${noun} yet.`
+              : emptyMessage}
         </p>
         {activeFilters > 0 ? (
           <Button variant="secondary" className="mt-4" onClick={clearFilters}>
             Clear filters
           </Button>
         ) : (
-          <Link to={newPath} state={detailState} className={buttonClasses('primary', 'mt-4')}>
-            {newLabel}
-          </Link>
+          newPath &&
+          !readOnly && (
+            <Link to={newPath} state={detailState} className={buttonClasses('primary', 'mt-4')}>
+              {newLabel}
+            </Link>
+          )
         )}
       </Card>
     );

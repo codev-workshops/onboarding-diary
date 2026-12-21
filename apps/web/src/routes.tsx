@@ -1,6 +1,8 @@
 import type { Role } from '@onboarding-diary/shared';
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards';
+import { UserEditPage } from './features/admin/UserEditPage';
+import { UserListPage } from './features/admin/UserListPage';
 import { FeedbackDetailPage } from './features/feedback/FeedbackDetailPage';
 import { FeedbackFormPage } from './features/feedback/FeedbackFormPage';
 import { FeedbackListPage } from './features/feedback/FeedbackListPage';
@@ -10,6 +12,8 @@ import { IssueListPage } from './features/issues/IssueListPage';
 import { NoteDetailPage } from './features/notes/NoteDetailPage';
 import { NoteFormPage } from './features/notes/NoteFormPage';
 import { NoteListPage } from './features/notes/NoteListPage';
+import { RecruitLayout } from './features/recruits/RecruitLayout';
+import { RecruitListPage } from './features/recruits/RecruitListPage';
 import { TaskDetailPage } from './features/tasks/TaskDetailPage';
 import { TaskFormPage } from './features/tasks/TaskFormPage';
 import { TaskListPage } from './features/tasks/TaskListPage';
@@ -73,8 +77,34 @@ export const routes: RouteObject[] = [
               { path: '/notes/:id/edit', element: <NoteFormPage /> },
             ],
           },
-          placeholders(['MANAGER', 'ADMIN'], [['/recruits', 'Recruits']]),
-          placeholders(['ADMIN'], [['/admin/users', 'Users']]),
+          {
+            element: <RequireRole roles={['MANAGER', 'ADMIN']} />,
+            children: [
+              { path: '/recruits', element: <RecruitListPage /> },
+              {
+                path: '/recruits/:recruitId',
+                element: <RecruitLayout />,
+                children: [
+                  { index: true, element: <Navigate to="tasks" replace /> },
+                  { path: 'tasks', element: <TaskListPage /> },
+                  { path: 'tasks/:id', element: <TaskDetailPage /> },
+                  { path: 'issues', element: <IssueListPage /> },
+                  { path: 'issues/:id', element: <IssueDetailPage /> },
+                  { path: 'feedback', element: <FeedbackListPage /> },
+                  { path: 'feedback/:id', element: <FeedbackDetailPage /> },
+                  { path: 'notes', element: <NoteListPage /> },
+                  { path: 'notes/:id', element: <NoteDetailPage /> },
+                ],
+              },
+            ],
+          },
+          {
+            element: <RequireRole roles={['ADMIN']} />,
+            children: [
+              { path: '/admin/users', element: <UserListPage /> },
+              { path: '/admin/users/:id', element: <UserEditPage /> },
+            ],
+          },
         ],
       },
     ],

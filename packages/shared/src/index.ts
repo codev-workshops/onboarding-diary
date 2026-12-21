@@ -8,3 +8,4 @@ export * from './tasks.js';
 export * from './feedback.js';
 export * from './issues.js';
 export * from './notes.js';
+export * from './users.js';

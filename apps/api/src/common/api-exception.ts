@@ -27,3 +27,6 @@ export const forbidden = () =>
 
 export const notFound = (message = 'Not found') =>
   new ApiException(HttpStatus.NOT_FOUND, 'NOT_FOUND', message);
+
+export const invalidState = (message: string) =>
+  new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, 'INVALID_STATE', message);

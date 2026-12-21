@@ -15,6 +15,7 @@ import { feedbackKeys, listFeedback } from '../../lib/feedback-api';
 import { EntryListBody, EntryListLayout } from '../entries/EntryList';
 import { useEntryList } from '../entries/entry-list';
 import { formatDate } from '../tasks/task-format';
+import { useEntryScope } from '../entries/entry-scope';
 import { DeleteFeedbackDialog, FeedbackTypeBadge } from './feedback-ui';
 
 const FILTER_KEYS = ['from', 'to', 'type'] as const;
@@ -95,6 +96,7 @@ function RowActions({
 
 export function FeedbackListPage() {
   const [deleting, setDeleting] = useState<Feedback | null>(null);
+  const scope = useEntryScope();
   const list = useEntryList({
     filterKeys: FILTER_KEYS,
     queryKey: feedbackKeys.list,
@@ -135,9 +137,11 @@ export function FeedbackListPage() {
                       <th scope="col" className="px-4 py-3 font-medium">
                         Type
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
-                        <span className="sr-only">Actions</span>
-                      </th>
+                      {!scope.readOnly && (
+                        <th scope="col" className="px-4 py-3 font-medium">
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -148,7 +152,7 @@ export function FeedbackListPage() {
                         </td>
                         <td className="px-4 py-2">
                           <Link
-                            to={`/feedback/${feedback.id}`}
+                            to={scope.path(`/feedback/${feedback.id}`)}
                             state={detailState}
                             className="font-medium text-slate-900 hover:underline"
                           >
@@ -159,13 +163,15 @@ export function FeedbackListPage() {
                         <td className="px-4 py-2">
                           <FeedbackTypeBadge type={feedback.type} />
                         </td>
-                        <td className="px-4 py-2">
-                          <RowActions
-                            feedback={feedback}
-                            listState={detailState}
-                            onDelete={() => setDeleting(feedback)}
-                          />
-                        </td>
+                        {!scope.readOnly && (
+                          <td className="px-4 py-2">
+                            <RowActions
+                              feedback={feedback}
+                              listState={detailState}
+                              onDelete={() => setDeleting(feedback)}
+                            />
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -180,7 +186,7 @@ export function FeedbackListPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <Link
-                          to={`/feedback/${feedback.id}`}
+                          to={scope.path(`/feedback/${feedback.id}`)}
                           state={detailState}
                           className="font-medium break-words text-slate-900 hover:underline"
                         >
@@ -191,13 +197,15 @@ export function FeedbackListPage() {
                       <FeedbackTypeBadge type={feedback.type} />
                     </div>
                     <p className="mt-2 line-clamp-2 text-sm text-slate-600">{feedback.details}</p>
-                    <div className="mt-2 flex justify-end">
-                      <RowActions
-                        feedback={feedback}
-                        listState={detailState}
-                        onDelete={() => setDeleting(feedback)}
-                      />
-                    </div>
+                    {!scope.readOnly && (
+                      <div className="mt-2 flex justify-end">
+                        <RowActions
+                          feedback={feedback}
+                          listState={detailState}
+                          onDelete={() => setDeleting(feedback)}
+                        />
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

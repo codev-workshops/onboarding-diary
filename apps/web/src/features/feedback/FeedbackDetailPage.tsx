@@ -8,6 +8,7 @@ import { Card } from '../../components/ui/Card';
 import { feedbackKeys, getFeedback } from '../../lib/feedback-api';
 import { EntryLoadState } from '../entries/EntryList';
 import { useEntryListPath } from '../entries/entry-list';
+import { useEntryScope } from '../entries/entry-scope';
 import { formatDate } from '../tasks/task-format';
 import { DeleteFeedbackDialog, FeedbackTypeBadge } from './feedback-ui';
 
@@ -15,15 +16,20 @@ export function FeedbackDetailPage() {
   const { id = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const listPath = useEntryListPath('/feedback');
+  const scope = useEntryScope();
+  const listPath = useEntryListPath(scope.path('/feedback'));
   const [deleting, setDeleting] = useState(false);
-  const query = useQuery({ queryKey: feedbackKeys.detail(id), queryFn: () => getFeedback(id) });
+  const query = useQuery({
+    queryKey: feedbackKeys.detail(id),
+    queryFn: () => getFeedback(id),
+    select: scope.ensureOwner,
+  });
   if (!query.isSuccess) {
     return (
       <EntryLoadState
         query={query}
         noun="Feedback"
-        listPath="/feedback"
+        listPath={scope.path('/feedback')}
         listLabel="Back to feedback"
       />
     );
@@ -45,20 +51,22 @@ export function FeedbackDetailPage() {
               <FeedbackTypeBadge type={feedback.type} />
             </div>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <Link
-              to={`/feedback/${feedback.id}/edit`}
-              state={location.state}
-              className={buttonClasses('secondary')}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-              Edit
-            </Link>
-            <Button variant="secondary" onClick={() => setDeleting(true)}>
-              <Trash2 aria-hidden="true" className="size-4 text-red-600" />
-              Delete
-            </Button>
-          </div>
+          {!scope.readOnly && (
+            <div className="flex shrink-0 gap-2">
+              <Link
+                to={`/feedback/${feedback.id}/edit`}
+                state={location.state}
+                className={buttonClasses('secondary')}
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+                Edit
+              </Link>
+              <Button variant="secondary" onClick={() => setDeleting(true)}>
+                <Trash2 aria-hidden="true" className="size-4 text-red-600" />
+                Delete
+              </Button>
+            </div>
+          )}
         </div>
         <div className="mt-6 border-t border-slate-100 pt-4">
           <h2 className="text-sm font-medium text-slate-800">Details</h2>

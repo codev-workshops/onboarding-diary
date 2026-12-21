@@ -13,6 +13,7 @@ import { EntryListBody, EntryListLayout } from '../entries/EntryList';
 import { useEntryList } from '../entries/entry-list';
 import { formatDate } from '../tasks/task-format';
 import { excerpt } from './note-format';
+import { useEntryScope } from '../entries/entry-scope';
 import { DeleteNoteDialog, TagChips } from './notes-ui';
 
 const FILTER_KEYS = ['q', 'tag', 'from', 'to'] as const;
@@ -69,6 +70,7 @@ function FilterFields({
 
 export function NoteListPage() {
   const [deleting, setDeleting] = useState<Note | null>(null);
+  const scope = useEntryScope();
   const list = useEntryList({ filterKeys: FILTER_KEYS, queryKey: noteKeys.list, fetch: listNotes });
   const { params, setFilter, detailState } = list;
 
@@ -102,7 +104,7 @@ export function NoteListPage() {
                       <div className="min-w-0">
                         <Link
                           id={`note-${note.id}`}
-                          to={`/notes/${note.id}`}
+                          to={scope.path(`/notes/${note.id}`)}
                           state={detailState}
                           className="font-medium break-words text-slate-900 hover:underline"
                         >
@@ -110,24 +112,26 @@ export function NoteListPage() {
                         </Link>
                         <p className="mt-0.5 text-sm text-slate-600">{formatDate(note.date)}</p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Link
-                          to={`/notes/${note.id}/edit`}
-                          state={detailState}
-                          aria-label={`Edit ${note.title}`}
-                          className={buttonClasses('ghost', 'px-3')}
-                        >
-                          <Pencil aria-hidden="true" className="size-4" />
-                        </Link>
-                        <Button
-                          variant="ghost"
-                          className="px-3"
-                          aria-label={`Delete ${note.title}`}
-                          onClick={() => setDeleting(note)}
-                        >
-                          <Trash2 aria-hidden="true" className="size-4 text-red-600" />
-                        </Button>
-                      </div>
+                      {!scope.readOnly && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Link
+                            to={`/notes/${note.id}/edit`}
+                            state={detailState}
+                            aria-label={`Edit ${note.title}`}
+                            className={buttonClasses('ghost', 'px-3')}
+                          >
+                            <Pencil aria-hidden="true" className="size-4" />
+                          </Link>
+                          <Button
+                            variant="ghost"
+                            className="px-3"
+                            aria-label={`Delete ${note.title}`}
+                            onClick={() => setDeleting(note)}
+                          >
+                            <Trash2 aria-hidden="true" className="size-4 text-red-600" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
                     <p className="mt-2 line-clamp-2 text-sm break-words text-slate-600">
                       {excerpt(note.content)}
