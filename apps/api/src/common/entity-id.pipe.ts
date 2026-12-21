@@ -6,6 +6,6 @@ import { notFound } from './api-exception.js';
 export class EntityIdPipe implements PipeTransform<string, string> {
   transform(value: string): string {
     if (!Uuid.safeParse(value).success) throw notFound();
-    return value;
+    return value.toLowerCase();
   }
 }

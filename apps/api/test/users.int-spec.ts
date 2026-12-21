@@ -224,6 +224,14 @@ describe('users and recruits API', () => {
       expect(
         await field(await patchUser('manager', { role: 'RECRUIT', managerId: id.manager })),
       ).toEqual(['managerId']);
+      expect(
+        await field(
+          await as('admin').patch(`/api/v1/users/${id.manager.toUpperCase()}`, {
+            role: 'RECRUIT',
+            managerId: id.manager,
+          }),
+        ),
+      ).toEqual(['managerId']);
       expect(await field(await patchUser('loner', { email: 'x@example.com' }))).toEqual(['email']);
     });
 
@@ -283,6 +291,8 @@ describe('users and recruits API', () => {
       await as('admin').get(`/api/v1/recruits/${id.loner}`).expect(200);
 
       await patchUser('loner', { isActive: true }).expect(200);
+      // Access tokens issued before deactivation stay revoked.
+      expectError(await as('loner').get('/api/v1/me'), 401, 'UNAUTHENTICATED');
       await login('loner@example.com', 'loner-strong-pass-2026').expect(200);
     });
 

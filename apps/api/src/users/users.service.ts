@@ -95,7 +95,7 @@ export class UsersService {
         }
         managerId = null;
       } else if (body.managerId) {
-        if (body.managerId === id) {
+        if (body.managerId.toLowerCase() === id) {
           throw validationError([{ field: 'managerId', message: 'Cannot be the user themself' }]);
         }
         const manager = await tx.user.findFirst({
@@ -117,12 +117,13 @@ export class UsersService {
           role,
           isActive,
           managerId,
+          // Invalidates access tokens issued before deactivation, so reactivating can't revive them.
+          ...(current.isActive && !isActive && { tokenVersion: { increment: 1 } }),
           ...(department && { department }),
           ...(startDate && { startDate: fromIsoDate(startDate) }),
         },
         select: PUBLIC_USER_SELECT,
       });
-      // The access-token guard re-reads `isActive`, so only the refresh tokens need revoking.
       if (!isActive) await this.refreshTokens.revokeAll(id, tx);
       return toPublicUser(row);
     });
