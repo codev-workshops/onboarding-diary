@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "prepare": "husky && pnpm --filter @onboarding-diary/shared build",
+    "prepare": "husky && pnpm --filter @onboarding-diary/shared build && pnpm --filter @onboarding-diary/api db:generate",
     "dev": "pnpm --filter @onboarding-diary/shared build && pnpm --parallel --filter \"./apps/*\" dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @onboarding-diary/shared build && pnpm -r typecheck",
@@ -17,7 +17,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d db",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @onboarding-diary/api db:migrate",
+    "db:seed": "pnpm --filter @onboarding-diary/api db:seed",
+    "db:reset": "pnpm --filter @onboarding-diary/api db:reset"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
