@@ -88,6 +88,18 @@ describe('task list', () => {
     expect(await screen.findByText('No tasks yet. Log your first one!')).toBeInTheDocument();
   });
 
+  it('moves to the last page when the current one is past the end', async () => {
+    const tasks = Array.from({ length: 20 }, (_, i) => makeTask(i + 1));
+    mockApi({
+      ...signedIn(RECRUIT),
+      'GET /tasks': ({ query }) => (query.includes('page=3') ? page([], 20, 3) : page(tasks, 20)),
+    });
+    const router = renderApp('/tasks?status=TODO&page=3');
+
+    expect(await screen.findByText('Showing 1–20 of 20')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?status=TODO');
+  });
+
   it('changes a status from the list', async () => {
     const task = makeTask(1);
     const api = mockApi({

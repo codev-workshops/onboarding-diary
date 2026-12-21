@@ -1,7 +1,7 @@
 import { TASK_CATEGORY_LABELS, TASK_SORT_LABELS, type Task } from '@onboarding-diary/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { buttonClasses } from '../../components/ui/button-classes';
@@ -129,11 +129,27 @@ export function TaskListPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const query = apiQuery(params);
-  const { data, isPending, isError, error, isFetching } = useQuery({
+  const { data, isPending, isError, error, isFetching, isPlaceholderData } = useQuery({
     queryKey: taskKeys.list(query),
     queryFn: () => listTasks(query),
     placeholderData: keepPreviousData,
   });
+
+  // e.g. after deleting the only task on the last page: go to the new last page.
+  const lastPage = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const pageTooHigh = !!data && !isPlaceholderData && data.page > lastPage;
+  useEffect(() => {
+    if (!pageTooHigh) return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (lastPage > 1) next.set('page', String(lastPage));
+        else next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [pageTooHigh, lastPage, setParams]);
 
   const activeFilters = FILTER_KEYS.filter((key) => params.get(key)).length;
   const update = (changes: Record<string, string>) =>
@@ -153,7 +169,7 @@ export function TaskListPage() {
   const detailState = { listSearch: location.search };
 
   let content;
-  if (isPending) {
+  if (isPending || pageTooHigh) {
     content = (
       <div role="status" className="flex justify-center p-10 text-slate-500">
         <Spinner className="size-6" />
