@@ -1,4 +1,4 @@
-import type { RecruitSummary, ReportPreview } from '@onboarding-diary/shared';
+import type { PublicUser, RecruitSummary, ReportPreview } from '@onboarding-diary/shared';
 import { shiftIsoDate } from '@onboarding-diary/shared';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,6 +14,22 @@ const NIMAL: RecruitSummary = {
   taskCompletion: { done: 15, total: 24, pct: 63 },
   openIssues: 3,
   lastActivityAt: null,
+};
+
+const ADMIN: PublicUser = {
+  ...MANAGER,
+  id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  name: 'Admin User',
+  email: 'admin@onboarding.local',
+  role: 'ADMIN',
+};
+
+// Promoted to manager, so no longer in the recruit list; admins can still report on them.
+const PROMOTED: RecruitSummary = {
+  ...NIMAL,
+  id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  name: 'Kamal Perera',
+  role: 'MANAGER',
 };
 
 const PREVIEW: ReportPreview = {
@@ -61,6 +77,8 @@ function setup(user = RECRUIT, download: () => Response = () => new Response('a,
   const api = mockApi({
     ...signedIn(user),
     'GET /recruits': () => Response.json({ data: [NIMAL], page: 1, pageSize: 100, total: 1 }),
+    [`GET /recruits/${NIMAL.id}`]: () => Response.json({ data: NIMAL }),
+    [`GET /recruits/${PROMOTED.id}`]: () => Response.json({ data: PROMOTED }),
     'GET /reports': ({ query }) => {
       if (new URLSearchParams(query).get('format') === 'json')
         return Response.json({ data: PREVIEW });
@@ -157,6 +175,15 @@ describe('reports', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
     await screen.findByText('6/12 done (50%)');
     expect(queryOf(api.callsTo('GET /reports')[0]).ownerId).toBe(RECRUIT.id);
+  });
+
+  it('lets admins report on a user promoted out of the recruit list', async () => {
+    const { user } = setup(ADMIN);
+    renderApp(`/reports?ownerId=${PROMOTED.id}`);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled());
+    expect(screen.getByLabelText('Recruit')).toHaveDisplayValue('Kamal Perera');
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText('6/12 done (50%)')).toBeInTheDocument();
   });
 
   it('flags a reversed custom range and blocks the buttons', async () => {

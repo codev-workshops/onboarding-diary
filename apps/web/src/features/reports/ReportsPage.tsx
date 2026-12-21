@@ -22,10 +22,10 @@ import { Spinner } from '../../components/ui/Spinner';
 import { TextField } from '../../components/ui/TextField';
 import { localTodayIso } from '../../lib/dates';
 import { downloadReport, previewReport, reportKeys } from '../../lib/reports-api';
+import { getRecruit, recruitKeys } from '../../lib/users-api';
 import { PageHeader } from '../../pages/PageHeader';
 import { parsePreset, RANGE_LABELS, RANGE_PRESETS } from '../dashboard/date-range';
 import { RecruitSelect } from '../recruits/RecruitSelect';
-import { useAllRecruits } from '../recruits/use-all-recruits';
 import { errorMessage, formatDate } from '../tasks/task-format';
 import { rangeError, reportRange } from './report-range';
 
@@ -44,13 +44,16 @@ export function ReportsPage() {
   const user = useCurrentUser();
   const isRecruit = user.role === 'RECRUIT';
   const [params, setParams] = useSearchParams();
-  const recruits = useAllRecruits();
   const today = localTodayIso();
 
   const ownerId = isRecruit ? user.id : (params.get('ownerId') ?? '');
-  const startDate = isRecruit
-    ? user.startDate
-    : recruits.data?.find((r) => r.id === ownerId)?.startDate;
+  // Fetched on its own: admins can also report on users promoted out of the recruit list.
+  const owner = useQuery({
+    queryKey: recruitKeys.detail(ownerId),
+    queryFn: () => getRecruit(ownerId),
+    enabled: !isRecruit && !!ownerId,
+  });
+  const startDate = isRecruit ? user.startDate : owner.data?.startDate;
   const preset = parsePreset(params.get('range'));
   const range =
     preset === 'custom'
@@ -116,6 +119,7 @@ export function ReportsPage() {
           {!isRecruit && (
             <RecruitSelect
               value={ownerId}
+              selectedName={owner.data?.name}
               emptyOption="Choose a recruit"
               onChange={(id) => update({ ownerId: id })}
             />
