@@ -21,10 +21,10 @@ import { Spinner } from '../../components/ui/Spinner';
 import { TextField } from '../../components/ui/TextField';
 import { dashboardKeys, getDashboard } from '../../lib/dashboard-api';
 import { localTodayIso } from '../../lib/dates';
-import { listAllRecruits, recruitKeys } from '../../lib/users-api';
 import { PageHeader } from '../../pages/PageHeader';
 import { SeverityBadge } from '../issues/issue-ui';
 import { TaskProgress } from '../recruits/recruit-ui';
+import { RecruitSelect } from '../recruits/RecruitSelect';
 import { errorMessage, formatDate } from '../tasks/task-format';
 import { parsePreset, presetRange, RANGE_LABELS, RANGE_PRESETS } from './date-range';
 
@@ -97,7 +97,11 @@ export function DashboardPage() {
         className="mb-6 grid gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-4"
       >
         {!isRecruit && (
-          <RecruitSelect value={ownerId ?? ''} onChange={(id) => update({ ownerId: id })} />
+          <RecruitSelect
+            value={ownerId ?? ''}
+            emptyOption={user.role === 'ADMIN' ? 'All recruits' : 'All my recruits'}
+            onChange={(id) => update({ ownerId: id })}
+          />
         )}
         <SelectField
           label="Date range"
@@ -151,29 +155,6 @@ export function DashboardPage() {
         />
       )}
     </>
-  );
-}
-
-function RecruitSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const user = useCurrentUser();
-  const recruits = useQuery({ queryKey: recruitKeys.allList, queryFn: listAllRecruits });
-  const options = (recruits.data ?? []).map((r) => ({
-    value: r.id,
-    label: r.isActive ? r.name : `${r.name} (inactive)`,
-  }));
-  // A saved recruit who has left scope (e.g. reassigned) stays selected, so "All" can clear it.
-  if (value && recruits.isSuccess && !options.some((o) => o.value === value)) {
-    options.push({ value, label: 'Recruit not found' });
-  }
-  return (
-    <SelectField
-      label="Recruit"
-      emptyOption={user.role === 'ADMIN' ? 'All recruits' : 'All my recruits'}
-      options={options}
-      value={value}
-      disabled={recruits.isPending}
-      onChange={(e) => onChange(e.target.value)}
-    />
   );
 }
 

@@ -18,7 +18,7 @@ import { EntryScopeService } from '../entries/entry-scope.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromIsoDate } from '../users/public-user.js';
 
-const ISSUE_SELECT = {
+export const ISSUE_SELECT = {
   id: true,
   date: true,
   title: true,
@@ -32,7 +32,7 @@ const ISSUE_SELECT = {
   owner: { select: { id: true, name: true } },
 } as const satisfies Prisma.IssueEntrySelect;
 
-type IssueRow = Prisma.IssueEntryGetPayload<{ select: typeof ISSUE_SELECT }>;
+export type IssueRow = Prisma.IssueEntryGetPayload<{ select: typeof ISSUE_SELECT }>;
 
 // `id` last keeps pagination stable on ties. Postgres orders enums by declaration order.
 const ORDER_BY: Record<IssueSort, Prisma.IssueEntryOrderByWithRelationInput[]> = {
@@ -45,7 +45,7 @@ const ORDER_BY: Record<IssueSort, Prisma.IssueEntryOrderByWithRelationInput[]> =
 const missingResolution = () =>
   validationError([{ field: 'resolutionNotes', message: RESOLUTION_NOTES_REQUIRED }]);
 
-function toIssue(row: IssueRow): Issue {
+export function toIssue(row: IssueRow): Issue {
   return {
     ...row,
     date: toIsoDate(row.date),

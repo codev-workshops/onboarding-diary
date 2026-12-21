@@ -16,7 +16,7 @@ import { EntryScopeService } from '../entries/entry-scope.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromIsoDate } from '../users/public-user.js';
 
-const TASK_SELECT = {
+export const TASK_SELECT = {
   id: true,
   date: true,
   title: true,
@@ -29,7 +29,7 @@ const TASK_SELECT = {
   owner: { select: { id: true, name: true } },
 } as const satisfies Prisma.TaskEntrySelect;
 
-type TaskRow = Prisma.TaskEntryGetPayload<{ select: typeof TASK_SELECT }>;
+export type TaskRow = Prisma.TaskEntryGetPayload<{ select: typeof TASK_SELECT }>;
 
 // `id` last keeps pagination stable when dates or priorities tie.
 const ORDER_BY: Record<TaskSort, Prisma.TaskEntryOrderByWithRelationInput[]> = {
@@ -40,7 +40,7 @@ const ORDER_BY: Record<TaskSort, Prisma.TaskEntryOrderByWithRelationInput[]> = {
   'createdAt:desc': [{ createdAt: 'desc' }, { id: 'asc' }],
 };
 
-function toTask(row: TaskRow): Task {
+export function toTask(row: TaskRow): Task {
   return {
     ...row,
     date: toIsoDate(row.date),

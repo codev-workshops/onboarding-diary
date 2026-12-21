@@ -12,7 +12,7 @@ const SearchText = z
   .max(USER_SEARCH_MAX, `Must be at most ${USER_SEARCH_MAX} characters`)
   .transform((v) => v || undefined);
 
-const BooleanParam = z.enum(['true', 'false']).transform((v) => v === 'true');
+export const BooleanParam = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 export const UserSort = z.enum(['name:asc', 'createdAt:desc', 'startDate:desc']);
 export type UserSort = z.infer<typeof UserSort>;

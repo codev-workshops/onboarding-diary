@@ -1,8 +1,9 @@
 import { ROLE_LABELS } from '@onboarding-diary/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, FileText } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom';
+import { buttonClasses } from '../../components/ui/button-classes';
 import { Card } from '../../components/ui/Card';
 import { FullPageSpinner } from '../../components/ui/Spinner';
 import { ApiError } from '../../lib/api';
@@ -63,15 +64,21 @@ export function RecruitLayout() {
         <ArrowLeft aria-hidden="true" className="size-4" />
         All recruits
       </Link>
-      <header className="mb-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold break-words text-slate-900">{recruit.name}</h1>
-          <InactiveBadge isActive={recruit.isActive} />
+      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold break-words text-slate-900">{recruit.name}</h1>
+            <InactiveBadge isActive={recruit.isActive} />
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {recruit.role !== 'RECRUIT' && `${ROLE_LABELS[recruit.role]} · `}
+            {recruit.department} · {recruit.email}
+          </p>
         </div>
-        <p className="mt-1 text-sm text-slate-600">
-          {recruit.role !== 'RECRUIT' && `${ROLE_LABELS[recruit.role]} · `}
-          {recruit.department} · {recruit.email}
-        </p>
+        <Link to={`/reports?ownerId=${recruit.id}`} className={buttonClasses('secondary')}>
+          <FileText aria-hidden="true" className="size-4" />
+          Generate report
+        </Link>
       </header>
       <dl className="mb-6 grid grid-cols-2 gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:grid-cols-3 lg:grid-cols-5">
         <Stat label="Start date">{formatDate(recruit.startDate)}</Stat>

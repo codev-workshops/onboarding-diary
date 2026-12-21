@@ -1,4 +1,3 @@
-import type { Role } from '@onboarding-diary/shared';
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards';
 import { UserEditPage } from './features/admin/UserEditPage';
@@ -18,24 +17,13 @@ import { TaskDetailPage } from './features/tasks/TaskDetailPage';
 import { TaskFormPage } from './features/tasks/TaskFormPage';
 import { TaskListPage } from './features/tasks/TaskListPage';
 import { AppLayout } from './layout/AppLayout';
-import { ComingSoonPage } from './pages/ComingSoonPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { ReportsPage } from './features/reports/ReportsPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SignupPage } from './pages/SignupPage';
-
-/** Routes from later build steps; placeholders until then, but already role-guarded. */
-function placeholders(roles: Role[], pages: Array<[path: string, title: string]>): RouteObject {
-  return {
-    element: <RequireRole roles={roles} />,
-    children: pages.map(([path, title]) => ({
-      path: `${path}/*`,
-      element: <ComingSoonPage title={title} />,
-    })),
-  };
-}
 
 export const routes: RouteObject[] = [
   {
@@ -55,7 +43,7 @@ export const routes: RouteObject[] = [
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/profile', element: <ProfilePage /> },
           { path: '/403', element: <ForbiddenPage /> },
-          placeholders(['RECRUIT', 'MANAGER', 'ADMIN'], [['/reports', 'Reports']]),
+          { path: '/reports', element: <ReportsPage /> },
           {
             element: <RequireRole roles={['RECRUIT']} />,
             children: [

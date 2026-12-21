@@ -17,7 +17,7 @@ import { EntryScopeService } from '../entries/entry-scope.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromIsoDate } from '../users/public-user.js';
 
-const NOTE_SELECT = {
+export const NOTE_SELECT = {
   id: true,
   date: true,
   title: true,
@@ -28,7 +28,7 @@ const NOTE_SELECT = {
   owner: { select: { id: true, name: true } },
 } as const satisfies Prisma.AdditionalNoteSelect;
 
-type NoteRow = Prisma.AdditionalNoteGetPayload<{ select: typeof NOTE_SELECT }>;
+export type NoteRow = Prisma.AdditionalNoteGetPayload<{ select: typeof NOTE_SELECT }>;
 
 // `id` last keeps pagination stable when dates tie.
 const ORDER_BY: Record<NoteSort, Prisma.AdditionalNoteOrderByWithRelationInput[]> = {
@@ -37,7 +37,7 @@ const ORDER_BY: Record<NoteSort, Prisma.AdditionalNoteOrderByWithRelationInput[]
   'createdAt:desc': [{ createdAt: 'desc' }, { id: 'asc' }],
 };
 
-function toNote(row: NoteRow): Note {
+export function toNote(row: NoteRow): Note {
   return {
     ...row,
     date: toIsoDate(row.date),
