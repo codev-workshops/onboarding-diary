@@ -1,6 +1,9 @@
 import type { Role } from '@onboarding-diary/shared';
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards';
+import { IssueDetailPage } from './features/issues/IssueDetailPage';
+import { IssueFormPage } from './features/issues/IssueFormPage';
+import { IssueListPage } from './features/issues/IssueListPage';
 import { TaskDetailPage } from './features/tasks/TaskDetailPage';
 import { TaskFormPage } from './features/tasks/TaskFormPage';
 import { TaskListPage } from './features/tasks/TaskListPage';
@@ -50,12 +53,15 @@ export const routes: RouteObject[] = [
               { path: '/tasks/new', element: <TaskFormPage /> },
               { path: '/tasks/:id', element: <TaskDetailPage /> },
               { path: '/tasks/:id/edit', element: <TaskFormPage /> },
+              { path: '/issues', element: <IssueListPage /> },
+              { path: '/issues/new', element: <IssueFormPage /> },
+              { path: '/issues/:id', element: <IssueDetailPage /> },
+              { path: '/issues/:id/edit', element: <IssueFormPage /> },
             ],
           },
           placeholders(
             ['RECRUIT'],
             [
-              ['/issues', 'Issues'],
               ['/feedback', 'Feedback'],
               ['/notes', 'Notes'],
             ],
