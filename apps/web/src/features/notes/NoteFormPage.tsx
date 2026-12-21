@@ -98,16 +98,19 @@ function NoteForm({ note }: { note?: Note }) {
     if (draft) reset(draft.values, { keepDefaultValues: true });
   }, [draft, reset]);
 
-  // Set while a draft of this form's edits is stored, so undoing every edit removes it again.
-  const draftStored = useRef(false);
+  // When this tab last stored a draft, so undoing every edit removes that draft but not
+  // one another tab has written since.
+  const draftSavedAt = useRef<string | null>(null);
   useEffect(() => {
     if (savedTo || savedRef.current) return;
     if (!isDirty) {
-      if (draftStored.current) clearNoteDraft(draftKey);
-      draftStored.current = false;
+      if (draftSavedAt.current && readNoteDraft(draftKey)?.savedAt === draftSavedAt.current)
+        clearNoteDraft(draftKey);
+      draftSavedAt.current = null;
       return;
     }
-    draftStored.current = true;
+    const savedAt = new Date().toISOString();
+    draftSavedAt.current = savedAt;
     writeNoteDraft(draftKey, {
       values: {
         date: values.date ?? '',
@@ -115,7 +118,7 @@ function NoteForm({ note }: { note?: Note }) {
         content: values.content ?? '',
         tags: (values.tags ?? []).filter((t): t is string => !!t),
       },
-      savedAt: new Date().toISOString(),
+      savedAt,
       baseUpdatedAt: note?.updatedAt ?? null,
     });
   }, [values, isDirty, savedTo, draftKey, note?.updatedAt]);

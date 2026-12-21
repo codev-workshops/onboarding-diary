@@ -176,6 +176,25 @@ describe('note editor', () => {
     await waitFor(() => expect(localStorage.getItem(noteDraftKey(RECRUIT.id))).toBeNull());
   });
 
+  it("keeps another tab's draft when every edit is undone", async () => {
+    mockApi({ ...signedIn(RECRUIT), 'GET /notes': () => page([]) });
+    renderApp('/notes/new');
+    const user = userEvent.setup();
+    const key = noteDraftKey(RECRUIT.id);
+
+    const title = await screen.findByLabelText('Title');
+    await user.type(title, 'Oops');
+    const other = {
+      values: { date: '2026-12-01', title: 'Other tab', content: '', tags: [] },
+      savedAt: '2026-12-01T09:00:00.000Z',
+      baseUpdatedAt: null,
+    };
+    localStorage.setItem(key, JSON.stringify(other));
+    await user.clear(title);
+    await waitFor(() => expect(title).toHaveValue(''));
+    expect(localStorage.getItem(key)).toContain('Other tab');
+  });
+
   it('edits only the changed fields and ignores drafts of an older version', async () => {
     const note = makeNote(3);
     localStorage.setItem(
