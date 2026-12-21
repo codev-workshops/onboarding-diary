@@ -15,6 +15,13 @@ export interface IssuedRefreshToken {
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const invalidSession = () => unauthenticated('Session expired; please log in again');
 
+/** What an access token is signed for. */
+export interface TokenSubject {
+  id: string;
+  role: Role;
+  tokenVersion: number;
+}
+
 /**
  * Opaque refresh tokens; only their SHA-256 is stored. Each refresh rotates the token and keeps
  * the old row as revoked, so a replay can be detected. Logout and sign-out-everywhere delete rows
@@ -38,12 +45,10 @@ export class RefreshTokenService {
    * Revokes the presented token and issues a new one. Presenting an already-revoked token means
    * it was stolen or replayed, so every session of that user is revoked.
    */
-  async rotate(
-    token: string,
-  ): Promise<{ user: { id: string; role: Role }; refreshToken: IssuedRefreshToken }> {
+  async rotate(token: string): Promise<{ user: TokenSubject; refreshToken: IssuedRefreshToken }> {
     const found = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { user: { select: { id: true, role: true, isActive: true } } },
+      include: { user: { select: { id: true, role: true, isActive: true, tokenVersion: true } } },
     });
     if (!found) throw invalidSession();
     if (found.revokedAt) {
@@ -63,7 +68,8 @@ export class RefreshTokenService {
       if (count === 0) throw invalidSession();
       return this.issue(found.userId, tx);
     });
-    return { user: { id: found.user.id, role: found.user.role }, refreshToken };
+    const { id, role, tokenVersion } = found.user;
+    return { user: { id, role, tokenVersion }, refreshToken };
   }
 
   /** Ends the presented session. A rotated (already revoked) token here is a replay, as in `rotate`. */

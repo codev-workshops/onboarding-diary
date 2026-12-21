@@ -5,7 +5,6 @@ import {
   isPasswordSameAsEmail,
   type LoginRequest,
   type PublicUser,
-  type Role,
   type SignupRequest,
   type UpdateMeRequest,
 } from '@onboarding-diary/shared';
@@ -17,7 +16,11 @@ import type { AccessTokenPayload } from './access-token.guard.js';
 import { COMMON_PASSWORDS } from './common-passwords.js';
 import { LoginRateLimiter, loginRateLimitKeys } from './login-rate-limiter.js';
 import { hashPassword, verifyPassword } from './password.js';
-import { type IssuedRefreshToken, RefreshTokenService } from './refresh-token.service.js';
+import {
+  type IssuedRefreshToken,
+  RefreshTokenService,
+  type TokenSubject,
+} from './refresh-token.service.js';
 
 export interface Session {
   accessToken: string;
@@ -58,9 +61,10 @@ export class AuthService {
           startDate: fromIsoDate(startDate),
           passwordHash: await hashPassword(password),
         },
-        select: PUBLIC_USER_SELECT,
+        select: { ...PUBLIC_USER_SELECT, tokenVersion: true },
       });
-      return await this.startSession(toPublicUser(user));
+      const { tokenVersion, ...publicUser } = user;
+      return await this.startSession(toPublicUser(publicUser), tokenVersion);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ApiException(HttpStatus.CONFLICT, 'EMAIL_TAKEN', 'Email is already registered', [
@@ -84,7 +88,7 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { ...PUBLIC_USER_SELECT, passwordHash: true },
+      select: { ...PUBLIC_USER_SELECT, passwordHash: true, tokenVersion: true },
     });
     const passwordOk = user
       ? await verifyPassword(user.passwordHash, password)
@@ -93,8 +97,8 @@ export class AuthService {
     if (!user || !passwordOk || !user.isActive) throw unauthenticated(INVALID_CREDENTIALS);
     this.rateLimiter.succeeded(keys, attemptAt);
 
-    const { passwordHash: _, ...publicUser } = user;
-    return this.startSession(toPublicUser(publicUser));
+    const { passwordHash: _, tokenVersion, ...publicUser } = user;
+    return this.startSession(toPublicUser(publicUser), tokenVersion);
   }
 
   async refresh(
@@ -127,11 +131,14 @@ export class AuthService {
     return toPublicUser(user);
   }
 
-  /** Changes the password, signs out every other session and returns a fresh refresh token. */
+  /**
+   * Changes the password and signs out every other session: their refresh tokens are deleted and
+   * bumping `tokenVersion` invalidates their access tokens. This client gets fresh tokens.
+   */
   async changePassword(
     userId: string,
     { currentPassword, newPassword }: ChangePasswordRequest,
-  ): Promise<IssuedRefreshToken> {
+  ): Promise<{ accessToken: string; refreshToken: IssuedRefreshToken }> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { email: true, passwordHash: true },
@@ -144,23 +151,28 @@ export class AuthService {
     assertAcceptablePassword(newPassword, user.email, 'newPassword');
 
     const passwordHash = await hashPassword(newPassword);
-    return this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+    const { subject, refreshToken } = await this.prisma.$transaction(async (tx) => {
+      const subject = await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash, tokenVersion: { increment: 1 } },
+        select: { id: true, role: true, tokenVersion: true },
+      });
       await this.refreshTokens.revokeAll(userId, tx);
-      return this.refreshTokens.issue(userId, tx);
+      return { subject, refreshToken: await this.refreshTokens.issue(userId, tx) };
     });
+    return { accessToken: await this.signAccessToken(subject), refreshToken };
   }
 
-  private async startSession(user: PublicUser): Promise<Session> {
+  private async startSession(user: PublicUser, tokenVersion: number): Promise<Session> {
     return {
-      accessToken: await this.signAccessToken(user),
+      accessToken: await this.signAccessToken({ id: user.id, role: user.role, tokenVersion }),
       refreshToken: await this.refreshTokens.issue(user.id),
       user,
     };
   }
 
-  private signAccessToken(user: { id: string; role: Role }): Promise<string> {
-    const payload: AccessTokenPayload = { sub: user.id, role: user.role };
+  private signAccessToken(user: TokenSubject): Promise<string> {
+    const payload: AccessTokenPayload = { sub: user.id, role: user.role, ver: user.tokenVersion };
     return this.jwt.signAsync(payload);
   }
 }

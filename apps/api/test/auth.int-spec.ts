@@ -1,7 +1,13 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { ApiErrorBody, AuthResponse, MeResponse, todayIso } from '@onboarding-diary/shared';
+import {
+  ApiErrorBody,
+  AuthResponse,
+  MeResponse,
+  RefreshResponse,
+  todayIso,
+} from '@onboarding-diary/shared';
 import { execFileSync } from 'node:child_process';
 import request, { type Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -281,9 +287,9 @@ describe('auth API', () => {
     });
 
     it('changes the password and signs out other sessions only', async () => {
-      const other = refreshCookie(
-        await login('recruit@onboarding.local', DEFAULT_SEED_PASSWORDS.recruit),
-      );
+      const otherLogin = await login('recruit@onboarding.local', DEFAULT_SEED_PASSWORDS.recruit);
+      const other = refreshCookie(otherLogin);
+      const otherAccess = AuthResponse.parse(otherLogin.body).accessToken;
       const token = await session();
       const change = (currentPassword: string, newPassword: string) =>
         http()
@@ -296,7 +302,17 @@ describe('auth API', () => {
         { field: 'currentPassword', message: 'Current password is incorrect' },
       ]);
 
-      const ok = await change(DEFAULT_SEED_PASSWORDS.recruit, 'a-brand-new-password').expect(204);
+      const ok = await change(DEFAULT_SEED_PASSWORDS.recruit, 'a-brand-new-password').expect(200);
+      const { accessToken: newAccess } = RefreshResponse.parse(ok.body);
+      // Access tokens issued before the change stop working at once, including this client's.
+      for (const old of [otherAccess, token]) {
+        expectError(
+          await http().get('/api/v1/me').set('Authorization', `Bearer ${old}`),
+          401,
+          'UNAUTHENTICATED',
+        );
+      }
+      await http().get('/api/v1/me').set('Authorization', `Bearer ${newAccess}`).expect(200);
       // The signed-out device refreshing first must not end the session that changed the password.
       expectError(
         await http().post('/api/v1/auth/refresh').set('Cookie', other),

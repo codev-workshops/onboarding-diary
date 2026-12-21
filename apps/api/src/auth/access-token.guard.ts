@@ -10,11 +10,14 @@ import { type AuthUser, IS_PUBLIC_KEY } from './auth-user.js';
 export interface AccessTokenPayload {
   sub: string;
   role: Role;
+  /** `User.tokenVersion` at signing time. */
+  ver: number;
 }
 
 /**
  * Global guard: every route needs a valid `Authorization: Bearer <accessToken>` unless marked
- * `@Public()`. The user is re-read on each request so deactivation and role changes apply at once.
+ * `@Public()`. The user is re-read on each request so deactivation, role changes and password
+ * changes (via `tokenVersion`) apply at once.
  */
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
@@ -44,9 +47,10 @@ export class AccessTokenGuard implements CanActivate {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, role: true, isActive: true },
+      select: { id: true, email: true, role: true, isActive: true, tokenVersion: true },
     });
-    if (!user?.isActive) throw unauthenticated('Access token is invalid or expired');
+    if (!user?.isActive || user.tokenVersion !== payload.ver)
+      throw unauthenticated('Access token is invalid or expired');
 
     request.user = { id: user.id, email: user.email, role: user.role };
     return true;
