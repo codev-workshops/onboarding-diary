@@ -142,7 +142,8 @@ function IssueForm({ issue }: { issue?: Issue }) {
             error={errors.description?.message}
             {...register('description')}
           />
-          {(resolving || !!issue?.resolutionNotes) && (
+          {/* Never hide notes that would still be submitted. */}
+          {(resolving || !!issue?.resolutionNotes || !!notes) && (
             <TextAreaField
               label={resolving ? 'Resolution notes' : 'Resolution notes (optional)'}
               maxLength={ISSUE_TEXT_MAX}
