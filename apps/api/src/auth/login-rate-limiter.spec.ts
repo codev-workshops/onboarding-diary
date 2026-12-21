@@ -25,6 +25,22 @@ describe('LoginRateLimiter', () => {
     expect(limiter.isBlocked(keys, 1000 + LOGIN_WINDOW_MS)).toBe(false);
   });
 
+  it('counts concurrent attempts before they finish, so a 6th parallel guess is refused', () => {
+    const limiter = new LoginRateLimiter();
+    const admitted = Array.from({ length: 6 }, () => limiter.tryAttempt(keys, 1000));
+    expect(admitted).toEqual([true, true, true, true, true, false]);
+  });
+
+  it('succeeded forgets the email failures and only this attempt for the IP', () => {
+    const limiter = new LoginRateLimiter();
+    for (let i = 0; i < 4; i++) limiter.tryAttempt(keys, 1000 + i);
+    limiter.tryAttempt(keys, 2000);
+    limiter.succeeded(keys, 2000);
+    expect(limiter.isBlocked([keys[0]], 2000)).toBe(false);
+    expect(limiter.tryAttempt([keys[1]], 2000)).toBe(true);
+    expect(limiter.isBlocked([keys[1]], 2000)).toBe(true);
+  });
+
   it('reset clears a single key', () => {
     const limiter = new LoginRateLimiter();
     for (let i = 0; i < 5; i++) limiter.recordFailure(keys, 1000);

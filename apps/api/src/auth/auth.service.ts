@@ -73,7 +73,8 @@ export class AuthService {
 
   async login({ email, password }: LoginRequest, ip: string): Promise<Session> {
     const keys = loginRateLimitKeys(email, ip);
-    if (this.rateLimiter.isBlocked(keys)) {
+    const attemptAt = Date.now();
+    if (!this.rateLimiter.tryAttempt(keys, attemptAt)) {
       throw new ApiException(
         HttpStatus.TOO_MANY_REQUESTS,
         'RATE_LIMITED',
@@ -89,11 +90,8 @@ export class AuthService {
       ? await verifyPassword(user.passwordHash, password)
       : await verifyPassword(await (this.dummyHash ??= hashPassword('dummy')), password);
 
-    if (!user || !passwordOk || !user.isActive) {
-      this.rateLimiter.recordFailure(keys);
-      throw unauthenticated(INVALID_CREDENTIALS);
-    }
-    this.rateLimiter.reset(keys[0]);
+    if (!user || !passwordOk || !user.isActive) throw unauthenticated(INVALID_CREDENTIALS);
+    this.rateLimiter.succeeded(keys, attemptAt);
 
     const { passwordHash: _, ...publicUser } = user;
     return this.startSession(toPublicUser(publicUser));

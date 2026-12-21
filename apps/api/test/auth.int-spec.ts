@@ -145,6 +145,19 @@ describe('auth API', () => {
       expect(unknown.body).toEqual(wrong.body);
     });
 
+    it('limits concurrent guesses too', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => login('admin@onboarding.local', 'wrong-guess')),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([401, 401, 401, 401, 401, 429, 429, 429]);
+    });
+
+    it('does not count successful logins towards the IP limit', async () => {
+      for (let i = 0; i < 6; i++) {
+        await login('admin@onboarding.local', DEFAULT_SEED_PASSWORDS.admin).expect(200);
+      }
+    });
+
     it('returns 429 after 5 failures, even with the right password', async () => {
       for (let i = 0; i < 5; i++) await login('manager@onboarding.local', 'wrong').expect(401);
       const res = await login('manager@onboarding.local', DEFAULT_SEED_PASSWORDS.manager);
