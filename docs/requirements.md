@@ -40,7 +40,7 @@ Out of scope for the MVP: email delivery, SSO, file attachments, audit log, opti
 | Database / ORM | PostgreSQL 16 + Prisma | Relational data, typed client, migrations and seeding |
 | Auth | Email + password (argon2id). JWT access token (15 min) in memory; refresh token (7 days, rotated) in an `httpOnly`, `Secure`, `SameSite=Lax` cookie | Matches requirements; no external IdP |
 | PDF / CSV | `pdfmake` (server-side), `csv-stringify` (streamed, UTF-8 with BOM), `archiver` for combined CSV zip | Lightweight, no headless browser |
-| Testing | Vitest + Testing Library (web), Jest + Supertest + Testcontainers-Postgres (api), Playwright E2E per role | Unit, real-DB integration, and role-based E2E |
+| Testing | Vitest + Testing Library (web), Vitest + Supertest + Testcontainers-Postgres (api; NestJS 12 is ESM-only, so Jest is not used), Playwright E2E per role | Unit, real-DB integration, and role-based E2E |
 | Tooling | ESLint + Prettier, Husky + lint-staged, Docker Compose (Postgres), GitHub Actions CI (lint, typecheck, test, build) | |
 
 **Alternative considered — Next.js 15 full-stack (App Router + Prisma + Auth.js).** One deployable and less
