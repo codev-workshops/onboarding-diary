@@ -34,11 +34,12 @@ const NIMAL: RecruitSummary = {
   lastActivityAt: null,
 };
 
-function setup(user = RECRUIT, summary = SUMMARY) {
+function setup(user = RECRUIT, summary = SUMMARY, extra: Parameters<typeof mockApi>[0] = {}) {
   const api = mockApi({
     ...signedIn(user),
     'GET /dashboard': () => Response.json({ data: summary }),
     'GET /recruits': () => Response.json({ data: [NIMAL], page: 1, pageSize: 100, total: 1 }),
+    ...extra,
   });
   const lastQuery = () => api.callsTo('GET /dashboard').at(-1)?.query;
   return { api, lastQuery, user: userEvent.setup() };
@@ -120,6 +121,26 @@ describe('dashboard', () => {
     );
     await user.click(screen.getByRole('link', { name: /Week two reflections/ }));
     expect(router.state.location.pathname).toBe(`/recruits/${RECRUIT.id}/notes/${NOTE_ID}`);
+  });
+
+  it('offers recruits from every page', async () => {
+    const recruit = (n: number) => ({
+      ...NIMAL,
+      id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+      name: `Recruit ${n}`,
+    });
+    const { api } = setup(MANAGER, SUMMARY, {
+      'GET /recruits': ({ query }) => {
+        const page = Number(new URLSearchParams(query).get('page'));
+        const data = Array.from({ length: page === 1 ? 100 : 1 }, (_, i) =>
+          recruit((page - 1) * 100 + i + 1),
+        );
+        return Response.json({ data, page, pageSize: 100, total: 101 });
+      },
+    });
+    renderApp('/dashboard');
+    expect(await screen.findByRole('option', { name: 'Recruit 101' })).toBeInTheDocument();
+    expect(api.callsTo('GET /recruits')).toHaveLength(2);
   });
 
   it('shows empty states', async () => {

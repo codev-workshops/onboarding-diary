@@ -21,7 +21,7 @@ import { Spinner } from '../../components/ui/Spinner';
 import { TextField } from '../../components/ui/TextField';
 import { dashboardKeys, getDashboard } from '../../lib/dashboard-api';
 import { localTodayIso } from '../../lib/dates';
-import { listRecruits, recruitKeys } from '../../lib/users-api';
+import { listAllRecruits, recruitKeys } from '../../lib/users-api';
 import { PageHeader } from '../../pages/PageHeader';
 import { SeverityBadge } from '../issues/issue-ui';
 import { TaskProgress } from '../recruits/recruit-ui';
@@ -156,11 +156,8 @@ export function DashboardPage() {
 
 function RecruitSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const user = useCurrentUser();
-  const recruits = useQuery({
-    queryKey: recruitKeys.list('pageSize=100'),
-    queryFn: () => listRecruits('pageSize=100'),
-  });
-  const options = (recruits.data?.data ?? []).map((r) => ({
+  const recruits = useQuery({ queryKey: recruitKeys.allList, queryFn: listAllRecruits });
+  const options = (recruits.data ?? []).map((r) => ({
     value: r.id,
     label: r.isActive ? r.name : `${r.name} (inactive)`,
   }));
